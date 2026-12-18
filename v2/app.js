@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access — v2.9.21)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed — v2.9.22)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -31,15 +31,18 @@
       if (!this.connected) throw new ApiError('App not connected yet — paste your Apps Script /exec link into config.js.', 'config');
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), opts.timeout || 45000);
+      const t922 = spdStart922(fn, args);   // v2.9.22
       let res;
       try {
         const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn, args, token: this.token }), redirect: 'follow', cache: 'no-store', signal: ctrl.signal });
         const txt = await r.text();
         try { res = JSON.parse(txt); } catch (e) { throw new ApiError('The server sent an unexpected reply. Check the Apps Script deployment.', 'server'); }
       } catch (e) {
+        spdEnd922(fn, args, t922, null, e instanceof ApiError ? 'BAD REPLY' : e && e.name === 'AbortError' ? 'TIMEOUT' : 'NO CONNECTION');
         if (e instanceof ApiError) throw e;
         throw new ApiError(e && e.name === 'AbortError' ? 'The server took too long to answer. Please try again.' : 'Connection problem — check your internet and try again.', 'network');
       } finally { clearTimeout(timer); }
+      spdEnd922(fn, args, t922, res, res && res.ok ? 'OK' : res && res.auth ? 'SIGNED OUT' : String((res && res.error) || 'ERROR').slice(0, 60));
       if (res && res.ok) return res.data;
       if (res && res.auth) { if (this.token) sessionLost(res.error); throw new ApiError(res.error || 'Please sign in.', 'auth'); }
       throw new ApiError((res && res.error) || 'Unknown server error.', 'server');
@@ -802,7 +805,7 @@
     if (boot.notif) state.notif = boot.notif;
     if (boot.admin) state.admin = boot.admin;
     if (Array.isArray(boot.activity)) state.activity = boot.activity;
-    if (boot.follow) state.follow = { plan: boot.follow.plan || {}, checks: boot.follow.checks || {}, days: boot.follow.days || 35 };
+    if (boot.follow) { const keep922 = followKeep922(); state.follow = { plan: boot.follow.plan || {}, checks: boot.follow.checks || {}, days: boot.follow.days || 35 }; followPut922(keep922); }   // v2.9.22
     if (boot.delays) state.delays = boot.delays;
     if (Array.isArray(boot.enquiries)) state.enquiries = boot.enquiries;
     state.costing = boot.costing || {};
@@ -1402,7 +1405,7 @@
         (canEditJob(j) ? '<button type="button" class="status-pill tone-' + tone + '" data-act="status" aria-label="Job status: ' + sw + '. Change">' + esc(sw) + icon('chevron', 14) + '</button>' : '<span class="status-pill tone-' + tone + '">' + esc(sw) + '</span>') + '</div>' +
       '<header class="vhead' + anim + '" style="--d:30ms">' +
         '<div class="vh-titles"><div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
-        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + remarksLine93(j) + blLine98(j) + '</div>' +
+        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + remarksLine93(j) + blLine98(j) + invLine922(j) + '</div>' +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
           : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') +
       '</header>' +
@@ -2320,7 +2323,7 @@
     rerender(); state.justChecked = null; refreshOverlay(); updateNav();
     setSaving(1);
     try {
-      const res = await api.call('ethixFollowCheck', [j.jobNo, text]);
+      const res = await again922(() => api.call('ethixFollowCheck', [j.jobNo, text]));   // v2.9.22: busy → asked once more
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
       if (res.t) entry[0] = res.t;
       if (!had && !text) toast(j.jobNo + ' checked', { action: { label: 'Undo', fn: () => followUndo(j.jobNo) } });
@@ -2425,14 +2428,15 @@
   }
   // v2.9.5: the job's own REMARKS on its Follow-ups row (read only — all of it on hover; the job page edits them)
   const rmk95 = (j) => String(j.remarks || '').trim();
-  const rowRemarks95 = (j) => rmk95(j) ? '<span class="rr-rmk-in" title="' + esc(rmk95(j)) + '"><span class="rr-rmk-k">REMARKS</span><span class="rr-rmk-t">' + esc(rmk95(j)) + '</span></span>' : '';
+  const rowRemarks95 = (j) => rowRemarks922(j);   // v2.9.22: More, no tooltip
+  const rowRemarksOld922 = (j) => rmk95(j) ? '<span class="rr-rmk-in" title="' + esc(rmk95(j)) + '"><span class="rr-rmk-k">REMARKS</span><span class="rr-rmk-t">' + esc(rmk95(j)) + '</span></span>' : '';
   // a job on hold: the chip says "On hold", its remarks are in the REMARKS column (not twice)
   const rrNext95 = (j) => { const n = rowNext(j); return j.hold && n && n.tone === 'hold' ? Object.assign({}, n, { text: 'On hold' }) : n; };
   function roundRow(x, t0) {
     const j = x.j, f = x.f;
     return '<li class="rr' + (f.today ? ' is-done' : '') + (f.mineToday ? ' is-mine' : '') + (f.due ? ' is-due' : '') + (rmk95(j) ? ' has-rmk' : '') + '">' +
       '<button type="button" class="rr-main" data-job="' + esc(j.jobNo) + '"><span class="rr-job">' + changedDot(j) + copyNo93(j.jobNo) + '<span class="badge">' + esc(j.type) + '</span>' + ownTag98(j) + '</span>' +
-        '<span class="rr-cust">' + esc(j.customer || '—') + '</span>' + rrRoute99(j, t0) + '</button>' +   // v2.9.9: both ports' times
+        '<span class="rr-cust">' + esc(j.customer || '—') + '</span>' + rrRoute99(j, t0) + rrDates922(j, t0) + '</button>' +   // v2.9.9: both ports' times · v2.9.22: ETD / ETA
       '<span class="rr-next">' + toneChip(rrNext95(j)) + cutChips(j) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
       '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + '</span>' +
       '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
@@ -5746,7 +5750,7 @@
     const btn = $('#refreshBtn'), sync = $('#sync');
     if (btn) btn.classList.add('is-busy'); if (sync) sync.classList.add('is-busy');
     try {
-      const boot = await api.call('ethixBootstrap');
+      const boot = await api.call('ethixBootstrap', spdArgs922());   // v2.9.22: + the times since the last reload
       const before = notifUnread(), newest = state.notif && state.notif.items[0] ? state.notif.items[0].t : 0;
       applyBoot(boot);
       if (['form', 'pop', 'sheet', 'admin', 'delay', 'enqform', 'close'].includes(state.overlay)) state.dirty = true;
@@ -6653,6 +6657,7 @@
       if (!state.rmk99) return;
       const no = state.rmk99.no;
       if (e.target.closest('#pop, #drawerBody') && e.target.closest('button, input, textarea, form')) rmkPin99();
+      const rm922 = e.target.closest('[data-rmk-rm922]'); if (rm922) { rmkSave99(rm922.dataset.no, rm922.dataset.rmkRm922, ''); return; }   // v2.9.22: one tap
       const ed = e.target.closest('[data-rmk-edit]'); if (ed) { state.rmk99.edit = +ed.dataset.rmkEdit; state.rmk99.add = false; rmkRedraw99('rmkEdit99'); return; }
       if (e.target.closest('[data-rmk-cancel]')) { state.rmk99.edit = null; rmkRedraw99(); return; }
       const ad = e.target.closest('[data-rmk-add]'); if (ad) { state.rmk99.add = true; state.rmk99.edit = null; rmkRedraw99('remarkInput'); return; }
@@ -6748,7 +6753,8 @@
   }
   function remarksToday(f, t0) { return (f.all || f.checks).filter((c) => c[2] && days(dayOf(c[0]), t0) === 0); }
   // The remarks of the newest day there is one: the day of the last check, or a later day with a remark on its own.
-  function lastRemark(f) {
+  function lastRemark(f) { return lastRemark922(f); }   // v2.9.22
+  function lastRemarkOld922(f) {
     const all = f.all || f.checks;
     let d0 = f.last ? +dayOf(f.last[0]) : null;
     all.forEach((c) => { if (isNote910(c) && c[2]) { const d = +dayOf(c[0]); if (d0 === null || d > d0) d0 = d; } });
@@ -6766,7 +6772,7 @@
     rerender(); refreshOverlay(); updateNav();
     setSaving(1);
     try {
-      const res = await api.call('ethixFollowNote', [j.jobNo, text]);
+      const res = await again922(() => api.call('ethixFollowNote', [j.jobNo, text]));
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
       if (res.t) entry[0] = res.t;
       toast('Remark added', { action: { label: 'Undo', fn: () => rmkSave99(j.jobNo, entry[0], '') } });
@@ -6792,7 +6798,8 @@
       if (dl !== day) { day = dl; html += '<div class="rk-day">' + dl + '</div>'; }
       const ed = R.edit === c[0] && mine;
       html += '<div class="rk-item' + (ed ? ' is-edit' : '') + '"><div class="rk-top"><span class="rk-when"><b>' + hm(c[0]) + '</b> · ' + esc(c[1] === state.user ? 'You' : nice(c[1])) + '</span>' +
-        (mine && !ed ? '<button type="button" class="rk-edit" data-rmk-edit="' + c[0] + '">' + icon('edit', 13) + 'Edit</button>' : '') + '</div>' +
+        (mine && !ed ? '<span class="rk-acts922"><button type="button" class="rk-edit" data-rmk-edit="' + c[0] + '">' + icon('edit', 13) + 'Edit</button>' +
+          '<button type="button" class="rk-edit rk-rm922" data-rmk-rm922="' + c[0] + '" data-no="' + esc(j.jobNo) + '">' + icon('close', 13) + 'Remove</button></span>' : '') + '</div>' +   // v2.9.22
         (ed ? '<form class="rk-form" data-rmk-save="' + c[0] + '" data-no="' + esc(j.jobNo) + '"><textarea id="rmkEdit99" maxlength="200" rows="3" aria-label="Edit the remark">' + esc(c[2]) + '</textarea>' +
           '<div class="rk-acts"><button type="button" class="btn-ghost" data-rmk-cancel>Cancel</button><button type="submit" class="btn-brutal" data-primary>SAVE</button></div>' +
           '<div class="pop-hint">Clear the text and save to remove this remark.</div></form>' : '<p class="rk-text">' + esc(c[2]) + '</p>') + '</div>';
@@ -6853,7 +6860,7 @@
     const tm = (x) => { const s = stage(x), d = s === 'before' ? x.etd : s === 'nodate' ? null : x.eta; return d ? (s === 'arrived' ? -d : +d) : 9e15; };
     const sort = (a, b) => rank[stage(a)] - rank[stage(b)] || tm(a) - tm(b) || String(a.jobNo).localeCompare(String(b.jobNo));
     const day = (d) => d.getDate() + ' ' + MON_UP[d.getMonth()];
-    const when = (x) => { const s = stage(x); return s === 'before' ? (x.etd ? (x.mode === 'courier' ? 'PICK-UP ' : 'ETD ') + day(x.etd) : 'ETD TO CONFIRM') : s === 'sea' ? 'ETA ' + day(x.eta) : s === 'arrived' ? 'ARRIVED ' + day(x.eta) : x.mode === 'misc' ? 'COSTING ONLY' : 'DATES TO CONFIRM'; };
+    const when = (x) => { const s = stage(x); return s === 'before' ? (x.etd ? (x.mode === 'courier' ? 'PICK-UP ' : 'ETD ') + day(x.etd) : 'ETD TO CONFIRM') : s === 'sea' ? (x.eta ? 'ETA ' + day(x.eta) : 'ETA TO CONFIRM') : s === 'arrived' ? 'ARRIVED ' + day(x.eta) : x.mode === 'misc' ? 'COSTING ONLY' : 'DATES TO CONFIRM'; };
     const item = (x) => '<button type="button" class="cj910' + (x === j ? ' is-here' : '') + '" data-cust-open910="' + esc(x.jobNo) + '"' + (x === j ? ' aria-current="page"' : '') + '>' +
       '<span class="cj-top910"><span class="cj-no910">' + changedDot(x) + esc(x.jobNo) + '<span class="badge">' + esc(x.type) + '</span>' + (x === j ? '<span class="cj-here910">THIS JOB</span>' : '') +
         (canEdit() && x.cs && x.cs !== state.user ? '<span class="own-tag">' + esc(x.cs) + '</span>' : '') + '</span><span class="cj-when910">' + esc(when(x)) + '</span></span>' +
@@ -7107,7 +7114,8 @@
     state.srchQ911 = q;
     const T = q.length >= 3 ? textHits911(q) : null;
     const group = T && (T.list.length || T.loading) ? textGroup911(q, T) : '';
-    box.innerHTML = (jobs ? (group ? '<div class="sr-k911 is-jobs">JOBS</div>' : '') + jobs : group ? '' : '<div class="result-empty">No jobs match “' + esc(q) + '”.</div>') + group;
+    const cg922 = closedGroup922(q);   // v2.9.22: closed jobs too, asked only while typing
+    box.innerHTML = (jobs ? (group || cg922 ? '<div class="sr-k911 is-jobs">JOBS</div>' : '') + jobs : group || cg922 ? '' : '<div class="result-empty">No jobs match “' + esc(q) + '”.</div>') + group + cg922;
     box.hidden = false;
     if (T && T.loading) { clearTimeout(srchT911); srchT911 = setTimeout(() => textAsk911(q), 350); }
   }
@@ -7955,7 +7963,7 @@
     msg = String(msg || '').replace(/^Uncaught\s+/, '').replace(/^(Error|TypeError|ReferenceError|RangeError|SyntaxError):\s*/, '');
     if (P913.errs >= 3 || !msg || P913.seen[msg] || /ResizeObserver|^Script error/i.test(msg)) return;
     P913.errs++; P913.seen[msg] = 1;
-    p913Push({ t: Date.now(), doing: 'Using EWS' + (state.route ? ' · ' + state.route.name : ''), what: 'App error: ' + msg.slice(0, 120), details: ('v2.9.13 · ' + String(where || '')).slice(0, 500) });
+    p913Push({ t: Date.now(), doing: 'Using EWS' + (state.route ? ' · ' + state.route.name : ''), what: 'App error: ' + msg.slice(0, 120), details: (V922 + ' · ' + String(where || '')).slice(0, 500) });
     setTimeout(p913Flush, 1500);
   }
   window.addEventListener('error', (e) => {
@@ -8047,13 +8055,13 @@
     view.innerHTML = '<div class="hl913-pg">' + healthHead913(anim) +
       '<div class="hl913-row' + anim + '" style="--d:40ms">' + tile('SHEET SIZE', T.size) + tile('LAST BACKUP', T.backup) + tile('MORNING EMAIL', T.mail) + tile('PROBLEMS · 7 DAYS', T.probs) + '</div>' +
       '<div class="hl913-2' + anim + '" style="--d:80ms">' + tabsCard + archCard + '</div>' +
-      '<div class="' + anim.trim() + '" style="--d:120ms">' + logCard + '</div>' + blOkCard921(anim) + '</div>';   // v2.9.21: BL CHECK · NOT A PROBLEM
+      '<div class="' + anim.trim() + '" style="--d:120ms">' + logCard + '</div>' + blOkCard921(anim) + speedCard922(anim) + dateCard922(anim) + '</div>';   // v2.9.22   // v2.9.21: BL CHECK · NOT A PROBLEM
     view.classList.toggle('is-busy913', !!H.loading);
   }
   function copyText913() {   // the problem log for Claude: health in one line, then every problem with its details
     const D = h913().data; if (!D) return '';
     const T = tone913(D), d = dxb();
-    const head = 'EWS v2.9.13 — problem log, last 7 days (copied ' + DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear() + ' ' + p2913(d.getHours()) + ':' + p2913(d.getMinutes()) + ' Dubai)';
+    const head = 'EWS ' + V922 + ' — problem log, last 7 days (copied ' + DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear() + ' ' + p2913(d.getHours()) + ':' + p2913(d.getMinutes()) + ' Dubai)';
     const health = 'System health: sheet ' + T.size[1] + ' (' + T.size[2] + ') · last backup ' + T.backup[1] + ' (' + T.backup[2] + ') · morning email ' + T.mail[1] + ' (' + T.mail[2] + ') · ' + (D.problems || 0) + ' problems';
     const lines = (D.log || []).map((x, i) => (i + 1) + '. ' + logWhen913(x.t) + ' · ' + x.who + ' · ' + x.from + ' · ' + x.doing + ' — ' + x.what + (x.details ? '\n   details: ' + x.details : ''));
     return [head, health, ''].concat(lines).join('\n');
@@ -10774,6 +10782,306 @@
     initV2915();
     if (savedSession()) resumeSession();
   }
+
+  // =====================================================================================================================
+  // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
+  // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
+  // =====================================================================================================================
+  const V922 = 'v2.9.22';
+  const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
+  const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
+    ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixSaveCosting: 'Save costing', ethixJobStory: 'Open a job',
+    ethixAddNote: 'Add a note', ethixSearchText: 'Search notes', ethixArchiveSearch: 'Search closed jobs' };
+  const act922 = (fn) => ACT922[fn] || String(fn || '').replace(/^ethix/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+  const p2_922 = (n) => String(n).padStart(2, '0');
+  const dxbTxt922 = (t) => { const d = new Date(+t + 4 * 3600e3); return p2_922(d.getUTCDate()) + '-' + p2_922(d.getUTCMonth() + 1) + '-' + d.getUTCFullYear() + ' ' + p2_922(d.getUTCHours()) + ':' + p2_922(d.getUTCMinutes()); };
+
+  // ---------- 1 · every call's time (kept in the app, sent with the 3-minute reload — no extra call) ----------
+  function spdStart922(fn, args) {
+    if (FOLLOW_FNS922.includes(fn) && args && args[0]) { const K = keyOf(args[0]); state.fT922[K] = Date.now(); state.fP922[K] = (state.fP922[K] || 0) + 1; }
+    if (fn === 'ethixBootstrap') state.bootAsk922 = Date.now();
+    return performance.now();
+  }
+  function spdEnd922(fn, args, t0, res, r) {
+    if (FOLLOW_FNS922.includes(fn) && args && args[0]) { const K = keyOf(args[0]); state.fT922[K] = Date.now(); state.fP922[K] = Math.max(0, (state.fP922[K] || 1) - 1); }
+    if (fn === 'ethixBootstrap' && state.spdOut922) {   // the timings it carried: kept by the server, or back in the queue
+      if (!(res && res.st && res.st.kept)) state.spd922 = state.spdOut922.concat(state.spd922 || []);
+      state.spdOut922 = null;
+    }
+    if (fn === 'ethixPing' || fn === 'ethixLogProblem') return;
+    const st = res && res.st ? Object.keys(res.st).filter((k) => k !== 'kept').map((k) => k + ' ' + res.st[k]).join(' · ') : '';
+    const L = state.spd922 || (state.spd922 = []);
+    L.push({ t: Date.now(), fn, ms: Math.round(performance.now() - t0), sv: res && typeof res.ms === 'number' ? res.ms : 0, st, r, dev: dev913(), v: V922 });
+    if (L.length > 240) L.splice(0, L.length - 240);
+  }
+  function spdArgs922() {   // the reload carries what was timed since the last one
+    const L = state.spd922 || [];
+    if (!L.length || state.role === 'VIEW') return [];
+    state.spdOut922 = L.slice(0, 80); state.spd922 = L.slice(80);
+    return [state.spdOut922];
+  }
+
+  // ---------- 2 · a follow-up you just ticked or remarked stays on screen while the reload brings older news ----------
+  function followKeep922() {
+    const keep = {}, since = (state.bootAsk922 || 0) - 1500;
+    Object.keys(state.fT922 || {}).forEach((K) => {
+      if (!(state.fP922[K] > 0 || state.fT922[K] >= since)) return;
+      keep[K] = { c: state.follow && state.follow.checks ? state.follow.checks[K] : undefined, p: state.follow && state.follow.plan ? state.follow.plan[K] : undefined };
+    });
+    return keep;
+  }
+  function followPut922(keep) {
+    Object.keys(keep).forEach((K) => {
+      if (keep[K].c === undefined) delete state.follow.checks[K]; else state.follow.checks[K] = keep[K].c;
+      if (keep[K].p === undefined) delete state.follow.plan[K]; else state.follow.plan[K] = keep[K].p;
+    });
+  }
+  // EWS busy with another save: asked once more, quietly
+  async function again922(call) {
+    try { return await call(); }
+    catch (e) {
+      if (e.kind === 'auth' || !/busy|lock|try again|took too long/i.test(e.message || '')) throw e;
+      await new Promise((ok) => setTimeout(ok, 1500));
+      return call();
+    }
+  }
+  // the newest remark stays until someone removes it (a later tick without a remark no longer hides it)
+  function lastRemark922(f) {
+    const all = (f.all || f.checks || []).filter((c) => c[2]).sort((a, b) => b[0] - a[0]);
+    if (!all.length) return null;
+    const d0 = +dayOf(all[0][0]);
+    return { text: all[0][2], n: all.filter((c) => +dayOf(c[0]) === d0).length };
+  }
+
+  // ---------- 3 · REMARKS on a follow-up row: More opens it in place (select and copy), no tooltip ----------
+  const more922 = new Set();
+  state.fT922 = {}; state.fP922 = {};
+  const rowRemarks922 = (j) => {
+    const t = rmk95(j); if (!t) return '';
+    const K = keyOf(j), open = more922.has(K);
+    if (!moreWatch922.on) setTimeout(moreWatch922, 0);
+    return '<span class="rr-rmk-in' + (open ? ' is-open922' : '') + '"><span class="rr-rmk-k">REMARKS</span><span class="rr-rmk-t">' + esc(t) + '</span>' +
+      '<span class="rr-mb922"><button type="button" class="rr-more922" data-more922="' + esc(K) + '" aria-expanded="' + open + '">' + (open ? 'Less' : 'More') + '</button>' +
+      (open ? '<button type="button" class="rr-more922" data-copy="' + esc(t) + '">' + icon('copy', 12) + 'Copy</button>' : '') + '</span></span>';
+  };
+  function moreMark922() {   // More shows only where the remark is cut short
+    document.querySelectorAll('.rr-rmk-in:not(.is-open922)').forEach((el) => {
+      const t = el.querySelector('.rr-rmk-t'); if (!t) return;
+      el.classList.toggle('is-long922', t.scrollHeight > t.clientHeight + 2);
+    });
+  }
+  let moreRaf922 = 0;
+  function moreWatch922() {
+    const v = document.getElementById('view'); if (!v || moreWatch922.on) return;
+    moreWatch922.on = true;
+    new MutationObserver(() => { cancelAnimationFrame(moreRaf922); moreRaf922 = requestAnimationFrame(moreMark922); }).observe(v, { childList: true, subtree: true });
+    window.addEventListener('resize', () => { cancelAnimationFrame(moreRaf922); moreRaf922 = requestAnimationFrame(moreMark922); });
+    moreRaf922 = requestAnimationFrame(moreMark922);
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-more922]'); if (!b || !state.signedIn) return;
+    e.preventDefault(); e.stopPropagation();
+    const K = b.dataset.more922; if (more922.has(K)) more922.delete(K); else more922.add(K);
+    const box = b.closest('.rr-rmk'), j = findJob(K);
+    if (box && j) { box.innerHTML = rowRemarks922(j); requestAnimationFrame(moreMark922); const nb = box.querySelector('[data-more922]'); if (nb) nb.focus(); }
+  }, true);
+
+  // ---------- 4 · ETD before sailing; after sailing a quiet "SAILED 04 DEC" and the ETA first for the eye ----------
+  const dd922 = (d) => p2_922(d.getDate()) + ' ' + MON_UP[d.getMonth()];
+  function rrDates922(j, t0) {
+    if (j.mode === 'misc') return '';
+    const s = stageOf91(j, t0 || today0()), q = (txt) => '<span class="rd-q922">' + txt + '</span>', k = (txt, warn) => '<b class="rd-k922' + (warn ? ' is-tbc922' : '') + '">' + txt + '</b>';
+    const lead = j.mode === 'courier' ? 'PICK-UP' : 'ETD';
+    let html;
+    if (s === 'nodate') html = q(lead + ' TO CONFIRM');
+    else if (s === 'before') html = j.etd ? k(lead + ' ' + dd922(j.etd)) : q(lead + ' TO CONFIRM');
+    else if (s === 'sea') html = (j.etd ? q((j.mode === 'courier' ? 'PICKED UP ' : 'SAILED ') + dd922(j.etd)) + ' ' : '') + (j.eta ? k('ETA ' + dd922(j.eta)) : k('ETA TO CONFIRM', true));
+    else html = (j.etd ? q((j.mode === 'courier' ? 'PICKED UP ' : 'SAILED ') + dd922(j.etd)) + ' ' : '') + k('ARRIVED ' + dd922(j.eta));
+    return '<span class="rr-dates922">' + html + '</span>';
+  }
+
+  // ---------- 5 · INVOICE on the job sheet (the same status as on the costing — one field) ----------
+  function invLine922(j) {
+    if (!j || j.mode === 'misc' && !j.costing) return '';
+    const s = invOf98(j); if (s.na) return '';
+    const can = canEditJob(j);
+    return '<div class="vh-bl vh-inv922"><span class="vh-rm-k">INVOICE</span>' +
+      (can ? '<button type="button" class="inv-btn" data-inv="' + esc(j.jobNo) + '" aria-label="Invoice: ' + esc(s.label) + (s.open ? '. Change' : '') + '">' + invChip98(s) + (s.open ? icon('chevron', 13) : '') + '</button>' : invChip98(s)) + '</div>';
+  }
+
+  // ---------- 6 · Home search: closed jobs too (asked only while typing, view only) ----------
+  const CS922 = { hits: {}, t: 0 };
+  function closedGroup922(q) {
+    if (q.length < 4) return '';
+    const got = CS922.hits[q];
+    if (got === undefined) { clearTimeout(CS922.t); CS922.t = setTimeout(() => closedAsk922(q), 400); return '<div class="sr-group911 sr-c922"><div class="sr-k911">CLOSED · VIEW ONLY<span class="sr-wait911"><i></i>Looking in closed jobs…</span></div></div>'; }
+    const list = got.filter((no) => !state.jobIndex.has(String(no).toUpperCase())).map((no) => findJob(no)).filter(Boolean).slice(0, 6);
+    if (!list.length) return '';
+    return '<div class="sr-group911 sr-c922" role="group" aria-label="Closed jobs, view only"><div class="sr-k911">CLOSED · VIEW ONLY</div>' + list.map((j) =>
+      '<button type="button" class="result is-c922" data-job="' + esc(j.jobNo) + '"><span class="result-job">' + esc(j.jobNo) + '</span><span class="result-cust">' + esc(j.customer || '—') + '</span>' +
+      '<span class="result-route">' + esc(j.route || '') + '</span><span class="c922-tag">' + icon('lock', 11) + 'CLOSED' + ((d) => (d ? ' · ' + fmt(d, true) : ''))(j.closed && parseDate(j.closed.at)) + '</span></button>').join('') + '</div>';
+  }
+  async function closedAsk922(q) {
+    if (CS922.hits[q] !== undefined) return;
+    let nos = [];
+    try {
+      const res = await api.call('ethixArchiveSearch', [q]);
+      const ix = mapHeaders((res && res.head) || []);
+      nos = ((res && res.rows) || []).map((row, i) => { const j = buildClosed(ix, row, res.closed[i]); const K = keyOf(j); if (!state.jobIndex.has(K)) { state.closedJobs.set(K, j); state.closedTry[K] = 'done'; } return j.jobNo; });
+    } catch (e) { nos = []; }
+    const keys = Object.keys(CS922.hits); if (keys.length > 30) delete CS922.hits[keys[0]];
+    CS922.hits[q] = nos;
+    const inp = $('#searchInput'), box = $('#searchResults');
+    if (inp && box && !box.hidden && inp.value.trim().toUpperCase() === q) runSearch(inp.value);
+  }
+
+  // ---------- 7 · System health (admin): speed, and the dates repair ----------
+  const SP922 = { rep: null, busy: false, err: '', at: 0 };
+  function spdLoad922() {
+    SP922.busy = true;
+    api.call('ethixSpeedReport').then((r) => { SP922.rep = r || { rows: [] }; SP922.err = ''; SP922.at = Date.now(); })
+      .catch((e) => { SP922.err = /not available|unknown/i.test(e.message) ? 'The speed log needs the v2.9.22 Code.gs.' : e.message; })
+      .finally(() => { SP922.busy = false; if (state.route && state.route.name === 'health') rerender(); });
+  }
+  const q922 = (a, p) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
+  const sec922 = (ms) => (ms >= 10000 ? Math.round(ms / 1000) : (ms / 1000).toFixed(1)) + ' s';
+  function spdStats922(rows, fn, sinceMs) {
+    const R = rows.filter((r) => r[3] === fn && r[0] >= sinceMs && r[7] === 'OK'), T = R.map((r) => r[4]);
+    return { n: R.length, med: q922(T, 0.5), p90: q922(T, 0.9), max: T.length ? Math.max.apply(null, T) : 0, sv: R.length ? R.reduce((s, r) => s + r[5], 0) / R.length : 0 };
+  }
+  function speedCard922(anim) {
+    if (!isAdmin()) return '';
+    if ((!SP922.rep && !SP922.busy && !SP922.err) || (anim && !SP922.busy && Date.now() - SP922.at > 60000)) setTimeout(spdLoad922, 0);
+    const R = SP922.rep, rows = (R && R.rows) || [], since = Date.now() - 7 * 864e5;
+    const tile = (k, fn, warnAt) => {
+      const s = spdStats922(rows, fn, since);
+      if (!R) return '<div class="hl913-t is-wait"><small></small><b></b><span></span></div>';
+      if (!s.n) return '<div class="hl913-t is-quiet922"><small>' + k + '</small><b>—</b><span>not timed yet</span></div>';
+      return '<div class="hl913-t' + (s.med > warnAt * 2 ? ' is-bad' : s.med > warnAt ? ' is-warn' : '') + '" role="group" aria-label="' + esc(k + ': usually ' + sec922(s.med)) + '"><small>' + k + '</small><b>' + sec922(s.med) + '</b><span>9 in 10 under ' + sec922(s.p90) + ' · ' + s.n + (s.n === 1 ? ' time' : ' times') + '</span></div>';
+    };
+    const api922 = R ? (R.api ? '<span class="sp922-on">' + icon('check', 13) + 'ONE-TRIP READ ON</span>' : '<span class="sp922-off">' + icon('alert', 13) + 'ONE-TRIP READ OFF · turn on Google Sheets API (install step 3)</span>') : '';
+    const si = rows.filter((r) => r[3] === 'ethixSignIn' && r[0] >= since && r[7] === 'OK' && r[6]);
+    const parts = {}; si.forEach((r) => String(r[6]).split(' · ').forEach((p) => { const m = p.match(/^(\w+) (\d+)$/); if (m) (parts[m[1]] = parts[m[1]] || []).push(+m[2]); }));
+    const NAME = { password: 'password', oneTrip: 'one-trip read', startUp: 'start-up' };
+    const net = si.map((r) => Math.max(0, r[4] - r[5]));
+    const line = si.length ? '<p class="sp922-line"><b>A SIGN-IN, USUALLY</b>' + Object.keys(NAME).filter((k) => parts[k]).map((k) => '<span>' + NAME[k] + ' <em>' + sec922(q922(parts[k], 0.5)) + '</em></span>').join('') +
+      '<span>internet <em>' + sec922(q922(net, 0.5)) + '</em></span></p>' : '';
+    const body = SP922.err ? '<div class="hl913-none">' + icon('alert', 18) + '<span>' + esc(SP922.err) + '</span></div>'
+      : '<div class="hl913-row sp922-row">' + tile('SIGN-IN', 'ethixSignIn', 6000) + tile('SAVE A JOB', 'ethixUpdateJob', 3000) + tile('FOLLOW-UP TICK', 'ethixFollowCheck', 2500) + tile('3-MINUTE RELOAD', 'ethixBootstrap', 5000) + '</div>' + line;
+    return '<div class="' + anim.trim() + '" style="--d:200ms"><section class="hl913-card sp922"><div class="hl913-h"><b>SPEED</b><span>last 7 days · every device</span>' + api922 +
+      '<button type="button" class="hl913-link" data-sp922="xl"' + (rows.length ? '' : ' disabled') + '>' + icon('download', 14) + 'Download speed report (Excel)</button></div>' + body + '</section></div>';
+  }
+  async function spdExcel922(btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const R = await api.call('ethixSpeedReport'); SP922.rep = R; SP922.at = Date.now();
+      const blob = spdBook922(R);
+      const d = dxb(), name = 'EWS_speed_report_' + p2_922(d.getDate()) + '-' + p2_922(d.getMonth() + 1) + '-' + d.getFullYear() + '.xlsx';
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      toast('Speed report downloaded');
+    } catch (e) { if (e.kind !== 'auth') toast(e.message, { error: true }); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  // the workbook: Summary · By person and device · By hour (Dubai) · Sign-in steps · Every call — the costing workbook's look
+  function spdBook922(R) {
+    const S = XL.Styles(), NAVY = '0B1B2B', TEAL = '0E7C7B', GREY = '5A6875', LINE = 'D9E1E8', BAND = 'F4F7F9';
+    const st = {
+      title: S({ font: { sz: 16, b: true, color: NAVY }, align: { v: 'center' } }), sub: S({ font: { sz: 9, color: GREY }, align: { v: 'center' } }),
+      sec: S({ font: { sz: 9, b: true, color: TEAL }, align: { v: 'center' } }),
+      th: S({ font: { sz: 9, b: true, color: 'FFFFFF' }, fill: NAVY, align: { v: 'center', h: 'center', wrap: true } }),
+      thl: S({ font: { sz: 9, b: true, color: 'FFFFFF' }, fill: NAVY, align: { v: 'center', indent: 1 } }),
+      td: S({ font: { sz: 10, color: NAVY }, border: { bottom: ['thin', LINE] }, align: { v: 'center', indent: 1 } }),
+      tdb: S({ font: { sz: 10, b: true, color: NAVY }, border: { bottom: ['thin', LINE] }, align: { v: 'center', indent: 1 } }),
+      n: S({ font: { sz: 10, color: NAVY }, border: { bottom: ['thin', LINE] }, fmt: '0.0', align: { v: 'center', h: 'right' } }),
+      nb: S({ font: { sz: 10, b: true, color: NAVY }, border: { bottom: ['thin', LINE] }, fmt: '0.0', align: { v: 'center', h: 'right' } }),
+      i: S({ font: { sz: 10, color: NAVY }, border: { bottom: ['thin', LINE] }, fmt: '#,##0', align: { v: 'center', h: 'right' } }),
+      red: S({ font: { sz: 10, b: true, color: 'B42318' }, border: { bottom: ['thin', LINE] }, fmt: '0.0', align: { v: 'center', h: 'right' } }),
+      band: S({ font: { sz: 10, color: NAVY }, fill: BAND, border: { bottom: ['thin', LINE] }, align: { v: 'center', indent: 1 } }),
+      foot: S({ font: { sz: 8, i: true, color: GREY } })
+    };
+    const rows = (R.rows || []).slice().sort((a, b) => a[0] - b[0]), made = dxbTxt922(Date.now());
+    const sheet = (name, cols, head, data, kinds, note) => {
+      const o = { cols, rows: {}, merges: [], landscape: true, tabColor: '48BEBF', tab: name === 'Summary' }, put = (r, c, v, s) => { (o.rows[r] = o.rows[r] || { c: {} }).c[c] = { v, s }; };
+      const last = cols.length - 1, L = XL.col(last);
+      put(1, 0, 'EWS SPEED REPORT · ' + name.toUpperCase(), st.title); o.rows[1].h = 30; o.merges.push('A1:' + L + '1');
+      put(2, 0, 'Last 14 days · times in seconds · Dubai time · made ' + made + ' · one-trip read ' + (R.api ? 'ON' : 'OFF'), st.sub); o.merges.push('A2:' + L + '2');
+      if (note) { put(3, 0, note, st.sec); o.merges.push('A3:' + L + '3'); }
+      const h0 = 5; head.forEach((h, c) => put(h0, c, h, c ? st.th : st.thl)); o.rows[h0].h = 36;
+      data.forEach((row, i) => { row.forEach((v, c) => put(h0 + 1 + i, c, v, st[(kinds[c] || 'td')])); o.rows[h0 + 1 + i].h = 18; });
+      put(h0 + data.length + 2, 0, 'Generated ' + made + ' by ' + (state.user || '') + ' from ETHIX.', st.foot);
+      o.footer = '&L&8ETHIX · Speed report · ' + name + '&R&8Page &P of &N';
+      return { name, xml: (d) => XL.sheetXml(Object.assign({}, o, { drawing: d })) };
+    };
+    const S1 = (n) => Math.round(n / 100) / 10;
+    const groupBy = (keyFn) => { const G = new Map(); rows.forEach((r) => { const k = keyFn(r); if (!G.has(k)) G.set(k, []); G.get(k).push(r); }); return G; };
+    const statRow = (list) => { const ok = list.filter((r) => r[7] === 'OK'), T = ok.map((r) => r[4]), sv = ok.map((r) => r[5]);
+      return [list.length, S1(q922(T, 0.5)), S1(q922(T, 0.9)), S1(T.length ? Math.max.apply(null, T) : 0), S1(q922(sv, 0.5)), S1(Math.max(0, q922(T, 0.5) - q922(sv, 0.5))), list.length - ok.length]; };
+    const A = [...groupBy((r) => r[3]).entries()].map(([fn, L]) => [act922(fn)].concat(statRow(L))).sort((a, b) => b[1] - a[1]);
+    const B = [...groupBy((r) => r[1] + '|' + r[2] + '|' + r[3]).entries()].map(([k, L]) => { const p = k.split('|'); return [nice(p[0]), p[1], act922(p[2])].concat(statRow(L).slice(0, 4)); })
+      .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || b[3] - a[3]);
+    const hourOf = (t) => new Date(+t + 4 * 3600e3).getUTCHours();
+    const C = [...groupBy((r) => hourOf(r[0])).entries()].sort((a, b) => a[0] - b[0]).map(([h, L]) => [p2_922(h) + ':00 – ' + p2_922(h) + ':59'].concat(statRow(L).slice(0, 4)));
+    const stepOf = (r, k) => { const m = String(r[6] || '').match(new RegExp('\\b' + k + ' (\\d+)')); return m ? S1(+m[1]) : ''; };
+    const D = rows.filter((r) => r[3] === 'ethixSignIn').map((r) => [dxbTxt922(r[0]), nice(r[1]), r[2], S1(r[4]), S1(r[5]), stepOf(r, 'password'), stepOf(r, 'oneTrip'), stepOf(r, 'startUp'), S1(Math.max(0, r[4] - r[5])), r[7]]).reverse();
+    const E = rows.slice().reverse().slice(0, 5000).map((r) => [dxbTxt922(r[0]), nice(r[1]), r[2], act922(r[3]), S1(r[4]), S1(r[5]), String(r[6] || ''), r[7], r[8]]);
+    const sheets = [
+      sheet('Summary', [26, 9, 12, 11, 11, 13, 15, 9], ['ACTION', 'CALLS', 'USUALLY (MEDIAN)', '9 IN 10 UNDER', 'SLOWEST', 'GOOGLE PART (MEDIAN)', 'INTERNET + PHONE (MEDIAN)', 'FAILED'], A,
+        ['tdb', 'i', 'nb', 'n', 'red', 'n', 'n', 'i'], 'Where the time goes: GOOGLE PART = Apps Script and the sheet · INTERNET + PHONE = the rest'),
+      sheet('By person and device', [16, 12, 24, 9, 11, 11, 11], ['PERSON', 'DEVICE', 'ACTION', 'CALLS', 'USUALLY', '9 IN 10 UNDER', 'SLOWEST'], B, ['tdb', 'td', 'td', 'i', 'nb', 'n', 'red']),
+      sheet('By hour (Dubai)', [18, 9, 11, 11, 11], ['HOUR', 'CALLS', 'USUALLY', '9 IN 10 UNDER', 'SLOWEST'], C, ['tdb', 'i', 'nb', 'n', 'red']),
+      sheet('Sign-in steps', [17, 14, 11, 9, 10, 10, 11, 10, 11, 18], ['WHEN', 'PERSON', 'DEVICE', 'TOTAL', 'GOOGLE PART', 'PASSWORD', 'ONE-TRIP READ', 'START-UP', 'INTERNET + PHONE', 'RESULT'], D,
+        ['td', 'tdb', 'td', 'nb', 'n', 'n', 'n', 'n', 'n', 'td']),
+      sheet('Every call', [17, 14, 11, 22, 9, 10, 40, 18, 9], ['WHEN', 'PERSON', 'DEVICE', 'ACTION', 'TOTAL', 'GOOGLE PART', 'STEPS (MS)', 'RESULT', 'VERSION'], E,
+        ['td', 'tdb', 'td', 'td', 'nb', 'n', 'td', 'td', 'td'])
+    ];
+    return XL.book({ title: 'EWS speed report', user: state.user, sheets, styles: S.xml() });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-sp922]'); if (!b || !state.signedIn || !isAdmin()) return;
+    spdExcel922(b);
+  });
+
+  // the dates repair: one time, after a backup copy; nothing EWS shows changes
+  const DF922 = { scan: null, busy: false, err: '', ask: false, at: 0 };
+  function dfLoad922() {
+    DF922.busy = true;
+    api.call('ethixDateScan').then((r) => { DF922.scan = r; DF922.err = ''; DF922.at = Date.now(); })
+      .catch((e) => { DF922.err = /not available|unknown/i.test(e.message) ? 'The dates repair needs the v2.9.22 Code.gs.' : e.message; })
+      .finally(() => { DF922.busy = false; if (state.route && state.route.name === 'health') rerender(); });
+  }
+  function dateCard922(anim) {
+    if (!isAdmin()) return '';
+    if ((!DF922.scan && !DF922.busy && !DF922.err) || (anim && !DF922.busy && !DF922.ask && Date.now() - DF922.at > 60000)) setTimeout(dfLoad922, 0);
+    const X = DF922.scan, done = X && X.done;
+    const doneTxt = done ? 'Repaired ' + esc(dxbTxt922(done.at)) + ' by ' + esc(nice(done.by)) + ' · ' + done.cells + (done.cells === 1 ? ' cell' : ' cells') + ' · backup: ' + esc(done.copy || '—') : '';
+    let body;
+    if (DF922.err) body = '<div class="hl913-none">' + icon('alert', 18) + '<span>' + esc(DF922.err) + '</span></div>';
+    else if (!X) body = '<div class="bk921-sk"><span class="rd915-sk"></span><span class="rd915-sk"></span></div>';
+    else if (!X.cells && done) body = '<div class="hl913-none">' + icon('check', 18) + '<span><b>All dates are text.</b> ' + doneTxt + '</span></div>';
+    else {
+      const cols = X.cols.slice().sort((a, b) => b.n - a.n).map((c) => '<span class="df922-c"><b>' + esc(c.tab === 'Sheet1' || /^sheet/i.test(c.tab) ? 'JOBS' : c.tab) + '</b>' + esc(c.head || '—') + '<em>' + c.n + '</em></span>').join('');
+      body = (X.cells ? '<p class="df922-p"><b>' + X.cells + (X.cells === 1 ? ' cell' : ' cells') + '</b> were saved by the sheet as US dates (04-12-2026 became 12 Apr). EWS shows them right; the sheet itself does not.</p><div class="df922-cs">' + cols + '</div>'
+        : '<p class="df922-p"><b>No swapped dates.</b> One step is left: keep the date columns as text and set the sheet to United Kingdom, so it never happens again.</p>') +
+        (DF922.ask ? '<div class="df922-ask"><span>' + icon('lock', 14) + 'A backup copy goes to ETHIX BACKUPS first. No date shown in EWS changes.</span><button type="button" class="btn-ghost" data-df922="no">Cancel</button><button type="button" class="btn-brutal" data-df922="go">' + (X.cells ? 'REPAIR ' + X.cells + (X.cells === 1 ? ' CELL' : ' CELLS') : 'KEEP DATES AS TEXT') + '</button></div>'
+          : '<button type="button" class="hl913-link df922-go" data-df922="ask"' + (DF922.busy ? ' disabled' : '') + '>' + icon('calendar', 14) + (X.cells ? 'Repair ' + X.cells + (X.cells === 1 ? ' cell' : ' cells') + '…' : 'Keep dates as text…') + '</button>') +
+        (done ? '<p class="df922-done">' + doneTxt + '</p>' : '');
+    }
+    return '<div class="' + anim.trim() + '" style="--d:240ms"><section class="hl913-card df922"><div class="hl913-h"><b>DATES IN THE SHEET</b><span>saved as text · United Kingdom</span></div>' + body + '</section></div>';
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-df922]'); if (!b || !state.signedIn || !isAdmin()) return;
+    const a = b.dataset.df922;
+    if (a === 'ask' || a === 'no') { DF922.ask = a === 'ask'; rerender(); return; }
+    b.disabled = true; b.textContent = 'REPAIRING…';
+    api.call('ethixDateFix', [], { timeout: 300000 }).then((r) => {
+      DF922.scan = { cells: 0, cols: [], done: r && r.done }; DF922.ask = false; DF922.at = Date.now();
+      toast(r && r.cells ? 'Dates repaired — ' + r.cells + (r.cells === 1 ? ' cell' : ' cells') + ' back to their text' : 'Date columns kept as text');
+      rerender(); refresh();
+    }).catch((x) => { DF922.ask = false; rerender(); if (x.kind !== 'auth') toast(x.message, { error: true }); });
+  });
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
   // exposed for automated tests only (no data, no token)
