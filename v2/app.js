@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed — v2.9.22)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags — v2.9.23)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -1403,9 +1403,10 @@
       '<div class="wrap voyage-page' + (jr.next && canEditJob(j) ? ' has-nextbar' : '') + '">' +
       '<div class="crumbs' + anim + '"><button type="button" class="back-btn" data-act="back" aria-label="Back">' + icon('back', 18) + '</button><button type="button" class="link-btn" data-href="#/jobs">JOBS</button><span>/ ' + esc(j.jobNo) + '</span>' + changedChip9(j) +
         (canEditJob(j) ? '<button type="button" class="status-pill tone-' + tone + '" data-act="status" aria-label="Job status: ' + sw + '. Change">' + esc(sw) + icon('chevron', 14) + '</button>' : '<span class="status-pill tone-' + tone + '">' + esc(sw) + '</span>') + '</div>' +
+      flagBar923(j) +   // v2.9.23
       '<header class="vhead' + anim + '" style="--d:30ms">' +
         '<div class="vh-titles"><div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
-        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + remarksLine93(j) + blLine98(j) + invLine922(j) + '</div>' +
+        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + flagLink923(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + '</div>' +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
           : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') +
       '</header>' +
@@ -2437,7 +2438,7 @@
     return '<li class="rr' + (f.today ? ' is-done' : '') + (f.mineToday ? ' is-mine' : '') + (f.due ? ' is-due' : '') + (rmk95(j) ? ' has-rmk' : '') + '">' +
       '<button type="button" class="rr-main" data-job="' + esc(j.jobNo) + '"><span class="rr-job">' + changedDot(j) + copyNo93(j.jobNo) + '<span class="badge">' + esc(j.type) + '</span>' + ownTag98(j) + '</span>' +
         '<span class="rr-cust">' + esc(j.customer || '—') + '</span>' + rrRoute99(j, t0) + rrDates922(j, t0) + '</button>' +   // v2.9.9: both ports' times · v2.9.22: ETD / ETA
-      '<span class="rr-next">' + toneChip(rrNext95(j)) + cutChips(j) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
+      '<span class="rr-next">' + flagTag923(j) + (clockRow923(j, t0) || toneChip(rrNext95(j)) + cutChips(j)) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
       '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + '</span>' +
       '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
       '<span class="rr-every"><button type="button" class="every-pill" data-every="' + esc(j.jobNo) + '">' + esc(f.label) + icon('chevron', 13) + '</button></span>' +
@@ -4263,7 +4264,7 @@
   function notesWidget(j, limit) {
     const sp = storySplit(j.jobNo);
     const share = isSales() ? (j.cs ? 'Shared with ' + j.cs + ' (Customer Service)' : '') : j.sales ? 'Shared with ' + j.sales + ' (sales)' : '';
-    return '<section class="tile story-card wg-notes" aria-labelledby="notesTitle"><div class="tile-head"><h2 class="tile-title" id="notesTitle">NOTES</h2>' + (share ? '<span class="small">' + esc(share) + '</span>' : '') + '</div>' +
+    return '<section class="tile story-card wg-notes" aria-labelledby="notesTitle"><div class="tile-head"><h2 class="tile-title" id="notesTitle">NOTES</h2>' + (share ? '<span class="small">' + esc(share) + '</span>' : '') + '</div>' + onJob923(j) +
       noteBox() + storyBlock(sp && sp.notes, limit, 'notes', canNote() ? 'No notes yet. Notes you add, and every ETD, ETA and cutoff change, show here.' : 'No notes yet.') + '</section>';
   }
   function historyWidget(j, limit) {
@@ -6916,6 +6917,7 @@
   I.handover911 = '<rect x="3.5" y="3.5" width="12" height="17" rx="2.5"/><path d="M7 8.5h5M7 12h4M13 16.5h7.5M17.5 13.5l3 3-3 3"/>';
 
   function applyBoot911(boot) {
+    applyBoot923(boot);   // v2.9.23: flags · discharged on
     if (Array.isArray(boot.holidays)) { state.hol911 = boot.holidays; holIx911 = null; offMemo911.clear(); }
     if (boot.briefs && typeof boot.briefs === 'object') state.briefs911 = boot.briefs;
     if (boot.waits && typeof boot.waits === 'object') state.waits911 = boot.waits;
@@ -8367,7 +8369,7 @@
   // Home's tiles in this person's order (Arrange mode: every tile, with its handles)
   function bento914(m, anim) {
     const H = home914(), on = H914.on;
-    const make = { watch: () => watchTile91(m, anim), week: () => weekTile91(m, anim), day: () => (canNote() ? myDayTile(anim) : activityTile(anim)) };
+    const make = { watch: () => watchTile923(m, anim), week: () => weekTile91(m, anim), day: () => (canNote() ? myDayTile(anim) : activityTile(anim)) };
     const shown = H.t.filter((id) => on || !H.h.includes(id)), hasK = H.k.some((id) => on || !H.h.includes(id));
     const custom = on || H.t.join() !== HT914.join() || H.h.length > 0;
     const html = (hasK ? kpiTiles91(m, anim) : '') + shown.map((id) => {
@@ -10787,7 +10789,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.22';
+  const V922 = 'v2.9.23';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixSaveCosting: 'Save costing', ethixJobStory: 'Open a job',
@@ -10967,7 +10969,7 @@
     const line = si.length ? '<p class="sp922-line"><b>A SIGN-IN, USUALLY</b>' + Object.keys(NAME).filter((k) => parts[k]).map((k) => '<span>' + NAME[k] + ' <em>' + sec922(q922(parts[k], 0.5)) + '</em></span>').join('') +
       '<span>internet <em>' + sec922(q922(net, 0.5)) + '</em></span></p>' : '';
     const body = SP922.err ? '<div class="hl913-none">' + icon('alert', 18) + '<span>' + esc(SP922.err) + '</span></div>'
-      : '<div class="hl913-row sp922-row">' + tile('SIGN-IN', 'ethixSignIn', 6000) + tile('SAVE A JOB', 'ethixUpdateJob', 3000) + tile('FOLLOW-UP TICK', 'ethixFollowCheck', 2500) + tile('3-MINUTE RELOAD', 'ethixBootstrap', 5000) + '</div>' + line;
+      : '<div class="hl913-row sp922-row">' + tile('SIGN-IN', 'ethixSignIn', 6000) + tile('SAVE A JOB', 'ethixUpdateJob', 3000) + tile('FOLLOW-UP TICK', 'ethixFollowCheck', 2500) + tile('3-MINUTE RELOAD', 'ethixBootstrap', 5000) + '</div>' + line + saveLine923(rows, since);
     return '<div class="' + anim.trim() + '" style="--d:200ms"><section class="hl913-card sp922"><div class="hl913-h"><b>SPEED</b><span>last 7 days · every device</span>' + api922 +
       '<button type="button" class="hl913-link" data-sp922="xl"' + (rows.length ? '' : ' disabled') + '>' + icon('download', 14) + 'Download speed report (Excel)</button></div>' + body + '</section></div>';
   }
@@ -11081,6 +11083,238 @@
       rerender(); refresh();
     }).catch((x) => { DF922.ask = false; rerender(); if (x.kind !== 'auth') toast(x.message, { error: true }); });
   });
+
+  // =================================================================================================================
+  // v2.9.23 (Amal, 18 Dec 2026 — Chambikko)
+  // 1 FLAGS — a to-do on a job that stays until someone clears it (what · who · when, Dubai). A ⚑ bar at the top of the job
+  //   sheet, a tag on the Follow-ups row (ticked or not), and in NOTES with WAITING ON and the job's REMARKS ("on this job").
+  //   Only the owner and their accepted cover add or clear one; everyone who sees the job sees it.
+  // 2 IMPORT ARRIVAL CLOCK — after arrival an import's Follow-ups row shows the clock, not the BL: line / port free time,
+  //   DEMURRAGE / STORAGE DAY N once it is over, DISCHARGED (set on the job sheet); what is still open = small tags.
+  // 3 HOME — TODAY'S WATCH: only what is to act on today or tomorrow, one line per job; the rest behind "N more".
+  // 4 SPEED — a save's steps in System health; "still saving" before the page is closed.
+  // =================================================================================================================
+  I.flag923 = '<path d="M5 21V4"/><path d="M5 4.5h11.5l-2.2 3.8 2.2 3.8H5"/>';
+  I.ship923 = '<path d="M3 15h18l-2.5 4.5h-13z"/><path d="M6 15V9h5v6M13 15v-4h4v4M8 9V6"/>';
+  const FLAG_MAX923 = 6;
+  const CLOCK_TYPES923 = ['SFIF', 'SFIL', 'CND'];
+  Object.assign(state, { flags923: {}, disch923: {}, fPend923: {}, dPend923: {}, flAdd923: null });
+  const busy923 = (P, K) => (P[K] || 0) > 0;
+
+  // ---------- the start-up: flags and discharge dates (a change still on its way stays as it is on this screen) ----------
+  function applyBoot923(boot) {
+    const keep = (old, neu, P) => { const out = Object.assign({}, neu); Object.keys(P).forEach((K) => { if (!busy923(P, K)) return; if (old[K]) out[K] = old[K]; else delete out[K]; }); return out; };
+    if (boot.flags && typeof boot.flags === 'object') state.flags923 = keep(state.flags923 || {}, boot.flags, state.fPend923);
+    if (boot.disch && typeof boot.disch === 'object') state.disch923 = keep(state.disch923 || {}, boot.disch, state.dPend923);
+  }
+  const flagsOf923 = (j) => (j && state.flags923[keyOf(j)]) || [];
+  const canFlag923 = (j) => !!j && !j.closed && canEditJob(j);
+  const at923 = (t) => (t ? fmt(dxb(t)) + ' ' + hm(t) : '');   // "18 DEC 14:02" — Dubai
+  const by923 = (u) => (u === state.user ? 'You' : nice(u));
+  const needs923 = (e, what) => (/not available|unknown/i.test((e && e.message) || '') ? what + ' needs the v2.9.23 Code.gs update.' : (e && e.message) || 'Not saved.');
+
+  // ---------- 1 · FLAGS ----------
+  function flagBar923(j) {
+    const F = flagsOf923(j); if (!F.length) return '';
+    const can = canFlag923(j);
+    return '<section class="fbar923" aria-label="Flags on this job">' +
+      F.map((f) => '<div class="fb-row923' + (/^T/.test(f[0]) ? ' is-saving923' : '') + '"><span class="fb-ic923">' + icon('flag923', 15) + '</span>' +
+        '<span class="fb-txt923">' + esc(f[1]) + '</span><span class="fb-meta923">' + esc(by923(f[2]).toUpperCase()) + ' · ' + esc(at923(f[3])) + '</span>' +
+        (can && !/^T/.test(f[0]) ? '<button type="button" class="fb-clear923" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '">' + icon('check', 14) + '<span>Clear</span></button>' : '') + '</div>').join('') +
+      (can && F.length < FLAG_MAX923 ? '<button type="button" class="fb-add923" data-fl-add923="' + esc(j.jobNo) + '">' + icon('plus', 13) + 'Add a flag</button>' : '') + '</section>';
+  }
+  // "+ Add flag" beside "+ Add remarks" (no new button in the action row: nothing moves); with flags, the bar has its own
+  const flagLink923 = (j) => (canFlag923(j) && !flagsOf923(j).length ? '<button type="button" class="vh-rm-add fl-link923" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it">' + icon('flag923', 13) + 'Add flag</button>' : '');
+  function flagTag923(j) {   // the Follow-ups row (stays when the row is ticked)
+    const F = flagsOf923(j); if (!F.length) return '';
+    const last = F[F.length - 1];
+    return '<button type="button" class="ftag923" data-fl-open923="' + esc(j.jobNo) + '" title="' + esc(F.map((f) => '⚑ ' + f[1] + ' — ' + nice(f[2]) + ' ' + at923(f[3])).join('\n')) + '" aria-label="' + esc(F.length + (F.length === 1 ? ' flag: ' : ' flags. Newest: ') + last[1]) + '">' +
+      icon('flag923', 11) + '<span>' + esc(last[1]) + '</span>' + (F.length > 1 ? '<b>+' + (F.length - 1) + '</b>' : '') + '</button>';
+  }
+  const flagPop923 = (no) => () => {
+    const j = findJob(no); if (!j) return '';
+    const F = flagsOf923(j), can = canFlag923(j), adding = can && F.length < FLAG_MAX923;
+    return '<div class="pop-title">' + (F.length ? 'Flags' : 'Add a flag') + '</div>' +
+      (F.length ? '<ul class="fp-list923">' + F.map((f) => '<li><span class="fb-ic923">' + icon('flag923', 13) + '</span><span class="fp-t923"><b>' + esc(f[1]) + '</b><small>' + esc(by923(f[2])) + ' · ' + esc(at923(f[3])) + '</small></span>' +
+        (can && !/^T/.test(f[0]) ? '<button type="button" class="fb-clear923" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '">' + icon('check', 13) + '<span>Clear</span></button>' : '') + '</li>').join('') + '</ul>' : '') +
+      (adding ? '<form class="pop-form fp-form923" data-fl-form923="' + esc(j.jobNo) + '"><label class="pop-label" for="flTxt923">' + esc(j.jobNo) + ' · ' + esc(j.customer || '') + '</label>' +
+        '<textarea id="flTxt923" rows="3" maxlength="140" placeholder="What needs doing" required></textarea>' +
+        '<button type="submit" class="btn-brutal pop-main" data-primary>ADD FLAG</button></form><div class="pop-note">STAYS ON THE JOB UNTIL CLEARED · EVERYONE ON THE JOB SEES IT</div>'
+        : !can ? '<div class="pop-note">' + esc(j.cs ? 'ONLY ' + j.cs + ' OR THEIR COVER CLEARS A FLAG' : 'READ ONLY') + '</div>' : '<div class="pop-note">' + FLAG_MAX923 + ' FLAGS IS THE MOST · CLEAR ONE FIRST</div>');
+  };
+  async function flagAdd923(no, text) {
+    const j = findJob(no); if (!canFlag923(j)) return;
+    text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (!/[A-Za-z0-9]/.test(text)) { toast('Type what needs doing.', { error: true }); return; }
+    const K = keyOf(j), prev = flagsOf923(j).slice(), tmp = ['T' + Date.now(), text, state.user, Date.now()];
+    state.flags923[K] = prev.concat([tmp]); state.fPend923[K] = (state.fPend923[K] || 0) + 1;
+    closeOverlays(); rerender(); setSaving(1);
+    try {
+      const res = await api.call('ethixFlagAdd', [j.jobNo, text]);
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
+      state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => f !== tmp && /^T/.test(f[0])));   // + any other still on its way
+      state.pillMsg99 = { text: 'Flag added · ' + j.jobNo };
+    } catch (e) {
+      state.flags923[K] = (state.flags923[K] || []).filter((f) => f !== tmp);
+      if (e.kind !== 'auth') toast(needs923(e, 'A flag'), { error: true });
+    } finally {
+      state.fPend923[K] = Math.max(0, (state.fPend923[K] || 1) - 1);
+      if (!state.flags923[K] || !state.flags923[K].length) delete state.flags923[K];
+      setSaving(-1); rerender(); refreshOverlay();
+    }
+  }
+  async function flagClear923(no, id) {
+    const j = findJob(no); if (!canFlag923(j)) return;
+    const K = keyOf(j), prev = flagsOf923(j).slice(), gone = prev.find((f) => f[0] === id); if (!gone) return;
+    state.flags923[K] = prev.filter((f) => f !== gone); if (!state.flags923[K].length) delete state.flags923[K];
+    state.fPend923[K] = (state.fPend923[K] || 0) + 1;
+    rerender(); refreshOverlay(); setSaving(1);
+    try {
+      const res = await api.call('ethixFlagClear', [j.jobNo, id]);
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Not cleared.');
+      state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => /^T/.test(f[0])));
+      state.pillMsg99 = { text: 'Flag cleared · ' + j.jobNo };
+    } catch (e) {
+      state.flags923[K] = prev;
+      if (e.kind !== 'auth') toast(needs923(e, 'Clearing a flag'), { error: true });
+    } finally {
+      state.fPend923[K] = Math.max(0, (state.fPend923[K] || 1) - 1);
+      if (!state.flags923[K] || !state.flags923[K].length) delete state.flags923[K];
+      setSaving(-1); rerender(); refreshOverlay();
+    }
+  }
+  // NOTES: what is on the job right now, in one place — flags, waiting on, the job's remarks
+  function onJob923(j) {
+    const F = flagsOf923(j), w = typeof waitOf911 === 'function' ? waitOf911(j) : null, rm = String(j.remarks || '').trim();
+    if (!F.length && !w && !rm) return '';
+    const row = (k, cls, ic, txt, meta) => '<div class="oj-row923 ' + cls + '"><span class="oj-k923">' + ic + k + '</span><span class="oj-v923">' + esc(txt) + (meta ? '<small>' + esc(meta) + '</small>' : '') + '</span></div>';
+    return '<div class="oj923" aria-label="On this job now"><div class="oj-h923">ON THIS JOB NOW</div>' +
+      F.map((f) => row('FLAG', 'is-flag923', icon('flag923', 11), f[1], by923(f[2]) + ' · ' + at923(f[3]))).join('') +
+      (w ? row('WAITING ON', 'is-wait923', icon('hourglass911', 11), nice(w[0]), waitTitle911(w)) : '') +
+      (rm ? row('REMARKS', 'is-rmk923', '', rm, '') : '') + '</div>';
+  }
+
+  // ---------- 2 · IMPORT ARRIVAL CLOCK ----------
+  const clockJob923 = (j, t0) => !!j && j.active && !j.hold && CLOCK_TYPES923.includes(j.type) && !!j.eta && j.eta <= (t0 || today0()) && !j.delivery;
+  const dischOf923 = (j) => { const d = state.disch923[keyOf(j)]; return d ? Object.assign({ at: parseDate(d[0]) }, { raw: d[0], by: d[1], t: d[2] }) : null; };
+  function freeChip923(end, port, t0) {
+    const P = port ? 'PORT' : 'LINE';
+    if (!end) return '';
+    const d = days(t0, end);
+    if (d < 0) return '<span class="ck923 is-over923" title="' + esc((port ? 'Port free time' : 'Line free time') + ' ended ' + fmt(end)) + '">' + (port ? 'STORAGE' : 'DEMURRAGE') + ' DAY ' + (-d) + '</span>';
+    if (d <= 2) return '<span class="ck923 is-soon923">' + P + ' FREE ' + (d === 0 ? 'ENDS TODAY' : d === 1 ? 'ENDS TOMORROW' : 'ENDS ' + DOW[end.getDay()].toUpperCase()) + '</span>';
+    return '<span class="ck923">' + P + ' FREE TILL ' + fmt(end) + '</span>';
+  }
+  function clockChips923(j, t0) {
+    const D = dischOf923(j);
+    const free = freeChip923(j.lineFreeEnd, false, t0) + freeChip923(j.portFreeEnd, true, t0);
+    return (D && D.at ? '<span class="ck923 is-dis923">' + icon('ship923', 11) + 'DISCHARGED ' + fmt(D.at) + '</span>' : '') +
+      (free || '<span class="ck923 is-quiet923">FREE TIME NOT SET</span>');
+  }
+  function pendTags923(j) {   // what is still open on the job: small tags
+    const open = (j.journey ? j.journey.all : []).filter((s) => (s.kind === 'field' || s.kind === 'date') && !s.optional && (s.state === 'todo' || s.state === 'current' || s.state === 'late'));
+    if (!open.length) return '';
+    const name = (s) => String(s.name || '').replace(/\s+(pending|to confirm)$/i, '').toUpperCase();   // "BL confirmation pending" → BL CONFIRMATION
+    return '<span class="pt923" title="' + esc('Still open: ' + open.map((s) => s.name).join(' · ')) + '">' + open.slice(0, 2).map((s) => '<i>' + esc(name(s)) + '</i>').join('') + (open.length > 2 ? '<i class="is-n923">+' + (open.length - 2) + '</i>' : '') + '</span>';
+  }
+  const clockRow923 = (j, t0) => (clockJob923(j, t0) ? '<span class="ck-row923">' + clockChips923(j, t0) + '</span>' + pendTags923(j) : '');
+  function dischLine923(j) {   // the job sheet: DISCHARGED ON + the clock
+    if (j.closed || !CLOCK_TYPES923.includes(j.type) || !j.eta || j.eta > today0()) return '';
+    const D = dischOf923(j), can = canFlag923(j), t0 = today0();
+    const val = D && D.at ? fmt(D.at, true) : 'Add date';
+    return '<div class="vh-bl vh-dis923"><span class="vh-rm-k">DISCHARGED ON</span>' +
+      (can ? '<button type="button" class="dis-btn923' + (D ? '' : ' is-empty923') + '" data-dis923="' + esc(j.jobNo) + '" aria-label="' + esc('Discharged on: ' + (D && D.at ? fmt(D.at, true) : 'not set') + '. Change') + '">' + (D ? '' : icon('plus', 12)) + esc(val) + (D ? icon('chevron', 13) : '') + '</button>' : '<span class="dis-ro923">' + esc(D && D.at ? val : '—') + '</span>') +
+      (clockJob923(j, t0) ? '<span class="ck-row923">' + freeChip923(j.lineFreeEnd, false, t0) + freeChip923(j.portFreeEnd, true, t0) + '</span>' : '') + '</div>';
+  }
+  const dischPop923 = (no) => () => {
+    const j = findJob(no); if (!j) return '';
+    const D = dischOf923(j), max = iso(today0()), min = j.eta ? iso(addDays(j.eta, -3)) : '';
+    return '<div class="pop-title">Discharged on</div><form class="pop-form" data-dis-form923="' + esc(j.jobNo) + '"><label class="pop-label" for="disDate923">' + esc(j.jobNo) + ' · arrived ' + esc(fmt(j.eta, true)) + '</label>' +
+      '<input type="date" id="disDate923" required max="' + max + '"' + (min ? ' min="' + min + '"' : '') + ' value="' + (D && D.at ? iso(D.at) : '') + '">' +
+      '<button type="submit" class="btn-brutal pop-main" data-primary>SAVE DATE</button>' + (D ? '<button type="button" class="link-btn quiet pop-clear" data-dis-clear923="' + esc(j.jobNo) + '">Clear the date</button>' : '') + '</form>' + SAVE_NOTE;
+  };
+  async function dischSet923(no, v) {
+    const j = findJob(no); if (!canFlag923(j)) return;
+    const K = keyOf(j), prev = state.disch923[K];
+    const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (v && !m) { toast('Choose the date.', { error: true }); return; }
+    if (m && m[1] + m[2] + m[3] > iso(today0()).replace(/-/g, '')) { toast('Discharged on cannot be after today.', { error: true }); return; }
+    if (m) state.disch923[K] = [m[3] + '-' + m[2] + '-' + m[1], state.user, Date.now()]; else delete state.disch923[K];
+    state.dPend923[K] = (state.dPend923[K] || 0) + 1;
+    closeOverlays(); rerender(); setSaving(1);
+    try {
+      const res = await api.call('ethixDischSet', [j.jobNo, v || '']);
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
+      if (res.disch) state.disch923[K] = res.disch; else delete state.disch923[K];
+      state.pillMsg99 = { text: (m ? 'Discharged on saved · ' : 'Discharged on cleared · ') + j.jobNo };
+    } catch (e) {
+      if (prev) state.disch923[K] = prev; else delete state.disch923[K];
+      if (e.kind !== 'auth') toast(needs923(e, 'Discharged on'), { error: true });
+    } finally { state.dPend923[K] = Math.max(0, (state.dPend923[K] || 1) - 1); setSaving(-1); rerender(); refreshOverlay(); }
+  }
+
+  // ---------- 3 · HOME — TODAY'S WATCH: to act on today or tomorrow, one line per job, the rest behind "N more" ----------
+  const WATCH_SHOW923 = 7;
+  function watchSplit923(m, t0) {
+    const D = due99(t0), act = (w) => w.d <= D && w.d >= -21;
+    const G = watchJobs910(m.watch), now = [];
+    G.forEach((g) => { const A = g.tasks.filter(act); if (A.length) now.push({ j: g.j, lead: A[0], n: A.length, all: g.tasks.length }); });
+    return { G, now };
+  }
+  function watchTile923(m, anim) {
+    const t0 = today0(), S = watchSplit923(m, t0), shown = S.now.slice(0, WATCH_SHOW923), rest = S.G.length - shown.length;
+    const line = (x) => '<button type="button" class="wl923" ' + (x.n > 1 ? 'data-job="' + esc(x.j.jobNo) + '"' : wtAttr99(x.lead)) + ' aria-label="' + esc(x.j.jobNo + ': ' + x.lead.say + (x.n > 1 ? ' and ' + (x.n - 1) + ' more' : '') + ', ' + x.lead.when) + '">' +
+      '<span class="wl-job923">' + changedDot(x.j) + esc(x.j.jobNo) + flagDot923(x.j) + '</span>' +
+      '<span class="wl-what923" title="' + esc(x.lead.say) + '"><span>' + esc(x.lead.say) + '</span>' + (x.n > 1 ? '<b>+' + (x.n - 1) + '</b>' : '') + '</span>' +
+      '<span class="wl-cust923">' + esc(x.j.customer || '—') + '</span>' + wtChip910(x.lead) + '</button>';
+    const D = due99(t0), F = off911(t0);
+    const sub = S.now.length ? S.now.length + (S.now.length === 1 ? ' job' : ' jobs') + ' · ' + (F > 1 ? 'today to ' + DAYS_LONG911[addDays(t0, D).getDay()] : 'today and tomorrow') : (S.G.length ? 'Nothing due today or tomorrow' : 'All clear');
+    return '<section class="tile tile-ink t-watch t-watch923' + anim + '" style="--d:250ms" aria-labelledby="watchTitle">' +
+      '<div class="tile-head"><h2 class="tile-title" id="watchTitle">TODAY’S WATCH</h2><span class="watch-sub">' + esc(sub) + '</span></div>' +
+      '<div class="tile-body wl-list923">' + (shown.length ? shown.map(line).join('') : empty('check', S.G.length ? 'Nothing to act on today or tomorrow.' : 'Nothing due in the next 3 days.')) + '</div>' +
+      (rest > 0 ? '<button type="button" class="tile-link wl-more923" data-list="watch">' + rest + ' more' + icon('chevron', 13) + '</button>' : '') + '</section>';
+  }
+  const flagDot923 = (j) => (flagsOf923(j).length ? '<span class="fdot923" title="' + esc(flagsOf923(j).length + (flagsOf923(j).length === 1 ? ' flag' : ' flags')) + '">' + icon('flag923', 10) + '</span>' : '');
+
+  // ---------- 4 · SPEED: a save's steps (System health) · leaving while a save is on its way ----------
+  function saveLine923(rows, since) {
+    const sv = rows.filter((r) => r[3] === 'ethixUpdateJob' && r[0] >= since && r[7] === 'OK' && /\b(lock|row|write) \d/.test(String(r[6] || '')));
+    if (!sv.length) return '';
+    const parts = {}; sv.forEach((r) => String(r[6]).split(' · ').forEach((p) => { const x = p.match(/^(\w+) (\d+)$/); if (x) (parts[x[1]] = parts[x[1]] || []).push(+x[2]); }));
+    const NAME = { guard: 'who may change', lock: 'waiting for other saves', row: 'find the row', write: 'write', history: 'history', audit: 'job audit', fresh: 'read back', learn: 'lists', story: 'notes', after: 'alerts' };
+    const med = (k) => q922(parts[k].concat(Array(Math.max(0, sv.length - parts[k].length)).fill(0)), 0.5);
+    const keys = Object.keys(NAME).filter((k) => parts[k]).sort((a, b) => med(b) - med(a));
+    const net = sv.map((r) => Math.max(0, r[4] - r[5]));
+    return '<p class="sp922-line sp923-save"><b>A SAVE, USUALLY</b>' + keys.map((k, i) => '<span' + (i === 0 ? ' class="is-top923"' : '') + '>' + NAME[k] + ' <em>' + sec922(med(k)) + '</em></span>').join('') + '<span>internet <em>' + sec922(q922(net, 0.5)) + '</em></span></p>';
+  }
+  window.addEventListener('beforeunload', (e) => {
+    const flagsOut = Object.keys(state.fPend923).some((K) => busy923(state.fPend923, K)) || Object.keys(state.dPend923).some((K) => busy923(state.dPend923, K));
+    if (state.savingCount > 0 || flagsOut) { e.preventDefault(); e.returnValue = 'A change is still saving.'; }
+  });
+
+  // ---------- taps ----------
+  document.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-fl-add923]');
+    if (add) { e.preventDefault(); e.stopPropagation(); openPop(add, 'FLAG', flagPop923(add.dataset.flAdd923)); setTimeout(() => { const t = $('#flTxt923'); if (t) t.focus(); }, 30); return; }
+    const op = e.target.closest('[data-fl-open923]');
+    if (op) { e.preventDefault(); e.stopPropagation(); openPop(op, 'FLAG', flagPop923(op.dataset.flOpen923)); return; }
+    const cl = e.target.closest('[data-fl-clear923]');
+    if (cl) { e.preventDefault(); e.stopPropagation(); flagClear923(cl.dataset.no, cl.dataset.flClear923); return; }
+    const ds = e.target.closest('[data-dis923]');
+    if (ds) { e.preventDefault(); e.stopPropagation(); openPop(ds, 'DISCHARGED ON', dischPop923(ds.dataset.dis923)); return; }
+    const dc = e.target.closest('[data-dis-clear923]');
+    if (dc) { e.preventDefault(); e.stopPropagation(); dischSet923(dc.dataset.disClear923, ''); }
+  }, true);
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-fl-form923]');
+    if (f) { e.preventDefault(); e.stopPropagation(); flagAdd923(f.dataset.flForm923, (f.querySelector('textarea') || {}).value); return; }
+    const d = e.target.closest('[data-dis-form923]');
+    if (d) { e.preventDefault(); e.stopPropagation(); dischSet923(d.dataset.disForm923, (d.querySelector('input') || {}).value); }
+  }, true);
+  document.addEventListener('keydown', (e) => {   // Enter adds the flag (Shift+Enter: a new line)
+    if (e.key !== 'Enter' || e.shiftKey || !e.target || e.target.id !== 'flTxt923') return;
+    e.preventDefault(); const f = e.target.closest('form'); if (f) f.requestSubmit();
+  }, true);
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
