@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags — v2.9.23)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E — v2.9.24)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -2442,7 +2442,8 @@
       '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + '</span>' +
       '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
       '<span class="rr-every"><button type="button" class="every-pill" data-every="' + esc(j.jobNo) + '">' + esc(f.label) + icon('chevron', 13) + '</button></span>' +
-      '<span class="rr-act">' + rmkBtn99(j, f) + '<span class="rr-chk">' + checkCircle(j, f) + '</span></span>' +   // v2.9.9: the remark button
+      '<span class="rr-act">' + flagBtn924(j) + rmkBtn99(j, f) +   // v2.9.24: + the flag button
+      '<span class="rr-chk">' + checkCircle(j, f) + '</span></span>' +   // v2.9.9: the remark button
     '</li>';
   }
   function renderRound(first) {
@@ -3185,7 +3186,8 @@
   const isDPW = (v) => /^DPW\b|\bDPW\b|DP ?WORLD/.test(upq(v));
   const fxOk = (v) => { const n = num6(v); return n >= 3 && n <= 4.5; };
   const fxIs = (v) => (fxOk(v) ? num6(v) : COMPANY_FX());          // a rate box left empty → the company rate
-  const lineAmt = (l, k) => amtOf(l.qty, l[k + 'r'], l[k + 'c'], fxIs(l[k + 'x']));
+  const lineAmt = (l, k) => amtOf(k === 's' ? sQty924(l) : l.qty, l[k + 'r'],   // v2.9.24: selling on its own quantity
+    l[k + 'c'], fxIs(l[k + 'x']));
   const sellsNothing = (l) => !num6(l.sr);
   const newLineId = () => (Math.random().toString(36).slice(2, 10) + 'k0x9').slice(0, 8);
   const boxesOf = (j) => (j.c20 || 0) + (j.c40 || 0);
@@ -3299,7 +3301,7 @@
         const bc = l.bc || 'AED', sc = l.sc || 'AED';
         const bx = bc === 'USD' ? fxTxt(l.bx || fx0) : '', sx = sc === 'USD' ? fxTxt(l.sx || fx0) : '';
         return { id: l.id, charge: l.charge, vendor: l.vendor || '', basis: l.basis || 'SHIP', qty: l.qty === 0 ? '0' : numTxt(l.qty) || '1', bc, br: numTxt(l.br), bx, sc, sr: numTxt(l.sr), sx,
-          bxAuto: !bx || num6(bx) === vendorFx(l.vendor) };
+          bxAuto: !bx || num6(bx) === vendorFx(l.vendor), ...sDraft924(l) };   // v2.9.24: + the selling basis · qty
       }),
       notes: keepNotes && C.draft ? C.draft.notes : []
     };
@@ -3485,7 +3487,7 @@
       return;
     }
     const D = C.data, T = costTotals(C.draft.lines);
-    view.innerHTML = '<div class="wrap cost-page' + (costCanEdit(j, D) ? ' is-edit' : '') + '">' + crumbs(costStatusPill(D, C.dirty)) + costHead(j, D, C) + costBanner(j, D) + costBar(j, D, C) + costSlim(j, D, C) + costTable(j, D, C) +
+    view.innerHTML = '<div class="wrap cost-page' + (costCanEdit(j, D) ? ' is-edit' : '') + '">' + crumbs(costStatusPill(D, C.dirty)) + costHead(j, D, C) + costBanner(j, D) + costBar(j, D, C) + costSlim(j, D, C) + costTable924(j, D, C) +
       '<div class="cost-side">' + costNotes(j, D, C) + costLog(D, C) + '</div>' +
       (costCanEdit(j, D) ? '<div class="cost-dock glass"><span class="cd-state"><b id="cdProfit"' + (T.profit < 0 ? ' class="is-loss"' : '') + '>PROFIT AED ' + money(T.profit) + '</b><span id="costDockState">' + (T.sell ? pctTxt(T.profit / T.sell) + ' margin · ' : '') + (C.dirty ? 'unsaved' : 'all saved') + '</span></span><button type="button" class="btn-ghost" data-act="cost-save"' + (C.busy || !C.dirty ? ' disabled' : '') + '>Save</button><button type="button" class="btn-brutal" data-act="cost-done"' + (C.busy ? ' disabled' : '') + '>DONE</button></div>' : '') +
       datalist('dlCharges', listSrc('dlCharges')) + datalist('dlVendors', listSrc('dlVendors')) +
@@ -3502,7 +3504,7 @@
     const sv = slim.querySelector('.csl-save'); if (sv) sv.tabIndex = on ? 0 : -1;
   }
   // Repaints only the numbers (no re-render while typing).
-  function costPaint(j) {
+  function costPaint923(j) {   // v2.9.24: costPaint = this + the red selling, the vendor chips and the vendor's total
     const C = state.cost; if (!C || !C.draft || !j) return;
     const fx = COMPANY_FX(), bx = boxesOf(j);
     const t = costTotals(C.draft.lines);
@@ -3576,7 +3578,9 @@
       if (isNaN(sr)) return { bad: l.id, f: 'sr', msg: charge + ': the selling rate should be a number.' };
       if (l.bc === 'USD' && String(l.bx).trim() && !fxOk(l.bx)) return { bad: l.id, f: 'bx', msg: charge + ': the buying USD rate should be between 3 and 4.5.' };
       if (l.sc === 'USD' && String(l.sx).trim() && !fxOk(l.sx)) return { bad: l.id, f: 'sx', msg: charge + ': the selling USD rate should be between 3 and 4.5.' };
-      out.push({ id: l.id, charge, vendor, basis: l.basis, qty: q, bc: l.bc, br, bx: l.bc === 'USD' ? fxIs(l.bx) : 0, sc: l.sc, sr, sx: l.sc === 'USD' ? fxIs(l.sx) : 0 });
+      const sq = sQtyNum924(l);   // v2.9.24
+      if (isNaN(sq) || sq < 0) return { bad: l.id, f: 'sq', msg: charge + ': the selling quantity should be a number.' };
+      out.push({ id: l.id, charge, vendor, basis: l.basis, qty: q, bc: l.bc, br, bx: l.bc === 'USD' ? fxIs(l.bx) : 0, sc: l.sc, sr, sx: l.sc === 'USD' ? fxIs(l.sx) : 0, sb: l.sb || l.basis, sq });
     }
     return { lines: out };
   }
@@ -3626,7 +3630,8 @@
     const D = C.data;
     if (!D.lines.length) { toast('Add the charges first.', { error: true }); return; }
     const loss = D.profit < 0;
-    const yes = await ask({ title: 'Mark costing done?', text: 'Profit AED ' + money(D.profit) + (D.sell ? ' · margin ' + pctTxt(D.profit / D.sell) : '') + '. This locks the costing for everyone' + (canEdit() ? '; Customer Service can unlock it later.' : '; only Customer Service can unlock it.') + (loss ? ' ⚠ This job shows a loss.' : ''), yes: 'Costing done', no: 'Not yet' });
+    const yes = await askDone924(j, C, { title: 'Mark costing done?',   // v2.9.24: + lines without a vendor / buying price
+      text: 'Profit AED ' + money(D.profit) + (D.sell ? ' · margin ' + pctTxt(D.profit / D.sell) : '') + '. This locks the costing for everyone' + (canEdit() ? '; Customer Service can unlock it later.' : '; only Customer Service can unlock it.') + (loss ? ' ⚠ This job shows a loss.' : ''), yes: 'Costing done', no: 'Not yet' });
     if (!yes) return;
     C.busy = 'lock'; costPaint(j); setSaving(1);
     try {
@@ -3650,13 +3655,13 @@
     } catch (e) { if (e.kind !== 'auth') toast(e.message, { error: true }); }
     finally { setSaving(-1); }
   }
-  function blankLine(charge) { return { id: newLineId(), charge: charge || '', vendor: '', basis: 'SHIP', qty: '1', bc: 'AED', br: '', bx: '', sc: 'AED', sr: '', sx: '', bxAuto: true }; }
+  function blankLine(charge) { return { id: newLineId(), charge: charge || '', vendor: '', basis: 'SHIP', qty: '1', bc: 'AED', br: '', bx: '', sc: 'AED', sr: '', sx: '', bxAuto: true, sb: 'SHIP', sq: '1', sLink: true }; }   // v2.9.24: selling follows buying
   function addCostLine(j, charge) {
     const C = state.cost; if (!C || !C.draft) return;
-    const l = blankLine(charge);
+    const l = blankLine(charge); vfNew924(C, l);   // v2.9.24: one vendor showing → that vendor's line
     C.draft.lines.push(l);
     const extra = charge ? chargeRule(j, l) : null;
-    if (extra) C.draft.lines.push(extra);
+    if (extra) { C.draft.lines.push(extra); vfNew924(C, extra); }
     C.dirty = true;
     rerender();
     const f = document.getElementById('cl_' + l.id + '_' + (charge ? 'br' : 'charge'));
@@ -3709,11 +3714,11 @@
     if (!sets) return null;
     fill(sets[0]);
     ['b', 's'].forEach((k) => { if (l[k + 'c'] === 'USD') setCur(l, k, 'USD'); });
-    vendorRule(l);
+    vendorRule(l); mirror924(l);   // v2.9.24
     if (!sets[1]) return null;
     const x = twin(sets[1]);
     ['b', 's'].forEach((k) => { if (x[k + 'c'] === 'USD') { x[k + 'x'] = ''; setCur(x, k, 'USD'); } });
-    vendorRule(x);
+    vendorRule(x); x.sLink = true; mirror924(x);
     return x;
   }
 
@@ -3915,7 +3920,7 @@
   // per box · the charges with BUYING and SELLING side by side · the result in one line · notes.
   // Columns A–J. Every USD amount converts at its own rate (the @ column, USD lines only); everything is a live formula.
   // v2.9.4: PROFIT and PROFIT / BOX read AED (the figure) then USD (company rate) on a line of its own.
-  function costWorkbook(info, logo, opts = {}) {
+  function costWorkbook923(info, logo, opts = {}) {   // v2.9.24: costWorkbook (selling basis · qty, DRAFT / FINAL, BY VENDOR) replaces it
     const S = XL.Styles(), C = XL.col;
     const INK = '0B1B2B', NAVY = '1C5179', GREY = '5A6878', MUTE = '7D8B9A', LINE = 'D5DDE5', HAIR = 'E8EDF2', TEAL = '0E7C7B', ZEBRA = 'F7F9FB', RED = 'B42318';
     const AED = '#,##0.00;[Red]-#,##0.00', AEDL = '#,##0.00;[Red]-#,##0.00;"–"', FX = '0.000##', PCT = '0.0%;[Red]-0.0%', USD2 = '#,##0.00;[Red]-#,##0.00';
@@ -4464,9 +4469,10 @@
       const f = e.target.dataset && e.target.dataset.f; if (!f) return;
       const row = e.target.closest('[data-line]'); const j = findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!row || !C || !C.draft) return;
       const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
-      if (f === 'basis') return;
+      if (f === 'basis' || f === 'sb') return;
       l[f] = e.target.value;
-      if (['qty', 'br', 'sr'].includes(f)) e.target.classList.toggle('is-bad', isNaN(num6(e.target.value)));
+      if (f === 'qty' || f === 'sq') sQtyInput924(l, f);   // v2.9.24
+      if (['qty', 'br', 'sr', 'sq'].includes(f)) e.target.classList.toggle('is-bad', isNaN(num6(e.target.value)));
       if (f === 'bx' || f === 'sx') { e.target.classList.toggle('is-bad', !!e.target.value.trim() && !fxOk(e.target.value)); if (f === 'bx') l.bxAuto = false; }
       costDirty(j);
     });
@@ -4475,7 +4481,7 @@
       const f = e.target.dataset && e.target.dataset.f; if (!f) return;
       const row = e.target.closest('[data-line]'); const j = findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!row || !C || !C.draft) return;
       const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
-      if (f === 'basis') { l.basis = e.target.value; l.qty = costQtyFor(j, l.basis, l.qty); const q = document.getElementById('cl_' + l.id + '_qty'); if (q) q.value = l.qty; costDirty(j); return; }
+      if (f === 'basis') { l.basis = e.target.value; l.qty = costQtyFor(j, l.basis, l.qty); const q = document.getElementById('cl_' + l.id + '_qty'); if (q) q.value = l.qty; sFollow924(l); costDirty(j); return; }
       if (f === 'charge') {
         const was = l.charge;
         l.charge = upq(e.target.value); e.target.value = l.charge;
@@ -7808,7 +7814,8 @@
       const bc = l.bc || 'AED', sc = l.sc || 'AED';
       const bx = bc === 'USD' ? fxTxt(l.bx || fx0) : '', sx = sc === 'USD' ? fxTxt(l.sx || fx0) : '';
       const basis = l.basis || 'SHIP', qty = l.qty === 0 ? '0' : numTxt(l.qty) || '1';
-      return { id: newLineId(), charge: l.charge, vendor: l.vendor || '', basis, qty: ['BOX', 'B20', 'B40'].includes(basis) ? costQtyFor(j, basis, qty) : qty, bc, br: numTxt(l.br), bx, sc, sr: numTxt(l.sr), sx, bxAuto: !bx || num6(bx) === vendorFx(l.vendor), was912: qty };
+      const q924 = ['BOX', 'B20', 'B40'].includes(basis) ? costQtyFor(j, basis, qty) : qty;
+      return { id: newLineId(), charge: l.charge, vendor: l.vendor || '', basis, qty: q924, ...cpS924(j, l, basis, q924), bc, br: numTxt(l.br), bx, sc, sr: numTxt(l.sr), sx, bxAuto: !bx || num6(bx) === vendorFx(l.vendor), was912: qty };
     });
   }
   const cpBuild912 = (j) => () => {
@@ -10789,7 +10796,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.23';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.24';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixSaveCosting: 'Save costing', ethixJobStory: 'Open a job',
@@ -11315,6 +11322,502 @@
     if (e.key !== 'Enter' || e.shiftKey || !e.target || e.target.id !== 'flTxt923') return;
     e.preventDefault(); const f = e.target.closest('form'); if (f) f.requestSubmit();
   }, true);
+
+  // =================================================================================================================
+  // v2.9.24 (Amal, 19 Dec 2026 — Chambikko) — COSTING, the agreed list E (18 Dec), and a flag from Follow-ups
+  // E1/E2 each line has a buying basis · qty and a selling basis · qty. Selling follows buying until you change it (a line
+  //   saved before stays as it was). E3 drag a line by its handle (or the arrow keys on the handle) to change the order.
+  // E4 vendor chips: each vendor's lines and buying total; a tap shows only that vendor. The Excel gets a BY VENDOR sheet.
+  // E5.2 before "Costing done": lines without a vendor and without a buying price (a tap goes to the line).
+  // E5.3 a selling amount below its buying amount is red. E5.5 the Excel's head says only DRAFT or FINAL; the saved-by line
+  //   moves to the bottom, under "Generated … from ETHIX." in the same font and size.
+  // F  FOLLOW-UPS: a flag button beside the note button on every row (the owner and their accepted cover only).
+  // =================================================================================================================
+  I.grip924 = '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>';
+
+  // ---------- E1/E2 · the selling side's basis and quantity ----------
+  function sQty924(l) { return l && l.sq !== undefined && l.sq !== null ? l.sq : l && l.qty; }
+  function sDraft924(l) {          // a saved line → the draft's selling side (before v2.9.24: the buying's)
+    const basis = l.basis || 'SHIP', qty = l.qty === 0 ? '0' : numTxt(l.qty) || '1';
+    const sb = l.sb || basis, sq = l.sq === undefined || l.sq === null || l.sq === '' ? qty : l.sq === 0 ? '0' : numTxt(l.sq) || '0';
+    return { sb, sq, sLink: sb === basis && String(sq) === String(qty) };
+  }
+  function mirror924(l) { if (l && l.sLink !== false) { l.sb = l.basis; l.sq = l.qty; l.sLink = true; } }
+  function sLinkSet924(l) { l.sLink = l.sb === l.basis && String(l.sq) === String(l.qty); }
+  function sSync924(l) {           // the selling boxes show what the line holds now
+    const b = document.getElementById('cl_' + l.id + '_sb'), q = document.getElementById('cl_' + l.id + '_sq');
+    if (b && b.value !== l.sb) b.value = l.sb;
+    if (q && q.value !== String(l.sq)) q.value = l.sq;
+    const c = b && b.closest('.ct-sbasis'); if (c) { c.classList.toggle('is-link924', !!l.sLink); c.title = l.sLink ? 'Same as buying — change it to sell on another basis or quantity' : ''; }
+  }
+  function sFollow924(l) { if (l.sLink !== false) { mirror924(l); sSync924(l); } }
+  function sQtyInput924(l, f) {
+    if (f === 'qty') { if (l.sLink !== false) { l.sq = l.qty; sSync924(l); } return; }
+    sLinkSet924(l); sSync924(l);
+  }
+  function sQtyNum924(l) { const v = sQty924(l); return v === '' || v === undefined || v === null ? 0 : num6(v); }
+
+  // ---------- the row ----------
+  const below924 = (l) => num6(l.sr) && lineAmt(l, 's') < lineAmt(l, 'b') - 0.005;
+  function sBasisSelect924(j, l) {
+    const bx = boxesOf(j);
+    return '<select class="ct-in" id="cl_' + l.id + '_sb" data-f="sb" aria-label="Selling basis">' + BASIS.filter(([k]) => bx || !['BOX', 'B20', 'B40'].includes(k) || l.sb === k).map(([k, label]) => '<option value="' + k + '"' + (l.sb === k ? ' selected' : '') + ' title="' + label + '">' + (BASIS_PICK[k] || label) + '</option>').join('') + '</select>';
+  }
+  function costRow924(j, l, edit, i) {
+    const b = lineAmt(l, 'b'), s = lineAmt(l, 's'), incl = sellsNothing(l), low = !incl && below924(l);
+    const out = (k, v, cls) => '<div class="ct-c ct-amt ct-' + k + 'o"><span class="ct-out' + (cls ? ' ' + cls : '') + '" data-o="' + k + '"' + (k === 's' && low ? ' title="Selling is below buying on this line"' : '') + '>' + v + '</span></div>';
+    const sOut = out('s', incl ? '' : money(s), incl ? 'is-incl' : low ? 'is-below924' : '');
+    const bq = (basis, q) => esc(BASIS_SHORT[basis] || basis) + ' × ' + esc(q === '' || q === undefined ? '0' : q);
+    if (!edit) {
+      const ro = (k) => (k === 's' && incl ? '<span class="ct-ro-rate is-incl">incl.</span>'
+        : '<span class="ct-ro-rate' + (k === 's' && low ? ' is-below924' : '') + '"><i>' + esc(l[k + 'c']) + '</i> ' + (l[k + 'r'] ? money(num6(l[k + 'r'])) : '—') + (l[k + 'c'] === 'USD' ? '<span class="ct-ro-fx">@ ' + esc(fxTxt(fxIs(l[k + 'x']))) + '</span>' : '') + '</span>');
+      return '<div class="ct-row is-ro" data-line="' + esc(l.id) + '" role="row"><span class="ct-c ct-gripc"></span>' +
+        '<div class="ct-c ct-what"><span class="ct-name">' + esc(l.charge) + '</span></div>' +
+        '<div class="ct-c ct-vend"><span class="ct-sub">' + esc(l.vendor || '—') + '</span></div>' +
+        '<div class="ct-c ct-basis"><span class="ct-sub">' + bq(l.basis, l.qty) + '</span></div>' +
+        '<div class="ct-c ct-money ct-b">' + ro('b') + '</div>' + out('b', money(b)) +
+        '<div class="ct-c ct-sbasis' + (l.sLink ? ' is-link924' : '') + '"><span class="ct-sub">' + (incl ? '' : bq(l.sb, l.sq)) + '</span></div>' +
+        '<div class="ct-c ct-money ct-s">' + ro('s') + '</div>' + sOut +
+        '<span class="ct-c"></span></div>';
+    }
+    const id = (f) => 'cl_' + l.id + '_' + f;
+    const money3 = (k) => {
+      const usd = l[k + 'c'] === 'USD', who = k === 'b' ? 'Buying' : 'Selling';
+      return '<div class="ct-c ct-money ct-' + k + '"><button type="button" class="cur' + (usd ? ' is-usd' : '') + '" data-cur="' + k + 'c" aria-label="' + who + ' currency: ' + l[k + 'c'] + '. Change">' + l[k + 'c'] + '</button>' +
+        '<input class="ct-in r' + (k === 's' && low ? ' is-below924' : '') + '" id="' + id(k + 'r') + '" data-f="' + k + 'r" inputmode="decimal" autocomplete="off" value="' + esc(l[k + 'r']) + '" placeholder="' + (k === 's' ? 'incl.' : 'Rate') + '" aria-label="' + who + ' rate">' +
+        (usd ? '<label class="ct-fx" title="AED for 1 USD on this ' + who.toLowerCase() + ' amount"><span>@</span><input class="ct-in fx" id="' + id(k + 'x') + '" data-f="' + k + 'x" inputmode="decimal" autocomplete="off" value="' + esc(l[k + 'x']) + '" aria-label="' + who + ' USD rate"></label>' : '<span class="ct-fx is-none" aria-hidden="true"></span>') + '</div>';
+    };
+    return '<div class="ct-row" data-line="' + esc(l.id) + '" role="row">' +
+      '<button type="button" class="ct-c ct-grip924" data-grip924="' + esc(l.id) + '" aria-label="' + esc('Move ' + (l.charge || 'this line') + ' — drag, or use the up and down arrow keys') + '" title="Drag to change the order">' + icon('grip924', 16) + '</button>' +
+      '<div class="ct-c ct-what"><input class="ct-in ct-charge" id="' + id('charge') + '" data-f="charge" list="dlCharges" autocomplete="off" spellcheck="false" value="' + esc(l.charge) + '" placeholder="Choose or type a charge" aria-label="Charge ' + (i + 1) + '"></div>' +
+      '<div class="ct-c ct-vend"><input class="ct-in ct-vendor" id="' + id('vendor') + '" data-f="vendor" list="dlVendors" autocomplete="off" spellcheck="false" value="' + esc(l.vendor) + '" placeholder="Vendor" aria-label="Vendor"></div>' +
+      '<div class="ct-c ct-basis">' + basisSelect(j, l, '') + '<label class="ct-qty"><span>QTY</span><input class="ct-in r" id="' + id('qty') + '" data-f="qty" inputmode="decimal" autocomplete="off" value="' + esc(l.qty) + '" aria-label="Buying quantity"></label></div>' +
+      money3('b') + out('b', money(b)) +
+      '<div class="ct-c ct-sbasis' + (l.sLink ? ' is-link924' : '') + '"' + (l.sLink ? ' title="Same as buying — change it to sell on another basis or quantity"' : '') + '>' + sBasisSelect924(j, l) + '<label class="ct-qty"><span>QTY</span><input class="ct-in r" id="' + id('sq') + '" data-f="sq" inputmode="decimal" autocomplete="off" value="' + esc(l.sq) + '" aria-label="Selling quantity"></label></div>' +
+      money3('s') + sOut +
+      '<button type="button" class="icon-btn ct-del" data-del="' + esc(l.id) + '" aria-label="Remove this line">' + icon('close', 14) + '</button></div>';
+  }
+
+  // ---------- E4 · vendor chips ----------
+  const VNONE924 = '\u0000';                          // the key of "no vendor"
+  const vKey924 = (l) => upq(l.vendor) || VNONE924;
+  const lineUsed924 = (l) => !!(String(l.charge || '').trim() || String(l.vendor || '').trim() || num6(l.br) || num6(l.sr));
+  function vendors924(lines) {
+    const m = new Map();
+    lines.filter(lineUsed924).forEach((l) => {
+      const k = vKey924(l); const v = m.get(k) || { k, n: 0, buy: 0, sell: 0 };
+      v.n++; v.buy += lineAmt(l, 'b'); v.sell += lineAmt(l, 's'); m.set(k, v);
+    });
+    return [...m.values()].sort((a, b) => (a.k === VNONE924) - (b.k === VNONE924) || b.buy - a.buy || b.sell - a.sell || a.k.localeCompare(b.k));
+  }
+  function vfOn924(C) { return C && C.vf924 !== undefined && C.vf924 !== null; }
+  function vfShows924(C, l) { return !vfOn924(C) || (C.vfStay924 && C.vfStay924.has(l.id)) || vKey924(l) === C.vf924; }   // + lines copied in later
+  function vfSet924(C, k) {
+    if (k === null || k === undefined || C.vf924 === k) { C.vf924 = null; C.vfStay924 = null; return; }
+    C.vf924 = k; C.vfStay924 = new Set(C.draft.lines.filter((l) => vKey924(l) === k).map((l) => l.id));
+  }
+  function vfNew924(C, l) {          // a line added while one vendor shows: that vendor's, and it stays in view
+    if (!vfOn924(C)) return;
+    if (C.vf924 !== VNONE924 && !l.vendor) l.vendor = C.vf924;
+    C.vfStay924.add(l.id);
+  }
+  function vChips924(C) {
+    const V = vendors924(C.draft.lines);
+    if (V.length < 2 && !vfOn924(C)) return '';
+    const all = C.draft.lines.filter(lineUsed924).length;
+    const chip = (k, name, n, amt, cls) => '<button type="button" class="vc924' + (cls || '') + ((vfOn924(C) ? C.vf924 === k : k === null) ? ' is-on' : '') + '" data-vf924="' + (k === null ? '' : esc(k === VNONE924 ? '-' : k)) + '" aria-pressed="' + ((vfOn924(C) ? C.vf924 === k : k === null) ? 'true' : 'false') + '">' +
+      '<span class="vc-n924">' + esc(name) + '</span><b>' + n + '</b>' + (amt ? '<em>' + amt + '</em>' : '') + '</button>';
+    const amt = (v) => (v.buy ? 'AED ' + money(v.buy) : v.sell ? '<i>SELL</i> AED ' + money(v.sell) : '');
+    return '<div class="vf924" role="group" aria-label="Show the lines of one vendor"><div class="vf-in924">' + chip(null, 'ALL', all, '') +
+      V.map((v) => chip(v.k, v.k === VNONE924 ? 'NO VENDOR' : v.k, v.n, amt(v), v.k === VNONE924 ? ' is-none924' : '')).join('') +
+      (vfOn924(C) && !V.some((v) => v.k === C.vf924) ? chip(C.vf924, C.vf924 === VNONE924 ? 'NO VENDOR' : C.vf924, 0, '') : '') + '</div></div>';
+  }
+
+  // ---------- the table ----------
+  function costTable924(j, D, C) {
+    const edit = costCanEdit(j, D), lines = C.draft.lines, shown = lines.filter((l) => vfShows924(C, l));
+    const t = costTotals(shown), f = vfOn924(C);
+    const quick = (QUICK[j.type === 'CND' ? 'cnd' : j.mode] || QUICK.sea);
+    const who = f ? (C.vf924 === VNONE924 ? 'NO VENDOR' : C.vf924) : '';
+    return '<section class="cost-card" aria-label="Charges">' +
+      '<div class="ct-bar"><div class="ct-bar-t"><h2 class="tile-title">CHARGES</h2><span class="tile-count">' + lines.length + '</span></div>' +
+        '<span class="cp912-right"><span class="ct-mode-hint">All-in: a line without selling is included in the price</span>' + (edit ? '<button type="button" class="btn-ghost cp912-btn" data-act="cost-copy912" aria-label="Copy charges from another job" title="Copy charges from another job">' + icon('copy', 15) + '<span class="btn-label">Copy from job…</span></button>' : '') + '</span></div>' +
+      '<div id="vfBox924">' + vChips924(C) + '</div>' +
+      '<div class="ct ct924' + (edit ? '' : ' is-ro') + '" role="table">' +
+        '<div class="ct-head" role="row"><span></span><span>CHARGE</span><span>VENDOR</span><span class="ct-hb">BASIS · QTY</span><span class="ct-hb">BUYING</span><span class="r ct-hb">AED</span><span class="ct-hs">BASIS · QTY</span><span class="ct-hs2">SELLING</span><span class="r ct-hs">AED</span><span></span></div>' +
+        '<div id="ctBody">' + (shown.length ? shown.map((l, i) => costRow924(j, l, edit, i)).join('')
+          : '<div class="ct-empty">' + icon('costing', 22) + '<span>' + (f ? 'No lines for ' + esc(who) + ' now.' : edit ? 'No charges yet. Pick one below — buying and selling sit side by side on one line.' : 'No charges in this costing.') + '</span></div>') + '</div>' +
+        '<div class="ct-total" role="row"><span class="ct-tl"><span id="ctTl924">' + (f ? esc(who) + ' · AED' : 'TOTAL · AED') + '</span><span class="ct-tp">PROFIT <b id="ctP"' + (t.profit < 0 ? ' class="is-loss"' : '') + '>' + money(t.profit) + '</b><i id="ctM">' + (t.sell ? pctTxt(t.profit / t.sell) + ' margin' : '') + '</i></span></span>' +
+          '<span class="ct-c ct-bo"><span class="ct-tk">BUYING</span><span class="ct-out" id="ctB">' + money(t.buy) + '</span></span>' +
+          '<span class="ct-c ct-so"><span class="ct-tk">SELLING</span><span class="ct-out" id="ctS">' + money(t.sell) + '</span></span></div>' +
+      '</div>' +
+      (edit ? '<div class="ct-add"><button type="button" class="btn-ghost" data-act="cost-add">' + icon('plus', 16) + '<span>Add charge</span></button><div class="ct-quick" aria-label="Quick add">' +
+        quick.map((q) => '<button type="button" class="choice" data-quick-charge="' + esc(q) + '">' + esc(chipName(q)) + '</button>').join('') + '</div></div>' : '') +
+    '</section>';
+  }
+  // the numbers as you type: the whole costing (bar, slim line, dock), then the table's own total when one vendor shows
+  function costPaint(j) {
+    costPaint923(j);
+    const C = state.cost; if (!C || !C.draft || !j) return;
+    C.draft.lines.forEach((l) => {
+      const row = document.querySelector('.ct-row[data-line="' + l.id + '"]'); if (!row) return;
+      const low = !sellsNothing(l) && below924(l), o = row.querySelector('[data-o="s"]'), r = row.querySelector('[data-f="sr"]');
+      if (o) { o.classList.toggle('is-below924', low); if (low) o.title = 'Selling is below buying on this line'; else o.removeAttribute('title'); }
+      if (r) r.classList.toggle('is-below924', low);
+    });
+    if (vfOn924(C)) {
+      const t = costTotals(C.draft.lines.filter((l) => vfShows924(C, l)));
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      set('ctB', money(t.buy)); set('ctS', money(t.sell)); set('ctP', money(t.profit)); set('ctM', t.sell ? pctTxt(t.profit / t.sell) + ' margin' : '');
+      const tp = document.getElementById('ctP'); if (tp) tp.classList.toggle('is-loss', t.profit < 0);
+    }
+    const box = document.getElementById('vfBox924');
+    if (box) { const html = vChips924(C); if (box.innerHTML !== html) { const sx = box.firstChild && box.firstChild.firstChild ? box.firstChild.firstChild.scrollLeft : 0; box.innerHTML = html; const inr = box.querySelector('.vf-in924'); if (inr) inr.scrollLeft = sx; } }
+  }
+
+  // ---------- E3 · drag to change the order ----------
+  function reorder924(C, ids) {      // ids = the shown lines in their new order; hidden lines keep their places
+    const want = ids.slice(), shown = new Set(ids);
+    const byId = new Map(C.draft.lines.map((l) => [l.id, l]));
+    C.draft.lines = C.draft.lines.map((l) => (shown.has(l.id) ? byId.get(want.shift()) : l));
+  }
+  function moved924(j, C, id) {
+    C.dirty = true; rerender();
+    const g = document.querySelector('[data-grip924="' + id + '"]'), row = g && g.closest('.ct-row');
+    if (g) g.focus({ preventScroll: false });
+    if (row) { row.classList.remove('is-moved924'); void row.offsetWidth; row.classList.add('is-moved924'); }
+  }
+  function scroller924(el) {
+    for (let p = el && el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight + 2) return p; }
+    return document.scrollingElement || document.documentElement;
+  }
+  let drag924 = null;
+  function dragMove924(y) {
+    const d = drag924; if (!d) return;
+    const dy = y - d.y0 + (d.sc.scrollTop - d.s0);
+    d.row.style.transform = 'translateY(' + dy + 'px)';
+    const mid = d.rects[d.from].top + d.rects[d.from].height / 2 + dy;
+    let to = d.from;
+    d.rows.forEach((r, i) => { if (i === d.from) return; const m = d.rects[i].top + d.rects[i].height / 2; if (i > d.from && mid > m) to = Math.max(to, i); if (i < d.from && mid < m) to = Math.min(to, i); });
+    if (to !== d.to) {
+      d.to = to;
+      d.rows.forEach((r, i) => { if (i === d.from) return; r.style.transform = i > d.from && i <= to ? 'translateY(' + -d.h + 'px)' : i < d.from && i >= to ? 'translateY(' + d.h + 'px)' : ''; });
+    }
+  }
+  function dragTick924() {
+    const d = drag924; if (!d) return;
+    const top = d.sc === document.scrollingElement || d.sc === document.documentElement ? 0 : d.sc.getBoundingClientRect().top;
+    const bot = d.sc === document.scrollingElement || d.sc === document.documentElement ? window.innerHeight : d.sc.getBoundingClientRect().bottom;
+    const v = d.y < top + 70 ? -Math.ceil((top + 70 - d.y) / 6) : d.y > bot - 70 ? Math.ceil((d.y - bot + 70) / 6) : 0;
+    if (v) { d.sc.scrollTop += v; dragMove924(d.y); }
+    d.raf = requestAnimationFrame(dragTick924);
+  }
+  function dragEnd924(cancel) {
+    const d = drag924; if (!d) return; drag924 = null;
+    cancelAnimationFrame(d.raf);
+    d.rows.forEach((r) => { r.style.transform = ''; });
+    d.row.classList.remove('is-drag924'); d.body.classList.remove('is-sorting924'); document.body.classList.remove('is-dragging924');
+    if (cancel || d.to === d.from) return;
+    const r = state.route, j = r && findJob(r.jobNo), C = j && costFor(j.jobNo); if (!C || !C.draft) return;
+    const ids = d.rows.map((x) => x.dataset.line); const [m] = ids.splice(d.from, 1); ids.splice(d.to, 0, m);
+    reorder924(C, ids); moved924(j, C, m);
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest && e.target.closest('[data-grip924]'); if (!g || e.button !== 0 || drag924) return;
+    const row = g.closest('.ct-row'), body = row && row.parentNode; if (!body) return;
+    const rows = [...body.querySelectorAll(':scope > .ct-row[data-line]')]; if (rows.length < 2) return;
+    e.preventDefault();
+    const rects = rows.map((r) => r.getBoundingClientRect()), from = rows.indexOf(row), sc = scroller924(body);
+    const h = from < rows.length - 1 ? rects[from + 1].top - rects[from].top : rects[from].top - rects[from - 1].top + (rects[from].height - rects[from - 1].height);
+    drag924 = { row, rows, rects, body, from, to: from, h, y0: e.clientY, y: e.clientY, sc, s0: sc.scrollTop, id: e.pointerId };
+    try { g.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    row.classList.add('is-drag924'); body.classList.add('is-sorting924'); document.body.classList.add('is-dragging924');
+    drag924.raf = requestAnimationFrame(dragTick924);
+  });
+  document.addEventListener('pointermove', (e) => { if (!drag924 || e.pointerId !== drag924.id) return; e.preventDefault(); drag924.y = e.clientY; dragMove924(e.clientY); }, { passive: false });
+  document.addEventListener('pointerup', (e) => { if (drag924 && e.pointerId === drag924.id) dragEnd924(false); });
+  document.addEventListener('pointercancel', (e) => { if (drag924 && e.pointerId === drag924.id) dragEnd924(true); });
+  document.addEventListener('keydown', (e) => {
+    if (drag924 && e.key === 'Escape') { e.preventDefault(); dragEnd924(true); return; }
+    const g = e.target && e.target.closest && e.target.closest('[data-grip924]'); if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const r = state.route, j = r && findJob(r.jobNo), C = j && costFor(j.jobNo); if (!C || !C.draft) return;
+    const ids = [...document.querySelectorAll('#ctBody > .ct-row[data-line]')].map((x) => x.dataset.line);
+    const i = ids.indexOf(g.dataset.grip924), k = e.key === 'ArrowUp' ? i - 1 : i + 1; if (i < 0 || k < 0 || k >= ids.length) return;
+    ids.splice(k, 0, ids.splice(i, 1)[0]); reorder924(C, ids); moved924(j, C, g.dataset.grip924);
+  });
+
+  // ---------- taps on the costing page: vendor chips · the selling basis ----------
+  document.addEventListener('click', (e) => {
+    const v = e.target.closest && e.target.closest('[data-vf924]'); if (!v) return;
+    const r = state.route, j = r && r.name === 'costjob' && findJob(r.jobNo), C = j && costFor(j.jobNo); if (!C || !C.draft) return;
+    e.preventDefault();
+    const k = v.dataset.vf924 === '' ? null : v.dataset.vf924 === '-' ? VNONE924 : v.dataset.vf924;
+    vfSet924(C, k); rerender();
+    const on = document.querySelector('.vc924.is-on'); if (on) { on.focus({ preventScroll: true }); if (on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target; if (!t || !t.dataset || t.dataset.f !== 'sb') return;
+    const r = state.route; if (!r || r.name !== 'costjob') return;
+    const row = t.closest('[data-line]'), j = findJob(r.jobNo), C = j && costFor(j.jobNo); if (!row || !C || !C.draft) return;
+    const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
+    l.sb = t.value; l.sq = costQtyFor(j, l.sb, l.sq); sLinkSet924(l); sSync924(l); costDirty(j);
+  }, true);
+
+  // ---------- E5.2 · before "Costing done" ----------
+  function doneWarn924(lines) {
+    const used = lines.filter(lineUsed924);
+    const noV = used.filter((l) => !String(l.vendor || '').trim()), noB = used.filter((l) => !num6(l.br));
+    const names = (L) => { const n = L.map((l) => l.charge || 'A line'); return n.slice(0, 3).join(', ') + (n.length > 3 ? ' and ' + (n.length - 3) + ' more' : ''); };
+    const out = [];
+    if (noV.length) out.push({ f: 'vendor', id: noV[0].id, k: noV.length === 1 ? '1 line without a vendor' : noV.length + ' lines without a vendor', t: names(noV) });
+    if (noB.length) out.push({ f: 'br', id: noB[0].id, k: noB.length === 1 ? '1 line without a buying price' : noB.length + ' lines without a buying price', t: names(noB) });
+    return out;
+  }
+  function askDone924(j, C, o) {
+    $$('.cw924').forEach((x) => x.remove());
+    const W = doneWarn924(C.draft.lines);
+    const p = ask(Object.assign({}, o, W.length ? { yes: 'Costing done', no: 'Not yet' } : {}));
+    if (!W.length) return p;
+    const box = document.createElement('div'); box.className = 'cw924';
+    box.innerHTML = '<div class="cw-k924">' + icon('alert', 13) + 'CHECK BEFORE YOU LOCK</div>' + W.map((w) => '<button type="button" class="cw-row924" data-cw924="' + esc(w.id) + '" data-f="' + w.f + '"><b>' + esc(w.k) + '</b><span>' + esc(w.t) + '</span>' + icon('chevron', 13) + '</button>').join('');
+    const at = $('#confirmText'); if (at) at.after(box);
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cw924]'); if (!b) return;
+      const id = b.dataset.cw924, f = b.dataset.f;
+      $('#confirmNo').click();
+      const ln = C.draft.lines.find((x) => x.id === id); if (vfOn924(C) && ln && !vfShows924(C, ln)) { vfSet924(C, null); rerender(); }
+      setTimeout(() => { const el = document.getElementById('cl_' + id + '_' + f); if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); } }, 40);
+    });
+    return p.finally(() => box.remove());
+  }
+
+  // ---------- E4 + E5.5 · the Excel ----------
+  function costWorkbook(info, logo, opts = {}) {
+    const S = XL.Styles(), C = XL.col;
+    const INK = '0B1B2B', NAVY = '1C5179', GREY = '5A6878', MUTE = '7D8B9A', LINE = 'D5DDE5', HAIR = 'E8EDF2', TEAL = '0E7C7B', ZEBRA = 'F7F9FB', RED = 'B42318';
+    const AED = '#,##0.00;[Red]-#,##0.00', AEDL = '#,##0.00;[Red]-#,##0.00;"–"', FX = '0.000##', PCT = '0.0%;[Red]-0.0%', USD2 = '#,##0.00;[Red]-#,##0.00';
+    const AEDP = '"AED "#,##0.00;[Red]"AED -"#,##0.00', USDL = '"USD "#,##0.00;[Red]"USD -"#,##0.00';
+    const RATEF = { USD: '"USD "#,##0.00##', AED: '"AED "#,##0.00##' };
+    const CO = 3.685;
+    // A CHARGE · B VENDOR · BUYING: C BASIS · D QTY · E RATE · F @ USD · G AED · SELLING: H BASIS · I QTY · J RATE · K @ USD · L AED
+    const W = [27, 21.5, 14, 6.5, 16.5, 8.5, 16, 14, 6.5, 16.5, 8.5, 16];   // wide enough for "Per document", "USD 125,000.50", AED 1,234,567.89
+    const LAST = W.length - 1;
+    const AW = { U: [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611], UB: [722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611],
+      L: [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500], LB: [556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500] };
+    const cw = (ch, b) => { const u = ch.charCodeAt(0); if (u >= 65 && u <= 90) return AW[b ? 'UB' : 'U'][u - 65]; if (u >= 97 && u <= 122) return AW[b ? 'LB' : 'L'][u - 97]; if (u >= 48 && u <= 57) return 556; return ' .,:;\'′|!il'.includes(ch) ? 278 : '-()[]/'.includes(ch) ? 333 : '—→€@%&W'.includes(ch) ? 1000 : 600; };
+    const tw = (t, pt, b) => { let w = 0; for (const ch of String(t)) w += cw(ch, b); return w / 1000 * pt * 4 / 3; };
+    const mk = (Wd) => {
+      const span = (c1, c2) => { let w = 0; for (let c = c1; c <= c2; c++) w += Wd[c] * 7 + 5; return w; };
+      return (t, pt, b, c1, c2) => { const room = span(c1, c2) - 16; return String(t || '').split('\n').reduce((n, part) => { let k = 1, cur = ''; part.split(' ').forEach((wd) => { const tr = cur ? cur + ' ' + wd : wd; if (cur && tw(tr, pt, b) * 1.12 > room) { k++; cur = wd; } else cur = tr; }); return n + k; }, 0); };
+    };
+    const linesOf = mk(W);
+    const sheet = () => { const rows = {}, merges = []; const put = (r, c, v, s, f) => { (rows[r] = rows[r] || { c: {} }).c[c] = { v, s, f }; }; return { rows, merges, put, height: (r, h) => { (rows[r] = rows[r] || { c: {} }).h = h; }, cell: (r, c1, c2, v, s, f) => { put(r, c1, v, s, f); for (let c = c1 + 1; c <= c2; c++) put(r, c, '', s); if (c2 > c1) merges.push(C(c1) + r + ':' + C(c2) + r); } }; };
+    const A = sheet(), put = A.put, height = A.height, cell = A.cell;
+    const final = info.status === 'LOCKED';
+    const st = {
+      title: S({ font: { sz: 18, b: true, color: INK }, align: { h: 'right', v: 'center' } }),
+      job: S({ font: { sz: 11, b: true, color: NAVY }, align: { h: 'right', v: 'center' } }),
+      state: S({ font: { sz: 9, b: true, color: final ? TEAL : NAVY }, align: { h: 'right', v: 'center' } }),
+      rule: S({ border: { bottom: ['thin', INK] } }),
+      lab: S({ font: { sz: 7.5, b: true, color: MUTE }, align: { v: 'bottom', indent: 1 } }),
+      val: S({ font: { sz: 10, b: true, color: INK }, border: { bottom: ['thin', LINE] }, align: { v: 'top', indent: 1, wrap: true } }),
+      chg: S({ font: { sz: 8, b: true, color: INK }, border: { bottom: ['thin', INK] }, align: { v: 'center', indent: 1 } }),
+      grpB: S({ font: { sz: 8.5, b: true, color: NAVY }, border: { bottom: ['medium', NAVY] }, align: { h: 'center', v: 'center' } }),
+      grpS: S({ font: { sz: 8.5, b: true, color: TEAL }, border: { bottom: ['medium', TEAL], left: ['thin', LINE] }, align: { h: 'center', v: 'center' } }),
+      foot: S({ font: { sz: 7.5, color: MUTE }, align: { v: 'top', indent: 1, wrap: true } })
+    };
+    const tileLab = (first, color) => S({ font: { sz: 7.5, b: true, color: color || MUTE }, border: Object.assign({ top: ['thin', LINE] }, first ? {} : { left: ['thin', LINE] }), align: { v: 'bottom', indent: 1 } });
+    const tileVal = (first, sz, color, fmt, bottom, v) => S({ font: { sz, b: true, color: color || INK }, fmt, border: Object.assign(first ? {} : { left: ['thin', LINE] }, bottom ? { bottom: ['thin', LINE] } : {}), align: { h: 'left', v: v || 'center', indent: 1, shrink: first } });
+    const tileUsd = (first, color, fmt, bottom) => S({ font: { sz: 9.5, b: true, color: color || MUTE }, fmt, border: Object.assign(first ? {} : { left: ['thin', LINE] }, bottom ? { bottom: ['thin', LINE] } : {}), align: { h: 'left', v: 'top', indent: 1, shrink: first } });
+    const td = (z, kind, side, fmt, red) => {
+      const o = { border: Object.assign({ bottom: ['thin', HAIR] }, side === 's' && kind === 'sbasis' ? { left: ['thin', LINE] } : {}), fill: z ? ZEBRA : undefined };
+      const tone = red ? RED : side === 'b' ? NAVY : side === 's' ? TEAL : INK;
+      if (kind === 'chg') o.font = { sz: 9, b: true, color: INK }, o.align = { v: 'center', indent: 1, wrap: true };
+      else if (kind === 'txt') o.font = { sz: 9, color: GREY }, o.align = { v: 'center', indent: 1, wrap: true };
+      else if (kind === 'basis' || kind === 'sbasis') o.font = { sz: 9, color: GREY }, o.align = { v: 'center', indent: 1 };
+      else if (kind === 'qty') o.font = { sz: 9, color: INK }, o.fmt = 'General', o.align = { h: 'right', v: 'center', indent: 1 };
+      else if (kind === 'rate') o.font = { sz: 9, color: red ? RED : INK }, o.fmt = fmt, o.align = { h: 'right', v: 'center', indent: 1 };
+      else if (kind === 'fx') o.font = { sz: 8, color: MUTE }, o.fmt = FX, o.align = { h: 'right', v: 'center' };
+      else if (kind === 'incl') o.font = { sz: 8, i: true, color: MUTE }, o.align = { h: 'right', v: 'center', indent: 1 };
+      else o.font = { sz: 9, b: true, color: tone }, o.fmt = AEDL, o.align = { h: 'right', v: 'center', indent: 1 };
+      return S(o);
+    };
+    const th = (side, right, first) => S({ font: { sz: 7.5, b: true, color: side === 'b' ? NAVY : side === 's' ? TEAL : MUTE }, border: Object.assign({ bottom: ['thin', LINE] }, first ? { left: ['thin', LINE] } : {}), align: { h: right ? 'right' : 'left', v: 'center', indent: 1 } });
+
+    // ---- head: logo left; COST SHEET · JOB · DRAFT / FINAL right (E5.5)
+    height(1, 28); height(2, 17); height(3, 14); height(4, 6);
+    cell(1, 4, LAST, 'COST SHEET', st.title);
+    cell(2, 4, LAST, 'JOB ' + info.job, st.job);
+    cell(3, 4, LAST, final ? 'FINAL' : 'DRAFT', st.state);
+    for (let c = 0; c <= LAST; c++) put(4, c, '', st.rule);
+    const BLOCKS = [[0, 0], [1, 3], [4, 7], [8, LAST]];
+    const facts = (r, items) => {
+      let n = 1;
+      items.forEach(([label, value], i) => { const [c1, c2] = BLOCKS[i]; cell(r, c1, c2, label, st.lab); cell(r + 1, c1, c2, value || '—', st.val); n = Math.max(n, linesOf(value || '—', 10, true, c1, c2)); });
+      height(r, 14); height(r + 1, 13 * n + 4);
+    };
+    facts(5, [['JOB NO.', info.job], ['CUSTOMER', info.customer], ['ROUTE', info.route], ['TYPE', info.type]]);
+    facts(7, [['CONTAINERS', info.cargo], [info.carrierLabel, info.carrier], [info.datesLabel, info.dates], ['SALES · CUSTOMER SERVICE', (info.sales || '—') + ' · ' + (info.cs || '—')]]);
+    height(9, 10);
+    // ---- the table
+    const G = 17, H = 18, first = 19, lines = info.lines, last = first + lines.length - 1, T = first + lines.length;
+    cell(G, 0, 1, 'CHARGES · ' + lines.length, st.chg);
+    cell(G, 2, 6, 'BUYING', st.grpB);
+    cell(G, 7, LAST, 'SELLING', st.grpS);
+    height(G, 18);
+    [[0, 'CHARGE', th('')], [1, 'VENDOR', th('')],
+      [2, 'BASIS', th('b')], [3, 'QTY', th('b', 1)], [4, 'RATE', th('b', 1)], [5, '@ USD', th('b', 1)], [6, 'AED', th('b', 1)],
+      [7, 'BASIS', th('s', 0, 1)], [8, 'QTY', th('s', 1)], [9, 'RATE', th('s', 1)], [10, '@ USD', th('s', 1)], [11, 'AED', th('s', 1)]].forEach(([c, t, s]) => put(H, c, t, s));
+    height(H, 17);
+    let sb = 0, ss = 0;
+    const side = (l, k, q) => { const usd = l[k + 'c'] === 'USD', rate = Number(l[k + 'r']) || 0, fx = usd ? (Number(l[k + 'x']) || CO) : 0; return { usd, rate, fx, aed: q * rate * (usd ? fx : 1) }; };
+    lines.forEach((l, i) => {
+      const r = first + i, z = i % 2 === 1, q = Number(l.qty) || 0, sq = Number(sQty924(l)) || 0, sbas = l.sb || l.basis;
+      const B = side(l, 'b', q), Sd = side(l, 's', sq), incl = !Sd.rate, red = !incl && Sd.aed < B.aed - 0.005;
+      sb += B.aed; ss += Sd.aed;
+      put(r, 0, l.charge, td(z, 'chg')); put(r, 1, l.vendor || '', td(z, 'txt'));
+      put(r, 2, BASIS_SHORT[l.basis] || l.basis, td(z, 'basis')); put(r, 3, q, td(z, 'qty'));
+      put(r, 4, B.rate || '', td(z, 'rate', 'b', RATEF[B.usd ? 'USD' : 'AED'])); put(r, 5, B.usd ? B.fx : '', td(z, 'fx', 'b'));
+      put(r, 6, B.aed, td(z, 'aed', 'b'), 'D' + r + '*N(E' + r + ')*IF(ISNUMBER(F' + r + '),F' + r + ',1)');
+      put(r, 7, incl ? '' : BASIS_SHORT[sbas] || sbas, td(z, 'sbasis', 's'));
+      put(r, 8, incl ? '' : sq, td(z, 'qty', 's'));
+      put(r, 9, incl ? 'incl.' : Sd.rate, incl ? td(z, 'incl', 's') : td(z, 'rate', 's', RATEF[Sd.usd ? 'USD' : 'AED'], red));
+      put(r, 10, !incl && Sd.usd ? Sd.fx : '', td(z, 'fx', 's'));
+      put(r, 11, Sd.aed, td(z, 'aed', 's', null, red), 'N(I' + r + ')*N(J' + r + ')*IF(ISNUMBER(K' + r + '),K' + r + ',1)');
+      const n = Math.max(linesOf(l.charge, 9, true, 0, 0), linesOf(l.vendor, 9, false, 1, 1));
+      height(r, n > 1 ? 11.6 * n + 5 : 17);
+    });
+    const tl = S({ font: { sz: 9.5, b: true, color: INK }, border: { top: ['thin', INK] }, align: { v: 'center', indent: 1 } });
+    const te = (left) => S({ border: Object.assign({ top: ['thin', INK] }, left ? { left: ['thin', LINE] } : {}) });
+    const tn = (color) => S({ font: { sz: 10, b: true, color }, fmt: AED, border: { top: ['thin', INK], bottom: ['double', INK] }, align: { h: 'right', v: 'center', indent: 1 } });
+    const sum = (L) => (lines.length ? 'SUM(' + L + first + ':' + L + last + ')' : null);
+    put(T, 0, 'TOTAL · AED', tl); for (let c = 1; c <= LAST; c++) put(T, c, '', te(c === 7));
+    put(T, 6, sb, tn(NAVY), sum('G')); put(T, 11, ss, tn(TEAL), sum('L'));
+    height(T, 19);
+    const p = ss - sb, bx = info.boxes, gT = 'G' + T, jT = 'L' + T;
+    const money2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const resTxt = 'Selling ' + money2(ss) + '  −  Buying ' + money2(sb) + '  =  Profit ' + money2(p) + (ss ? '  ·  ' + (Math.round(p / ss * 1000) / 10).toFixed(1) + '% margin' : '');
+    const resF = '"Selling "&TEXT(' + jT + ',"#,##0.00")&"  −  Buying "&TEXT(' + gT + ',"#,##0.00")&"  =  Profit "&TEXT(' + jT + '-' + gT + ',"#,##0.00")&IF(' + jT + '=0,"","  ·  "&TEXT((' + jT + '-' + gT + ')/' + jT + ',"0.0%")&" margin")';
+    cell(T + 1, 0, LAST, resTxt, S({ font: { sz: 10.5, b: true, color: p < 0 ? RED : TEAL }, align: { h: 'right', v: 'center', indent: 1 } }), lines.length ? resF : null);
+    height(T + 1, 20);
+    // ---- the result and per box, on the table's columns
+    const TILES = [[0, 0], [1, 1], [2, 4], [5, 7], [8, LAST]];
+    const tiles = (rl, items, sz, bottom) => {
+      items.forEach(([label, value, fmt, f, color, lcolor, usd], i) => {
+        const [c1, c2] = TILES[i];
+        cell(rl, c1, c2, label, tileLab(i === 0, lcolor));
+        cell(rl + 1, c1, c2, value, tileVal(i === 0, sz, color, fmt, false, 'bottom'), f);
+        cell(rl + 2, c1, c2, usd ? usd[0] : '', tileUsd(i === 0, usd && usd[3], usd && usd[1], bottom), usd ? usd[2] : null);
+      });
+    };
+    const pc = p < 0 ? RED : TEAL;
+    height(10, 14); height(11, 22); height(12, 15);
+    tiles(10, [
+      ['PROFIT', p, AEDP, jT + '-' + gT, pc, TEAL, [p / CO, USDL, '(' + jT + '-' + gT + ')/' + CO, pc]],
+      ['MARGIN', ss ? p / ss : 0, PCT, 'IF(' + jT + '=0,0,(' + jT + '-' + gT + ')/' + jT + ')'],
+      ['MARK-UP', sb ? p / sb : 0, PCT, 'IF(' + gT + '=0,0,(' + jT + '-' + gT + ')/' + gT + ')'],
+      ['BUYING · AED', sb, AED, gT, INK, NAVY],
+      ['SELLING · AED', ss, AED, jT, INK, TEAL]
+    ], 15, false);
+    height(13, 14); height(14, 19); height(15, 16);
+    tiles(13, bx ? [
+      ['PROFIT / BOX', p / bx, AEDP, '(' + jT + '-' + gT + ')/' + bx, pc, null, [p / bx / CO, USDL, '(' + jT + '-' + gT + ')/' + bx + '/' + CO, pc]],
+      ['BOXES', bx + ' · ' + info.cargo, null, null, INK],
+      ['USD RATE · PER BOX', CO, FX, null, INK],
+      ['COST / BOX · USD', sb / bx / CO, USD2, gT + '/' + bx + '/' + CO, NAVY],
+      ['SELL / BOX · USD', ss / bx / CO, USD2, jT + '/' + bx + '/' + CO, TEAL]
+    ] : [
+      ['PROFIT / BOX', '—', null, null, MUTE, null, ['—', null, null, MUTE]], ['BOXES', info.cargo || '—', null, null, INK], ['USD RATE · PER BOX', CO, FX, null, INK],
+      ['COST / BOX · USD', '—', null, null, MUTE], ['SELL / BOX · USD', '—', null, null, MUTE]
+    ], 12, true);
+    height(16, 12);
+    // ---- under the table: notes, then where it came from, then the saved-by line (E5.5: moved here from the head)
+    let r = T + 3;
+    if (info.notes.length) {
+      for (let c = 0; c <= LAST; c++) put(r, c, c ? '' : 'NOTES · ' + info.notes.length, st.chg);
+      height(r, 17); r++;
+      const nW = S({ font: { sz: 8, color: MUTE }, border: { bottom: ['thin', HAIR] }, align: { v: 'top', indent: 1 } });
+      const nC = S({ font: { sz: 9, color: INK }, border: { bottom: ['thin', HAIR] }, align: { v: 'top', indent: 1, wrap: true } });
+      info.notes.forEach((n) => { put(r, 0, n.when + ' · ' + n.by, nW); cell(r, 1, LAST, n.txt, nC); height(r, Math.max(16, 11.6 * linesOf(n.txt, 9, false, 1, LAST) + 5)); r++; });
+      r++;
+    }
+    const fine = 'Generated ' + info.at + ' by ' + info.user + ' from ETHIX.';
+    cell(r, 0, LAST, fine, st.foot); height(r, Math.max(14, 10 * linesOf(fine, 7.5, false, 0, LAST) + 4));
+    r++; cell(r, 0, LAST, info.statusLine, st.foot); height(r, Math.max(14, 10 * linesOf(info.statusLine, 7.5, false, 0, LAST) + 4));
+    if (info.unsaved) { r++; cell(r, 0, LAST, 'DRAFT — this export includes changes that were not saved yet.', S({ font: { sz: 9, b: true, color: RED }, align: { indent: 1 } })); height(r, 16); }
+    let tall = 0; for (let k = 1; k <= r; k++) tall += (A.rows[k] && A.rows[k].h) || 15;
+    const sheet1 = { cols: W, rows: A.rows, merges: A.merges, tab: true, tabColor: '48BEBF', landscape: true, fitH: tall <= 700 ? 1 : 0, footer: '&L&8ETHIX · Costing · Job ' + info.job + '&R&8Page &P of &N', noCache: !!opts.noCache };
+
+    // ---- BY VENDOR (E4): who is paid what — each vendor's lines, a subtotal, and all vendors on top
+    const W2 = [30, 14.5, 7, 16.5, 8.5, 16.5, 16.5], L2 = W2.length - 1, lines2 = mk(W2);
+    const B2 = sheet(), p2 = B2.put, h2 = B2.height, c2 = B2.cell;
+    const V = new Map();
+    lines.forEach((l) => { const k = upq(l.vendor) || 'NO VENDOR'; if (!V.has(k)) V.set(k, []); V.get(k).push(l); });
+    const order = [...V.keys()].sort((a, b) => (a === 'NO VENDOR') - (b === 'NO VENDOR') || V.get(b).reduce((s, l) => s + side(l, 'b', Number(l.qty) || 0).aed, 0) - V.get(a).reduce((s, l) => s + side(l, 'b', Number(l.qty) || 0).aed, 0) || a.localeCompare(b));
+    h2(1, 28); h2(2, 17); h2(3, 14); h2(4, 6);
+    c2(1, 2, L2, 'BY VENDOR', st.title); c2(2, 2, L2, 'JOB ' + info.job, st.job); c2(3, 2, L2, final ? 'FINAL' : 'DRAFT', st.state);
+    for (let c = 0; c <= L2; c++) p2(4, c, '', st.rule);
+    const hd = (t, right, color) => S({ font: { sz: 7.5, b: true, color: color || MUTE }, border: { bottom: ['thin', LINE] }, align: { h: right ? 'right' : 'left', v: 'center', indent: 1 } });
+    const vName = S({ font: { sz: 9.5, b: true, color: INK }, border: { bottom: ['thin', HAIR] }, align: { v: 'center', indent: 1, wrap: true } });
+    const vNum = (color, fmt) => S({ font: { sz: 9.5, b: true, color }, fmt, border: { bottom: ['thin', HAIR] }, align: { h: 'right', v: 'center', indent: 1 } });
+    const sec = S({ font: { sz: 10, b: true, color: NAVY }, border: { bottom: ['medium', NAVY] }, align: { v: 'center', indent: 1 } });
+    const secN = S({ font: { sz: 8, b: true, color: MUTE }, border: { bottom: ['medium', NAVY] }, align: { h: 'right', v: 'center', indent: 1 } });
+    const sub = (color) => S({ font: { sz: 9.5, b: true, color }, fmt: AED, border: { top: ['thin', INK] }, align: { h: 'right', v: 'center', indent: 1 } });
+    const subL = S({ font: { sz: 8, b: true, color: INK }, border: { top: ['thin', INK] }, align: { v: 'center', indent: 1 } });
+    let y = 6;
+    c2(y, 0, 1, 'VENDOR', hd()); p2(y, 2, 'LINES', hd('', 1)); c2(y, 3, 4, '', hd()); p2(y, 5, 'BUYING · AED', hd('', 1, NAVY)); p2(y, 6, 'SELLING · AED', hd('', 1, TEAL)); h2(y, 17); y++;
+    const sumRows = {}, sumY0 = y; y += order.length;
+    const totY = y; y += 2;
+    order.forEach((k) => {
+      const L = V.get(k);
+      c2(y, 0, 3, k, sec); c2(y, 4, L2, L.length + (L.length === 1 ? ' LINE' : ' LINES'), secN); h2(y, Math.max(19, 12 * lines2(k, 10, true, 0, 3) + 6)); y++;
+      [[0, 'CHARGE'], [1, 'BASIS'], [2, 'QTY', 1], [3, 'RATE', 1], [4, '@ USD', 1], [5, 'BUYING · AED', 1, NAVY], [6, 'SELLING · AED', 1, TEAL]].forEach(([c, t, rt, col]) => p2(y, c, t, hd('', rt, col)));
+      h2(y, 15); y++;
+      const y0 = y;
+      L.forEach((l, i) => {
+        const z = i % 2 === 1, q = Number(l.qty) || 0, sq = Number(sQty924(l)) || 0, B = side(l, 'b', q), Sd = side(l, 's', sq), red = Sd.rate && Sd.aed < B.aed - 0.005;
+        p2(y, 0, l.charge, td(z, 'chg')); p2(y, 1, BASIS_SHORT[l.basis] || l.basis, td(z, 'basis')); p2(y, 2, q, td(z, 'qty'));
+        p2(y, 3, B.rate || '', td(z, 'rate', 'b', RATEF[B.usd ? 'USD' : 'AED'])); p2(y, 4, B.usd ? B.fx : '', td(z, 'fx', 'b'));
+        p2(y, 5, B.aed, td(z, 'aed', 'b'), 'C' + y + '*N(D' + y + ')*IF(ISNUMBER(E' + y + '),E' + y + ',1)');
+        p2(y, 6, Sd.rate ? Sd.aed : 'incl.', Sd.rate ? td(z, 'aed', 's', null, red) : td(z, 'incl', 's'));
+        h2(y, lines2(l.charge, 9, true, 0, 0) > 1 ? 11.6 * lines2(l.charge, 9, true, 0, 0) + 5 : 17); y++;
+      });
+      const bS = L.reduce((s, l) => s + side(l, 'b', Number(l.qty) || 0).aed, 0), sS = L.reduce((s, l) => s + side(l, 's', Number(sQty924(l)) || 0).aed, 0);
+      c2(y, 0, 4, 'SUBTOTAL · ' + k, subL); p2(y, 5, bS, sub(NAVY), 'SUM(F' + y0 + ':F' + (y - 1) + ')'); p2(y, 6, sS, sub(TEAL), 'SUM(G' + y0 + ':G' + (y - 1) + ')'); h2(y, 18);
+      sumRows[k] = { y, n: L.length, b: bS, s: sS }; y += 2;
+    });
+    order.forEach((k, i) => {
+      const s = sumRows[k], yy = sumY0 + i;
+      c2(yy, 0, 1, k, vName); p2(yy, 2, s.n, vNum(INK, 'General')); c2(yy, 3, 4, '', vName);
+      p2(yy, 5, s.b, vNum(NAVY, AEDL), 'F' + s.y); p2(yy, 6, s.s, vNum(TEAL, AEDL), 'G' + s.y);
+      h2(yy, Math.max(17, 11.6 * lines2(k, 9.5, true, 0, 1) + 5));
+    });
+    c2(totY, 0, 1, 'TOTAL · AED', subL); p2(totY, 2, lines.length, S({ font: { sz: 9.5, b: true, color: INK }, border: { top: ['thin', INK] }, align: { h: 'right', v: 'center', indent: 1 } })); c2(totY, 3, 4, '', subL);
+    p2(totY, 5, sb, sub(NAVY), order.length ? 'SUM(F' + sumY0 + ':F' + (sumY0 + order.length - 1) + ')' : null); p2(totY, 6, ss, sub(TEAL), order.length ? 'SUM(G' + sumY0 + ':G' + (sumY0 + order.length - 1) + ')' : null); h2(totY, 19);
+    c2(y, 0, L2, fine, st.foot); h2(y, 14); y++;
+    c2(y, 0, L2, info.statusLine, st.foot); h2(y, 14);
+    const sheet2 = { cols: W2, rows: B2.rows, merges: B2.merges, tab: false, tabColor: '1C5179', landscape: false, fitH: 0, footer: '&L&8ETHIX · By vendor · Job ' + info.job + '&R&8Page &P of &N', noCache: !!opts.noCache };
+    return XL.book({
+      title: 'ETHIX costing ' + info.job, user: info.user, logo, logoH: 40, titles: 'Costing!$' + G + ':$' + H,
+      sheets: [{ name: 'Costing', xml: (d) => XL.sheetXml(Object.assign({}, sheet1, { drawing: d })) }, { name: 'By vendor', xml: () => XL.sheetXml(sheet2) }],
+      styles: S.xml()
+    });
+  }
+
+  // ---------- copy charges from another job: the selling side comes along ----------
+  function cpS924(j, l, basis, q) {
+    const s = sDraft924(l);
+    if (s.sLink) return { sb: basis, sq: q, sLink: true };
+    return { sb: s.sb, sq: ['BOX', 'B20', 'B40'].includes(s.sb) ? costQtyFor(j, s.sb, s.sq) : s.sq, sLink: false };
+  }
+
+  // ---------- F · FOLLOW-UPS: a flag button beside the note button (owner and accepted cover) ----------
+  function flagBtn924(j) {
+    if (!canFlag923(j)) return '';
+    const n = flagsOf923(j).length;
+    return '<button type="button" class="rr-flag924' + (n ? ' is-on924' : '') + '" data-fl-add923="' + esc(j.jobNo) + '" aria-label="' + esc((n ? 'Flags on ' : 'Add a flag to ') + j.jobNo) + '" title="' + (n ? 'Flags' : 'Add a flag') + '">' + icon('flag923', 16) + '</button>';
+  }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
