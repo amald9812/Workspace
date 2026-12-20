@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E — v2.9.24)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed — v2.9.25)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -1403,10 +1403,9 @@
       '<div class="wrap voyage-page' + (jr.next && canEditJob(j) ? ' has-nextbar' : '') + '">' +
       '<div class="crumbs' + anim + '"><button type="button" class="back-btn" data-act="back" aria-label="Back">' + icon('back', 18) + '</button><button type="button" class="link-btn" data-href="#/jobs">JOBS</button><span>/ ' + esc(j.jobNo) + '</span>' + changedChip9(j) +
         (canEditJob(j) ? '<button type="button" class="status-pill tone-' + tone + '" data-act="status" aria-label="Job status: ' + sw + '. Change">' + esc(sw) + icon('chevron', 14) + '</button>' : '<span class="status-pill tone-' + tone + '">' + esc(sw) + '</span>') + '</div>' +
-      flagBar923(j) +   // v2.9.23
       '<header class="vhead' + anim + '" style="--d:30ms">' +
         '<div class="vh-titles"><div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
-        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + flagLink923(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + '</div>' +
+        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + flagChips925(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + '</div>' +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
           : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') +
       '</header>' +
@@ -1462,6 +1461,7 @@
       return api.call('ethixUpdateJob', [before.jobNo, changes, base, '', withStory]).then((res) => {
         if (res && res.ok) {
           if (Array.isArray(res.row)) state.rowMap.set(k, res.row);
+          if (Array.isArray(res.disch925)) state.disch923[k] = res.disch925;   // v2.9.25: discharge list YES → DISCHARGED ON
           if (Array.isArray(res.header) && res.header.length) { state.header = res.header; state.ix = mapHeaders(res.header); clearPending(k, changes); rebuildJobs(); }   // v2.9.2
           clearPending(k, changes); rebuildJob(k); rerender(); refreshOverlay();
           if (res.story) state.stories.set(k, { data: res.story, at: Date.now(), loading: false });
@@ -2442,7 +2442,7 @@
       '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + '</span>' +
       '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
       '<span class="rr-every"><button type="button" class="every-pill" data-every="' + esc(j.jobNo) + '">' + esc(f.label) + icon('chevron', 13) + '</button></span>' +
-      '<span class="rr-act">' + flagBtn924(j) + rmkBtn99(j, f) +   // v2.9.24: + the flag button
+      '<span class="rr-act">' + rrPair925(j, f) +   // v2.9.25: the note and the flag, one column
       '<span class="rr-chk">' + checkCircle(j, f) + '</span></span>' +   // v2.9.9: the remark button
     '</li>';
   }
@@ -3356,7 +3356,7 @@
         custBtn910(j) +
         '<div class="ch-meta"><span>' + esc(j.mode === 'misc' ? (j.against ? 'AGAINST ' + j.against : 'COSTING ONLY') : j.route) + '</span><span>CS · ' + esc(j.cs || '—') + '</span>' + (j.sales ? '<span>SALES · ' + esc(j.sales) + '</span>' : '') +
         '<button type="button" class="link-btn" data-job="' + esc(j.jobNo) + '">Open job →</button></div></div>' +
-      '<div class="ch-actions">' + xlsBtn + unlockBtn + saveBtn + doneBtn + '</div>' +
+      '<div class="ch-actions">' + quoteBtn925(j, D, C) + xlsBtn + unlockBtn + saveBtn + doneBtn + '</div>' +
     '</header>';
   }
   function costBanner(j, D) {
@@ -3888,7 +3888,7 @@
       const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
       files.push({ name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (sz ? '<Default Extension="png" ContentType="image/png"/>' : '') +
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + o.sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') +
-        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + (sz ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : '') +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + (sz ? o.sheets.map((s, i) => (i === 0 || s.logo ? '<Override PartName="/xl/drawings/drawing' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : '')).join('') : '') +
         '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>' });
       files.push({ name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>' });
       files.push({ name: 'docProps/core.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + X(o.title) + '</dc:title><dc:creator>' + X(o.user) + '</dc:creator><cp:lastModifiedBy>' + X(o.user) + '</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + now + '</dcterms:modified></cp:coreProperties>' });
@@ -3899,7 +3899,7 @@
       files.push({ name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + o.sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') +
         '<Relationship Id="rId' + (o.sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' });
       files.push({ name: 'xl/styles.xml', data: o.styles });
-      o.sheets.forEach((s, i) => files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: s.xml(!!(sz && i === 0)) }));
+      o.sheets.forEach((s, i) => files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: s.xml(!!(sz && (i === 0 || s.logo))) }));   // v2.9.25: + any sheet with logo: true
       if (sz) {
         const h = o.logoH || 44, w = Math.round(h * sz[0] / sz[1]), E = 9525;
         files.push({ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>' });
@@ -3908,6 +3908,13 @@
           '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + w * E + '" cy="' + h * E + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>' });
         files.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>' });
         files.push({ name: 'xl/media/image1.png', data: o.logo });
+        o.sheets.forEach((s, i) => {   // v2.9.25: the same logo, same size and place, on the other sheets that ask for it
+          if (!i || !s.logo) return;
+          const f = (n) => files.find((x) => x.name === n).data;
+          files.push({ name: 'xl/worksheets/_rels/sheet' + (i + 1) + '.xml.rels', data: f('xl/worksheets/_rels/sheet1.xml.rels').replace('drawing1.xml', 'drawing' + (i + 1) + '.xml') });
+          files.push({ name: 'xl/drawings/drawing' + (i + 1) + '.xml', data: f('xl/drawings/drawing1.xml') });
+          files.push({ name: 'xl/drawings/_rels/drawing' + (i + 1) + '.xml.rels', data: f('xl/drawings/_rels/drawing1.xml.rels') });
+        });
       }
       return zip(files);
     }
@@ -4440,6 +4447,7 @@
       if (e.target.closest('[data-act="cost-save"]')) { saveCost(j); return; }
       if (e.target.closest('[data-act="cost-done"]')) { costDone(j); return; }
       if (e.target.closest('[data-act="cost-unlock"]')) { costUnlock(j); return; }
+      if (e.target.closest('[data-act="cost-quote925"]')) { quoteCost925(j); return; }   // v2.9.25
       if (e.target.closest('[data-act="cost-xlsx"]')) { exportCost(j); return; }
       if (e.target.closest('[data-act="cost-log"]')) { C.showLog = !C.showLog; rerender(); return; }
       if (e.target.closest('[data-act="cost-add"]')) { addCostLine(j, ''); return; }
@@ -5243,7 +5251,9 @@
         return row(j, '<span class="dr-note">Arrived ' + esc(fmt(j.eta)) + ' · ' + esc(rel91(j.eta, t0)) + (other ? ' · ' + (other.k === 'PORT FREE TIME' ? 'port' : 'line') + ' free time ' + esc(txt(days(t0, other.e))) : '') + '</span>',
           '<span class="dr-side is-' + (d <= 1 ? 'red' : 'amber') + '"><span class="dr-k">' + first.k + '</span><b>' + txt(d) + '</b><span class="dr-s">until ' + esc(fmt(first.e)) + '</span></span>');
       }).join('');
-    } else if (kind === 'hold') {
+    } else if (kind === 'hold') {   // v2.9.25: NOT BILLED (the 5th counter's place); on hold stays on the job itself
+      html = nbPanel925(list, t0, row);
+    } else if (kind === 'hold924') {
       html = list.slice().sort((a, b) => tm(a.etd) - tm(b.etd)).map((j) => row(j, j.remarks ? '<span class="dr-note">“' + esc(j.remarks) + '”</span>' : '', when(j))).join('');
     } else if (kind === 'watch') {
       html = watchPanel910(m, t0, row, main);   // v2.9.10: one row per job, its tasks together; v2.9.9: tap a task → its choice card
@@ -6690,7 +6700,7 @@
     const map = {
       active: ['ACTIVE JOBS', m.active], costing: ['COSTING DUE', m.costing], sied: ['SI / ED DUE', m.sied],
       free: ['FREE TIME ENDING ≤ 2 DAYS', m.freeJobs], atsea: ['AT SEA NOW', m.atSea], arriving: ['ARRIVING THIS WEEK', m.arriving],
-      departing: ['DEPARTING THIS WEEK', m.departing], hold: ['ON HOLD', m.hold], watch: ['TODAY’S WATCH', m.watch.map((w) => w.j)], week: weekPanel92(m),
+      departing: ['DEPARTING THIS WEEK', m.departing], hold: ['NOT BILLED', unbilled925(m).map((x) => x.j)], watch: ['TODAY’S WATCH', m.watch.map((w) => w.j)], week: weekPanel92(m),
       behind: ['NOT FOLLOWED UP YET', isSales() ? behindList() : []]
     };
     return map[kind] || null;
@@ -7450,7 +7460,7 @@
     if (o.sz) { files.push({ name: 'word/_rels/header1.xml.rels', data: RELS(rel('rIdLogo', 'image', 'media/logo.png')) }); files.push({ name: 'word/media/logo.png', data: o.logo }); }
     return files;
   }
-  async function hoWord911(owner) {
+  async function hoWord911old(owner) {   // v2.9.25: replaced by hoWord911 in Amal's layout (v2925.js)
     owner = upq(owner || state.user);
     if (!hoOwnerOk911(owner)) return;
     const D = hoData911(owner); if (!D.jobs.length) { toast('No active jobs to put in the file'); return; }
@@ -8330,7 +8340,7 @@
   // ------------------------------------------------------------------------------------------------ 10 · Arrange Home
   const HK914 = ['active', 'costing', 'sied', 'free', 'hold'], HT914 = ['watch', 'week', 'day'];
   const H914 = { home: null, on: false, drag: null, timer: 0, savedKey: '', pend: false, scroll: 0 };
-  const hName914 = (id) => ({ active: 'Active jobs', costing: 'Costing due', sied: 'SI / ED due', free: 'Free time', hold: 'On hold', watch: 'Today’s watch', week: 'This week', day: canNote() ? 'My day' : 'Recent activity' }[id] || id);
+  const hName914 = (id) => ({ active: 'Active jobs', costing: 'Costing due', sied: 'SI / ED due', free: 'Free time', hold: 'Not billed', watch: 'Today’s watch', week: 'This week', day: canNote() ? 'My day' : 'Recent activity' }[id] || id);
   function home914() {
     const h = H914.home || {};
     const fix = (a, all) => { const o = (Array.isArray(a) ? a : []).filter((x, i, s) => all.includes(x) && s.indexOf(x) === i); all.forEach((x) => { if (!o.includes(x)) o.push(x); }); return o; };
@@ -8351,7 +8361,7 @@
       costing: ['COSTING DUE', m.costingDue.length, m.costing.length ? 'of ' + m.costing.length + ' pending' : 'nothing pending', false],   // v2.9.9: what is due now
       sied: ['SI / ED DUE', m.siedDue.length, m.sied.length ? 'of ' + m.sied.length + ' pending' : 'nothing pending', false],
       free: ['FREE TIME', m.freeJobs.length, m.freeJobs.length ? 'ending in ≤ 2 days' : 'all clear', m.freeJobs.length > 0],
-      hold: ['ON HOLD', m.hold.length, !m.hold.length ? 'all jobs moving' : holdSoon ? holdSoon + ' due to sail this week' : 'none due to sail this week', false]
+      hold: ((L) => ['NOT BILLED', L.length, L.length ? aed0925(nbTotal925(L)) + ' to bill' : 'all billed', false])(unbilled925(m))   // v2.9.25: replaces ON HOLD
     };
     const ids = H.k.filter((id) => on || !H.h.includes(id));
     const k = (id, i) => {
@@ -10796,7 +10806,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.24';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.25';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixSaveCosting: 'Save costing', ethixJobStory: 'Open a job',
@@ -11800,7 +11810,7 @@
     const sheet2 = { cols: W2, rows: B2.rows, merges: B2.merges, tab: false, tabColor: '1C5179', landscape: false, fitH: 0, footer: '&L&8ETHIX · By vendor · Job ' + info.job + '&R&8Page &P of &N', noCache: !!opts.noCache };
     return XL.book({
       title: 'ETHIX costing ' + info.job, user: info.user, logo, logoH: 40, titles: 'Costing!$' + G + ':$' + H,
-      sheets: [{ name: 'Costing', xml: (d) => XL.sheetXml(Object.assign({}, sheet1, { drawing: d })) }, { name: 'By vendor', xml: () => XL.sheetXml(sheet2) }],
+      sheets: [{ name: 'Costing', xml: (d) => XL.sheetXml(Object.assign({}, sheet1, { drawing: d })) }, { name: 'By vendor', logo: true, xml: (d) => XL.sheetXml(Object.assign({}, sheet2, { drawing: d })) }],
       styles: S.xml()
     });
   }
@@ -11817,6 +11827,305 @@
     if (!canFlag923(j)) return '';
     const n = flagsOf923(j).length;
     return '<button type="button" class="rr-flag924' + (n ? ' is-on924' : '') + '" data-fl-add923="' + esc(j.jobNo) + '" aria-label="' + esc((n ? 'Flags on ' : 'Add a flag to ') + j.jobNo) + '" title="' + (n ? 'Flags' : 'Add a flag') + '">' + icon('flag923', 16) + '</button>';
+  }
+
+  // =================================================================================================================
+  // v2.9.25 (Amal, 20 Dec 2026 — Chambikko)
+  // 1 EXCEL — the ETHIX logo on "By vendor" too (XL.book: a drawing for every sheet that asks for the logo).
+  // 2 FLAGS ON THE JOB SHEET — design A: small amber chips under the customer line (⚑ · what · who · when · ✓) and a
+  //   dashed "+ Flag" chip; the big amber block is gone. Owner / accepted cover only for ✓ and + Flag.
+  // 3 FOLLOW-UPS — the note and flag buttons the same size, stacked in one column; the check circle centred beside them.
+  //   Phone: all three 40 px in one line.
+  // 4 HOME — NOT BILLED replaces ON HOLD: costing done, invoice not issued, sailed / arrived; days since and selling AED.
+  // 5 QUOTE — a customer quotation PDF from the costing page: the selling side only.
+  // 6 DISCHARGED ON — written by Code.gs when the discharge list is set to YES (the reply carries it to this screen).
+  // 7 HAND-OVER — the Word file in Amal's layout: ACTIVE JOBS, one table per sales person, flags and invoice lines.
+  // =================================================================================================================
+  I.quote925 = '<path d="M7 3.5h7.5L19 8v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19.5V5A1.5 1.5 0 0 1 7.5 3.5z"/><path d="M14 3.5V8h5"/><path d="M9.5 12.5h6M9.5 16h4"/>';
+
+  // ---------- 2 · FLAGS: chips under the customer line ----------
+  const fWhen925 = (t) => (t ? (fmt(dxb(t)) + ' ' + hm(t)).toUpperCase() : '');
+  function flagChips925(j) {
+    if (j.closed) return '';
+    const F = flagsOf923(j), can = canFlag923(j);
+    if (!F.length && !can) return '';
+    // no flag yet: the dashed "+ Flag" chip sits in the line of "+ Add remarks" (as v2.9.23's link: nothing below moves)
+    if (!F.length) return '<button type="button" class="vh-rm-add fc-add925 is-solo925" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it">' + icon('plus', 11) + '<span>Flag</span></button>';
+    const chip = (f) => {
+      const saving = /^T/.test(f[0]);
+      return '<span class="fc925' + (saving ? ' is-saving925' : '') + '" role="listitem"><span class="fc-ic925" aria-hidden="true">' + icon('flag923', 12) + '</span>' +
+        '<span class="fc-txt925">' + esc(f[1]) + '</span><span class="fc-meta925">' + esc(by923(f[2]).toUpperCase() + ' · ' + fWhen925(f[3])) + '</span>' +
+        (can && !saving ? '<button type="button" class="fc-ok925" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '" title="Clear">' + icon('check', 13) + '</button>' : '') + '</span>';
+    };
+    const add = can && F.length < FLAG_MAX923 ? '<button type="button" class="fc-add925" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it">' + icon('plus', 12) + '<span>Flag</span></button>' : '';
+    return '<div class="fchips925" role="list" aria-label="Flags on this job">' + F.map(chip).join('') + add + '</div>';
+  }
+
+  // ---------- 3 · FOLLOW-UPS: the note and the flag, one neat column ----------
+  function rrPair925(j, f) {
+    const n = rmkBtn99(j, f), fl = flagBtn924(j);
+    return n || fl ? '<span class="rr-pair925">' + n + fl + '</span>' : '';
+  }
+
+  // ---------- 4 · HOME: NOT BILLED ----------
+  // costing done (locked), the invoice not issued, and the job due for billing — the same moment costing falls due
+  // (an export once it has sailed / departed, an import or a clearance once it has arrived).
+  function unbilled925(m) {
+    const t0 = today0(), out = [];
+    (m.active || []).forEach((j) => {
+      if (j.mode === 'misc' || costState(j) !== 'done' || !costDue91(j, t0)) return;
+      const s = invOf98(j); if (!s.open || s.value !== 'INVOICE NOT ISSUED') return;
+      const arr = costByArrival91(j) || (j.arrived && j.eta && j.eta <= t0), at = arr ? j.eta : j.etd;
+      const sum = costSum(j), sell = sum && sum[0] === 'LOCKED' ? Number(sum[1]) || 0 : null;
+      out.push({ j, at, arr, d: at ? Math.max(0, days(at, t0)) : 0, sell });
+    });
+    return out.sort((a, b) => b.d - a.d || String(a.j.jobNo).localeCompare(String(b.j.jobNo), 'en', { numeric: true }));
+  }
+  const nbTotal925 = (L) => L.reduce((a, x) => a + (x.sell || 0), 0);
+  const aed0925 = (n) => 'AED ' + Math.round(n).toLocaleString('en-US');
+  const daysAgo925 = (d) => (d === 0 ? 'today' : d === 1 ? '1 day ago' : d + ' days ago');
+  const nbWord925 = (x) => (x.arr ? (x.j.mode === 'courier' ? 'Delivered' : 'Arrived') : x.j.mode === 'air' ? 'Departed' : x.j.mode === 'courier' ? 'Picked up' : 'Sailed');
+  function nbPanel925(list, t0, row) {
+    const L = unbilled925(lastMetrics || { active: [] }).filter((x) => list.includes(x.j));
+    if (!L.length) return '';
+    const tot = nbTotal925(L), miss = L.filter((x) => x.sell === null).length;
+    return '<div class="nb-tot925"><span class="nb-k925">TO BILL · ' + L.length + (L.length === 1 ? ' JOB' : ' JOBS') + '</span><b>' + esc(aed0925(tot)) + '</b>' +
+        (miss ? '<span class="nb-s925">' + miss + (miss === 1 ? ' job without' : ' jobs without') + ' a selling total</span>' : '') + '</div>' +
+      L.map((x) => row(x.j, '<span class="dr-note">' + esc(nbWord925(x) + ' ' + (x.at ? fmt(x.at) : '—') + ' · costing done · invoice not issued') + '</span>',
+        '<span class="dr-side is-' + (x.d > 7 ? 'red' : 'amber') + '"><span class="dr-k">SELLING · AED</span><b' + (x.sell === null ? ' class="nb-na925" title="Costing done before EWS costing — no selling total here">—' : '>' + esc(money(x.sell))) + '</b><span class="dr-s">' + esc(daysAgo925(x.d)) + '</span></span>')).join('');
+  }
+
+  // ---------- 5 · QUOTE: a customer quotation PDF — the selling side only ----------
+  const HW925 = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,350,556,350,222,556,333,1000,556,556,333,1000,667,333,1000,350,611,350,350,222,222,333,333,350,556,1000,333,1000,500,333,944,350,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500], HB925 = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,350,556,350,278,556,500,1000,556,556,333,1000,667,333,1000,350,611,350,350,278,278,500,500,350,556,1000,333,1000,556,333,944,350,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556];   // Helvetica / Helvetica-Bold widths, WinAnsi 32–255
+  const WIN925 = { '€': 128, '‚': 130, '„': 132, '…': 133, '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '–': 150, '—': 151, '™': 153 };
+  function winA925(s) {   // text → WinAnsi codes (what the PDF fonts know); others become their nearest
+    const out = [];
+    for (const ch of String(s == null ? '' : s).replace(/[′‵]/g, '\'').replace(/[″]/g, '"').replace(/→/g, '-').replace(/[\u00A0\u2009\u202F]/g, ' ')) {
+      const u = ch.codePointAt(0);
+      if (u >= 32 && u < 127) out.push(u); else if (WIN925[ch]) out.push(WIN925[ch]); else if (u >= 160 && u <= 255) out.push(u); else out.push(63);
+    }
+    return out;
+  }
+  const tw925 = (s, sz, b) => winA925(s).reduce((a, c) => a + ((b ? HB925 : HW925)[c - 32] || 556), 0) / 1000 * sz;
+  function wrap925(s, sz, b, w) {
+    const words = String(s || '').split(/\s+/).filter(Boolean), out = []; let cur = '';
+    words.forEach((wd) => {
+      const t = cur ? cur + ' ' + wd : wd;
+      if (cur && tw925(t, sz, b) > w) { out.push(cur); cur = wd; } else cur = t;
+      while (tw925(cur, sz, b) > w && cur.length > 1) { let k = cur.length - 1; while (k > 1 && tw925(cur.slice(0, k), sz, b) > w) k--; out.push(cur.slice(0, k)); cur = cur.slice(k); }
+    });
+    if (cur || !out.length) out.push(cur);
+    return out;
+  }
+  async function logoJpeg925() {   // the colour logo on white, as a JPEG (the PDF draws it without any decoder)
+    const png = await costLogo(); if (!png) return null;
+    try {
+      const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+      const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      const g = cv.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      const b64 = cv.toDataURL('image/jpeg', 0.95).split(',')[1], bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return { bytes: u, w: cv.width, h: cv.height };
+    } catch (e) { return null; }
+  }
+  const Q_BASIS925 = { SHIP: 'Per shipment', BOX: 'Per container', B20: 'Per 20\' container', B40: 'Per 40\' container', DOC: 'Per document', UNIT: 'Per unit' };
+  function quoteData925(j, C) {
+    const info = costInfo(j, C), CO = 3.685;
+    const rows = info.lines.map((l) => {
+      const q = Number(sQty924(l)) || 0, usd = l.sc === 'USD', rate = Number(l.sr) || 0, fx = usd ? (Number(l.sx) || CO) : 1;
+      return { charge: l.charge, basis: Q_BASIS925[l.sb || l.basis] || '', qty: q, cur: usd ? 'USD' : 'AED', rate, fx: usd ? fx : 0, aed: q * rate * fx, incl: !rate };
+    });
+    const fxs = Array.from(new Set(rows.filter((r) => !r.incl && r.cur === 'USD').map((r) => r.fx)));
+    return { info, rows, total: rows.reduce((a, r) => a + r.aed, 0), fxs, day: fmt(dxb(Date.now()), true).toUpperCase(), dayT: ((d) => d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear())(dxb(Date.now())), pol: j.pol ? portName91(j.pol) : '', pod: j.pod ? portName91(j.pod) : '', j };
+  }
+  function quotePdf925(Q, logo) {
+    const PW = 595.28, PH = 841.89, M = 48, CW = PW - 2 * M;
+    const INK = [11, 27, 43], NAVY = [28, 81, 121], TEAL = [14, 124, 123], MUTE = [107, 122, 138], INK2 = [62, 76, 94], HAIR = [223, 230, 237], FOG = [243, 246, 249];
+    const rgb = (c) => c.map((v) => (v / 255).toFixed(3)).join(' ');
+    const n2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
+    const pages = []; let ops = [];
+    const esc8 = (s) => winA925(s).map((c) => (c === 40 || c === 41 || c === 92 ? '\\' + String.fromCharCode(c) : c < 128 ? String.fromCharCode(c) : '\\' + c.toString(8).padStart(3, '0'))).join('');
+    const text = (s, x, y, sz, o) => { o = o || {}; const f = o.b ? 'F2' : o.i ? 'F3' : 'F1'; let xx = x; const w = tw925(s, sz, o.b) + (o.sp ? o.sp * Math.max(0, winA925(s).length - 1) : 0); if (o.right) xx = x - w; else if (o.center) xx = x - w / 2;
+      ops.push('BT /' + f + ' ' + n2(sz) + ' Tf ' + rgb(o.c || INK) + ' rg ' + (o.sp ? n2(o.sp) + ' Tc ' : '') + n2(xx) + ' ' + n2(y) + ' Td (' + esc8(s) + ') Tj ' + (o.sp ? '0 Tc ' : '') + 'ET'); };
+    const rect = (x, y, w, h, c) => ops.push(rgb(c) + ' rg ' + n2(x) + ' ' + n2(y) + ' ' + n2(w) + ' ' + n2(h) + ' re f');
+    const line = (x1, y1, x2, y2, c, w) => ops.push(rgb(c) + ' RG ' + n2(w || 0.5) + ' w ' + n2(x1) + ' ' + n2(y1) + ' m ' + n2(x2) + ' ' + n2(y2) + ' l S');
+    const info = Q.info;
+    // the head (first page): logo left; QUOTATION · job · date right; a navy rule
+    const head = () => {
+      const top = PH - M;
+      if (logo) { const h = 36, w = h * logo.w / logo.h; ops.push('q ' + n2(w) + ' 0 0 ' + n2(h) + ' ' + n2(M) + ' ' + n2(top - h) + ' cm /Im1 Do Q'); }
+      else text('ETHIX SHIPPING', M, top - 24, 16, { b: true, c: NAVY });
+      text('QUOTATION', PW - M, top - 16, 20, { b: true, sp: 1.2, right: true });
+      text('JOB ' + info.job, PW - M, top - 31, 9.5, { b: true, c: NAVY, sp: 0.4, right: true });
+      text(Q.day, PW - M, top - 43, 7.5, { b: true, c: TEAL, sp: 1, right: true });
+      line(M, top - 52, PW - M, top - 52, NAVY, 1.1);
+      return top - 52;
+    };
+    const facts = (y) => {   // two rows of three: label (small caps) · value (bold, wraps)
+      const cols = [[M, 190], [M + 205, 140], [M + 359, CW - 359]];
+      const block = (items, yy) => {
+        let low = yy;
+        items.forEach(([k, v], i) => {
+          const [x, w] = cols[i];
+          text(k, x, yy - 9, 6.8, { b: true, c: MUTE, sp: 0.7 });
+          wrap925(v || '—', 10, true, w).slice(0, 3).forEach((ln, li) => { text(ln, x, yy - 23 - li * 12.5, 10, { b: true }); low = Math.min(low, yy - 23 - li * 12.5); });
+        });
+        return low - 12;
+      };
+      y = block([['CUSTOMER', info.customer], ['PORT OF LOADING', Q.pol], ['PORT OF DISCHARGE', Q.pod]], y - 14);
+      y = block([['SERVICE', Q.j.typeName ? Q.j.type + ' · ' + Q.j.typeName : info.type], ['CONTAINERS', info.cargo || '']], y - 4);   // no shipping line: a quote names no vendor
+      return y;
+    };
+    // the table: CHARGE · BASIS · QTY · RATE · AMOUNT AED
+    const X = [M, M + 214, M + 318, M + 362, M + 448], R = [null, null, M + 352, M + 438, PW - M];
+    const th = (y) => {
+      rect(M, y - 20, CW, 20, FOG); line(M, y - 20, PW - M, y - 20, NAVY, 0.9);
+      const hs = (t, i, right) => text(t, right ? R[i] - 6 : X[i] + 6, y - 13.5, 6.8, { b: true, c: INK2, sp: 0.7, right });
+      hs('CHARGE', 0); hs('BASIS', 1); hs('QTY', 2, true); hs('RATE', 3, true); hs('AED', 4, true);
+      return y - 20;
+    };
+    const foot = () => { line(M, 40, PW - M, 40, HAIR, 0.6); text('ETHIX · Quotation · Job ' + info.job + ' · ' + Q.dayT, M, 28, 7.5, { c: MUTE }); };
+    const newPage = () => { if (ops.length) { foot(); pages.push(ops); } ops = []; };
+    let y = facts(head());
+    y -= 10;
+    text('CHARGES', M, y - 2, 7.5, { b: true, c: NAVY, sp: 1 });
+    text(Q.rows.length + (Q.rows.length === 1 ? ' line' : ' lines'), PW - M, y - 2, 7.5, { c: MUTE, right: true });
+    y = th(y - 10);
+    const LIMIT = 60;
+    Q.rows.forEach((r, i) => {
+      const cl = wrap925(r.charge, 9, true, 214 - 12), h = Math.max(19, 8 + cl.length * 11);
+      if (y - h < LIMIT + 46) { newPage(); y = th(PH - M); }
+      if (i % 2 === 1) rect(M, y - h, CW, h, [250, 251, 252]);
+      const base = y - 12.8;
+      cl.forEach((ln, k) => text(ln, X[0] + 6, base - k * 11, 9, { b: true }));
+      if (r.incl) text('Included', R[4] - 6, base, 8.5, { i: true, c: MUTE, right: true });
+      else {
+        text(r.basis, X[1] + 6, base, 8.5, { c: INK2 });
+        text(String(Math.round(r.qty * 1000) / 1000), R[2] - 6, base, 9, { right: true });
+        text(r.cur + ' ' + money(r.rate), R[3] - 6, base, 9, { right: true });
+        text(money(r.aed), R[4] - 6, base, 9, { b: true, right: true });
+      }
+      line(M, y - h, PW - M, y - h, HAIR, 0.5);
+      y -= h;
+    });
+    if (y - 70 < LIMIT) { newPage(); y = PH - M; }
+    // the total
+    line(M + 260, y - 4, PW - M, y - 4, INK, 0.9);
+    text('TOTAL · AED', M + 266, y - 22, 8, { b: true, c: INK2, sp: 0.8 });
+    text(money(Q.total), PW - M - 6, y - 23, 13, { b: true, c: TEAL, right: true });
+    y -= 40;
+    const notes = [];
+    if (Q.fxs.length) notes.push('USD charges in AED at ' + Q.fxs.map((x) => String(Math.round(x * 10000) / 10000)).join(' / ') + '.');
+    if (Q.rows.some((r) => r.incl)) notes.push('Charges marked Included are part of the total above.');
+    notes.forEach((t) => { text(t, M, y, 8, { c: MUTE }); y -= 12; });
+    text('Prepared by ' + nice(state.user) + ' · ETHIX Shipping', M, Math.max(y - 8, LIMIT), 8, { c: MUTE });
+    newPage();
+    // the file: catalog · pages · fonts · logo · one content stream per page
+    const N = pages.length, enc = new TextEncoder();
+    pages.forEach((p, i) => { p.push('BT /F1 7.5 Tf ' + rgb(MUTE) + ' rg ' + n2(PW - M - tw925('Page ' + (i + 1) + ' of ' + N, 7.5)) + ' 28 Td (Page ' + (i + 1) + ' of ' + N + ') Tj ET'); });
+    const objs = [];   // [id] = Uint8Array
+    const add = (s) => { objs.push(typeof s === 'string' ? enc.encode(s) : s); return objs.length; };
+    const latin = (s) => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+    const cat = add(''), pgs = add('');
+    const font = (n) => add('<< /Type /Font /Subtype /Type1 /BaseFont /' + n + ' /Encoding /WinAnsiEncoding >>');
+    const f1 = font('Helvetica'), f2 = font('Helvetica-Bold'), f3 = font('Helvetica-Oblique');
+    let im = 0;
+    if (logo) { const hd = enc.encode('<< /Type /XObject /Subtype /Image /Width ' + logo.w + ' /Height ' + logo.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + logo.bytes.length + ' >>\nstream\n'); const tl = enc.encode('\nendstream'); const u = new Uint8Array(hd.length + logo.bytes.length + tl.length); u.set(hd, 0); u.set(logo.bytes, hd.length); u.set(tl, hd.length + logo.bytes.length); im = add(u); }
+    const kids = pages.map((p) => {
+      const body = latin(p.join('\n'));
+      const st = add(new Uint8Array([...enc.encode('<< /Length ' + body.length + ' >>\nstream\n'), ...body, ...enc.encode('\nendstream')]));
+      return add('<< /Type /Page /Parent ' + pgs + ' 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /Font << /F1 ' + f1 + ' 0 R /F2 ' + f2 + ' 0 R /F3 ' + f3 + ' 0 R >>' + (im ? ' /XObject << /Im1 ' + im + ' 0 R >>' : '') + ' >> /Contents ' + st + ' 0 R >>');
+    });
+    objs[cat - 1] = enc.encode('<< /Type /Catalog /Pages ' + pgs + ' 0 R >>');
+    objs[pgs - 1] = enc.encode('<< /Type /Pages /Kids [' + kids.map((k) => k + ' 0 R').join(' ') + '] /Count ' + N + ' >>');
+    const info2 = add('<< /Title (' + esc8('ETHIX quotation ' + info.job) + ') /Author (' + esc8(nice(state.user)) + ') /Producer (ETHIX) >>');
+    const parts = [enc.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')], offs = []; let pos = parts[0].length;
+    objs.forEach((o, i) => { offs.push(pos); const a = enc.encode((i + 1) + ' 0 obj\n'), b = enc.encode('\nendobj\n'); parts.push(a, o, b); pos += a.length + o.length + b.length; });
+    const xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
+      'trailer\n<< /Size ' + (objs.length + 1) + ' /Root ' + cat + ' 0 R /Info ' + info2 + ' 0 R >>\nstartxref\n' + pos + '\n%%EOF\n';
+    parts.push(enc.encode(xref));
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  const quoteBtn925 = (j, D, C) => (D && (D.lines.length || (C && C.draft && C.draft.lines.length)) ? '<button type="button" class="btn-ghost" data-act="cost-quote925" title="Quotation for the customer (PDF) — the selling side only">' + icon('quote925', 16) + '<span>Quote</span></button>' : '');
+  async function quoteCost925(j) {
+    const C = costFor(j.jobNo); if (!C || !C.data) return;
+    const read = readLines(C);
+    if (read.bad) { toast(read.msg, { error: true }); return; }
+    try {
+      const Q = quoteData925(j, C);
+      if (!Q.rows.length) { toast('Add the charges first.', { error: true }); return; }
+      if (!Q.rows.some((r) => !r.incl)) { toast('Add a selling rate first — the quote shows the selling side.', { error: true }); return; }
+      const blob = quotePdf925(Q, await logoJpeg925());
+      const name = 'ETHIX_Quotation_' + String(j.jobNo).replace(/[^A-Za-z0-9\-]+/g, '_') + '.pdf';
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+      toast('Quotation ready · ' + name + (C.dirty ? ' · includes changes not saved yet' : ''));
+    } catch (e) { toast('The quotation could not be made: ' + e.message, { error: true }); }
+  }
+
+  // ---------- 7 · HAND-OVER: the Word file in Amal's layout (ACTIVE JOBS, by sales person) ----------
+  const day925 = (d) => d.getDate() + ' ' + MON91[d.getMonth()];
+  function invDue925(j, t0) {   // the invoice line, once billing is due (as costing falls due)
+    if (j.mode === 'misc' || !costDue91(j, t0)) return null;
+    const s = invOf98(j); if (s.na) return null;
+    const v = INV98.includes(j.invoice) ? j.invoice : 'INVOICE NOT ISSUED';
+    if (v === 'SHARED TO CUSTOMER') return { t: 'Invoice shared with customer', c: '0E7C7B' };
+    if (v === 'INVOICE ISSUED') return { t: 'Invoice issued · not shared', c: 'B54708' };
+    const arr = costByArrival91(j) || (j.arrived && j.eta && j.eta <= t0), at = arr ? j.eta : j.etd, d = at ? Math.max(0, days(at, t0)) : null;
+    const word = arr ? (j.mode === 'courier' ? 'delivered' : 'arrived') : j.mode === 'air' ? 'departed' : j.mode === 'courier' ? 'picked up' : 'sailed';
+    return { t: 'Invoice not issued', c: 'B42318', after: d === null ? '' : ' · ' + word + ' ' + daysAgo925(d) };
+  }
+  async function hoWord911(owner) {
+    owner = upq(owner || state.user);
+    if (!hoOwnerOk911(owner)) return;
+    const D = hoData911(owner); if (!D.jobs.length) { toast('No active jobs to put in the file'); return; }
+    const X = XL.X, t0 = D.t0;
+    const NAVY = '1C5179', INK = '0B1B2B', INK2 = '3E4C5E', MUTE = '6B7A8A', HAIR = 'DFE6ED', FOG = 'F3F6F9', RED = 'B42318', AMBER = 'B54708';
+    const W = 15138, COLS = [600, 1650, 3900, 1700, 3200, 4088];
+    const groups = new Map();
+    D.jobs.slice().sort((a, b) => String(a.jobNo).localeCompare(String(b.jobNo), 'en', { numeric: true })).forEach((j) => { const k = j.sales || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(j); });
+    const names = Array.from(groups.keys()).sort((a, b) => (!a) - (!b) || a.localeCompare(b));
+    const rPr = (o) => '<w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + '<w:color w:val="' + (o.c || INK) + '"/>' + (o.sp ? '<w:spacing w:val="' + o.sp + '"/>' : '') + '<w:sz w:val="' + (o.sz || 18) + '"/><w:szCs w:val="' + (o.sz || 18) + '"/></w:rPr>';
+    const run = (t, o) => '<w:r>' + rPr(o || {}) + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
+    const para = (runs, o) => { o = o || {}; return '<w:p><w:pPr>' + (o.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 252) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : '') + '</w:pPr>' + runs + '</w:p>'; };
+    const cell = (w, content, o) => { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.border ? '<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/></w:tcBorders>' : '') + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="' + (o.v || 'top') + '"/></w:tcPr>' + content + '</w:tc>'; };
+    const head = ['S.NO', 'JOB NO.', 'CUSTOMER', 'CONTAINERS', 'POL → POD', 'CURRENT STATUS'];
+    const headRow = '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' + head.map((h, i) => cell(COLS[i], para(run(h, { b: true, c: INK2, sz: 14, sp: 10 }), { jc: i === 0 ? 'center' : 'left' }), { fill: FOG, border: true, v: 'bottom' })).join('') + '</w:tr>';
+    const jobRow = (j, n) => {
+      const st = jobStatus91(j, t0);
+      const status = para((st.hold ? run('On hold', { b: true, c: RED }) + run(' · ', { c: MUTE }) : '') + run(st.where, { b: true, c: NAVY }) + (st.eta ? run(' · ', { c: MUTE }) + run(st.eta, { b: true, c: NAVY }) : '') + st.rest.map((x) => run(' · ', { c: MUTE }) + run(x, { c: INK2 })).join(''));
+      const flags = flagsOf923(j).filter((f) => !/^T/.test(f[0])).map((f) => para(run('FLAG · ' + String(f[1]).toUpperCase(), { b: true, c: AMBER }) + run(' · ' + nice(f[2]) + (f[3] ? ' ' + day925(dxb(f[3])) : ''), { c: MUTE }), { before: 30 })).join('');
+      const iv = invDue925(j, t0), inv = iv ? para(run(iv.t, { b: true, c: iv.c }) + (iv.after ? run(iv.after, { c: MUTE }) : ''), { before: 30 }) : '';
+      const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
+      return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
+        cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
+        cell(COLS[2], para(run(j.customer || '—'))) + cell(COLS[3], para(run(j.cargo || (j.mode === 'air' ? 'Air' : j.mode === 'courier' ? 'Courier' : '—'), { c: INK2 }))) +
+        cell(COLS[4], para(run(route, { c: INK2 })) + (String(j.vendor || '').trim() ? para(run(String(j.vendor).trim().toUpperCase(), { b: true, c: MUTE, sz: 14, sp: 6 }), { before: 20 }) : '')) +
+        cell(COLS[5], status + flags + inv) + '</w:tr>';
+    };
+    const table = (list) => '<w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:insideV w:val="nil"/></w:tblBorders>' +
+      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0420" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
+      '<w:tblGrid>' + COLS.map((c) => '<w:gridCol w:w="' + c + '"/>').join('') + '</w:tblGrid>' + headRow + list.map((j, i) => jobRow(j, i + 1)).join('') + '</w:tbl>';
+    const day = t0.getDate() + ' ' + MON91[t0.getMonth()] + ' ' + t0.getFullYear();
+    const who = 'Customer Service · ' + nice(owner);
+    let body = para(run(D.jobs.length + (D.jobs.length === 1 ? ' active job' : ' active jobs'), { b: true, sz: 20 }) + run('   ·   ' + names.length + (names.length === 1 ? ' sales person' : ' sales persons') + '   ·   ' + who, { c: MUTE, sz: 18 }), { after: 60 });
+    names.forEach((k, gi) => {
+      const list = groups.get(k);
+      body += para(run(k ? nice(k) : 'No sales person', { b: true, c: NAVY, sz: 24 }) + run('   ' + list.length + (list.length === 1 ? ' job' : ' jobs'), { c: MUTE, sz: 17 }), { keep: true, before: gi ? 360 : 240, after: 100 }) + table(list);
+    });
+    const logo = await costLogo(), sz = logo ? XL.pngSize(logo) : null;
+    const files = docXml911({ W, title: 'ACTIVE JOBS', sub: day.toUpperCase() + ' · BY SALES PERSON', foot: 'ETHIX · Active jobs · ' + day + ' · ' + who, body, logo, sz, docTitle: 'ETHIX active jobs · ' + nice(owner) + ' · ' + day });
+    try {
+      const blob = XL.zip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      const name = 'ETHIX_Active_jobs_' + nice(owner).replace(/\s+/g, '-') + '_' + day.replace(/ /g, '-') + '.docx';
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+      toast('Word file ready · ' + name);
+    } catch (e) { toast('The Word file could not be made: ' + e.message, { error: true }); }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
