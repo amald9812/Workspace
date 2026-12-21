@@ -129,7 +129,7 @@
   function freeEnd(eta, value) {
     if (!eta || value == null || value === '') return null;
     const s = String(value).trim();
-    if (/^\d{1,3}$/.test(s)) return addDays(eta, +s);       // number of days from arrival
+    if (/^\d{1,3}$/.test(s)) return addDays(eta, +s - 1);   // number of days from arrival — v2.9.26.1: the arrival day is day 1
     const d = parseDate(s);                                   // a date is read as the end date
     return d && d > eta ? d : null;                           // a date on/before arrival is not an end date
   }
@@ -1264,8 +1264,8 @@
 
   function freeCard(j, t0) {
     if (j.cat !== 'IMPORT' || j.mode === 'air' && !j.lineFreeRaw) return '';
-    const lineDays = /^\d+$/.test(j.lineFreeRaw) ? +j.lineFreeRaw : j.eta && j.lineFreeEnd ? days(j.eta, j.lineFreeEnd) : null;
-    const portDays = /^\d+$/.test(j.portFreeRaw) ? +j.portFreeRaw : j.eta && j.portFreeEnd ? days(j.eta, j.portFreeEnd) : null;
+    const lineDays = /^\d+$/.test(j.lineFreeRaw) ? +j.lineFreeRaw : j.eta && j.lineFreeEnd ? days(j.eta, j.lineFreeEnd) + 1 : null;
+    const portDays = /^\d+$/.test(j.portFreeRaw) ? +j.portFreeRaw : j.eta && j.portFreeEnd ? days(j.eta, j.portFreeEnd) + 1 : null;
     if (lineDays === null && portDays === null) return '';
     if (j.delivery || j.status === 'COMPLETED') return '';
     const bars = (total, used, cls) => total ? '<div class="ft-bars ' + cls + '" style="--n:' + Math.min(total, 30) + '">' + Array.from({ length: Math.min(total, 30) }, (_, i) => '<i class="' + (i < used ? 'used' : '') + '"></i>').join('') + '</div>' : '';
@@ -1274,9 +1274,9 @@
     }
     const left = j.lineFreeEnd ? days(t0, j.lineFreeEnd) : null;
     const urgent = left !== null && left <= 2;
-    const used = lineDays !== null ? Math.max(0, Math.min(lineDays, days(j.eta, t0))) : 0;
+    const used = lineDays !== null ? Math.max(0, Math.min(lineDays, days(j.eta, t0) + 1)) : 0;   // today is a used day
     const pLeft = j.portFreeEnd ? days(t0, j.portFreeEnd) : null;
-    const pUsed = portDays !== null ? Math.max(0, Math.min(portDays, days(j.eta, t0))) : 0;
+    const pUsed = portDays !== null ? Math.max(0, Math.min(portDays, days(j.eta, t0) + 1)) : 0;
     return '<section class="ftcard ' + (urgent ? 'is-urgent' : 'is-calm') + '" aria-labelledby="ftTitle">' +
       '<div class="ft-head"><h2 class="tile-title" id="ftTitle">' + (urgent ? icon('alert', 14) : '') + 'LINE FREE TIME</h2><span class="ft-from">' + (lineDays !== null ? lineDays + ' DAYS FROM ARRIVAL' : '') + '</span></div>' +
       (left === null ? '<div class="ft-big">—</div>' : '<div class="ft-big">' + (left < 0 ? 'Over by ' + (-left) + (left === -1 ? ' day' : ' days') : left === 0 ? 'Ends today' : left + (left === 1 ? ' day' : ' days') + ' <small>left</small>') + '</div>') +
@@ -10809,7 +10809,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.26';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.26.1';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixSaveCosting: 'Save costing', ethixJobStory: 'Open a job',
@@ -11175,6 +11175,7 @@
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
       state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => f !== tmp && /^T/.test(f[0])));   // + any other still on its way
       state.pillMsg99 = { text: 'Flag added · ' + j.jobNo };
+      if (res.story) state.stories.set(K, { data: res.story, at: Date.now(), loading: false });   // v2.9.26.1: the note
     } catch (e) {
       state.flags923[K] = (state.flags923[K] || []).filter((f) => f !== tmp);
       if (e.kind !== 'auth') toast(needs923(e, 'A flag'), { error: true });
@@ -11195,6 +11196,7 @@
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not cleared.');
       state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => /^T/.test(f[0])));
       state.pillMsg99 = { text: 'Flag cleared · ' + j.jobNo };
+      if (res.story) state.stories.set(K, { data: res.story, at: Date.now(), loading: false });   // v2.9.26.1: the note
     } catch (e) {
       state.flags923[K] = prev;
       if (e.kind !== 'auth') toast(needs923(e, 'Clearing a flag'), { error: true });
@@ -12248,18 +12250,32 @@
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const gl = el.hasAttribute('data-gi926'), pr = gl && !el.classList.contains('is-open') ? el.querySelector('.isl-pill').getBoundingClientRect() : null;
     const r0 = pr || el.getBoundingClientRect();
-    if (gl && !el.classList.contains('is-dock')) {   // the global one takes no room in the line: it opens over the page from where its pill sits
-      if (open) { const line = el.parentElement, lw = line ? line.getBoundingClientRect() : r0; el.style.left = Math.max(0, Math.min(r0.left - lw.left, Math.max(0, lw.width - 440))) + 'px'; }
-      else el.style.left = '';
+    if (!gl && !reduce) ISL926.anim = { k: el.dataset.isl926, open, w: r0.width, h: r0.height, at: Date.now() };
+    if (gl && !el.classList.contains('is-dock')) {   // a chip in the line: open, it floats over the page from there and a placeholder keeps the line still
+      if (open) { const rc = el.getBoundingClientRect(), ph = document.createElement('span'); ph.className = 'gi-ph'; ph.style.width = rc.width + 'px'; ph.style.height = rc.height + 'px'; el.before(ph);
+        const line = el.parentElement, lw = line ? line.getBoundingClientRect() : r0; el.style.left = Math.max(0, Math.min(r0.left - lw.left, Math.max(0, lw.width - 440))) + 'px'; el.style.top = (r0.top - lw.top - 6) + 'px'; }
+      else { const ph = el.previousElementSibling; if (ph && ph.classList.contains('gi-ph')) ph.remove(); el.style.left = ''; el.style.top = ''; }
     }
     el.classList.toggle('is-open', open);
     const p = el.querySelector('[data-isl-pill], [data-gi-pill]'); if (p) p.setAttribute('aria-expanded', String(open));
     if (el.hasAttribute('data-gi926')) ISL926.gOpen = open; else ISL926.open = open ? el.dataset.isl926 : '';
     if (reduce || !el.animate) return;
+    if (gl && !open) {   // the global one must not take room while it shrinks: a floating copy of the box shrinks into the pill
+      const p2 = el.querySelector('.isl-pill'), pr2 = p2 ? p2.getBoundingClientRect() : r1g(el);
+      const ghost = document.createElement('div'); ghost.className = 'gi926 is-open gi-ghost'; ghost.setAttribute('aria-hidden', 'true');
+      ghost.style.cssText = 'position:fixed;left:' + r0.left + 'px;top:' + r0.top + 'px;width:' + r0.width + 'px;height:' + r0.height + 'px;margin:0;z-index:70;pointer-events:none;';
+      document.body.appendChild(ghost);
+      const an = ghost.animate([{ left: r0.left + 'px', top: r0.top + 'px', width: r0.width + 'px', height: r0.height + 'px', borderRadius: '28px', opacity: 1 },
+        { left: pr2.left + 'px', top: pr2.top + 'px', width: pr2.width + 'px', height: pr2.height + 'px', borderRadius: '999px', opacity: 0.35 }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
+      an.onfinish = an.oncancel = () => ghost.remove();
+      if (p2 && p2.animate) p2.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 380 });
+      return;
+    }
     const r1 = el.getBoundingClientRect();
     el.animate([{ width: r0.width + 'px', height: r0.height + 'px', borderRadius: open ? '22px' : '28px' }, { width: r1.width + 'px', height: r1.height + 'px', borderRadius: open ? '28px' : '22px' }],
       { duration: open ? 520 : 380, easing: open ? 'cubic-bezier(.28,1.3,.4,1)' : 'cubic-bezier(.4,0,.2,1)' });
   }
+  const r1g = (e) => e.getBoundingClientRect();
   const islCloseAll926 = (except) => document.querySelectorAll('.isl926.is-open, .gi926.is-open').forEach((x) => { if (x !== except) islSet926(x, false); });
 
   // ---------- flag actions: due date, snooze, hand to the cover, copy ----------
@@ -12334,16 +12350,30 @@
         (L.length > 12 ? '<div class="isl-ro">AND ' + (L.length - 12) + ' MORE · FOLLOW-UPS SHOWS EVERY JOB</div>' : '') + '</div></div>';
   }
   function gMount926() {   // laptop: at the end of the page head's first line (it takes no room) · phone: docked above the tab bar
-    const line = document.querySelector('#view .page-head .meta-line'), dock = !!(window.matchMedia && matchMedia('(max-width: 759px)').matches);
+    const route = (location.hash || '#/').replace(/\?.*$/, ''), here = ['', '#', '#/', '#/home', '#/round', '#/follow-ups'].includes(route);   // Home and Follow-ups only (Amal, 21 Dec)
+    const line = here ? document.querySelector('#view .page-head .meta-line') : null, dock = !!(window.matchMedia && matchMedia('(max-width: 759px)').matches);
     const host = dock ? document.body : line;
     document.querySelectorAll('.gi926').forEach((x) => { if (!line || x.parentElement !== host) x.remove(); });
     if (!line) return;
     const old = host.querySelector(':scope > .gi926'), h = gIsland926();
     if (!h) { if (old) old.remove(); return; }
     const d = document.createElement('div'); d.innerHTML = h; const el = d.firstElementChild; if (dock) el.classList.add('is-dock');
+    const head = !dock && line.closest('.page-head'), act = head && head.querySelector('.head-actions, .page-actions, .head-side');
+    const before = head ? [Math.round(head.getBoundingClientRect().height), act ? Math.round(act.getBoundingClientRect().top) : 0] : null;
     if (old) old.replaceWith(el); else host.appendChild(el);
+    if (before) {   // the full chip would push the head (a wider line wraps the actions) → the compact one: flag · count · overdue
+      const after = [Math.round(head.getBoundingClientRect().height), act ? Math.round(act.getBoundingClientRect().top) : 0];
+      if (after[0] !== before[0] || after[1] !== before[1]) el.classList.add('is-compact');
+    }
   }
-  try { const v = document.getElementById('view'); if (v && window.MutationObserver) new MutationObserver(() => gMount926()).observe(v, { childList: true }); } catch (e) { /* the global island is extra */ }
+  function islResume926() {   // the job sheet was redrawn while the island was opening / closing: the new one finishes the move
+    const A = ISL926.anim; if (!A || Date.now() - A.at > 480) return;
+    const el = document.querySelector('#view .isl926[data-isl926="' + (window.CSS && CSS.escape ? CSS.escape(A.k) : A.k) + '"]');
+    if (!el || el.__islAnim || !el.animate) return;
+    el.__islAnim = 1; const left = 480 - (Date.now() - A.at), r1 = el.getBoundingClientRect();
+    if (left > 60) el.animate([{ width: A.w + 'px', height: A.h + 'px' }, { width: r1.width + 'px', height: r1.height + 'px' }], { duration: left, easing: A.open ? 'cubic-bezier(.28,1.3,.4,1)' : 'cubic-bezier(.4,0,.2,1)' });
+  }
+  try { const v = document.getElementById('view'); if (v && window.MutationObserver) new MutationObserver(() => { gMount926(); islResume926(); }).observe(v, { childList: true, subtree: false }); } catch (e) { /* the global island is extra */ }
 
   // ---------- taps · press and hold · F ----------
   document.addEventListener('click', (e) => {
@@ -12375,8 +12405,6 @@
       if (a.indexOf('for:') === 0) { const u = a.slice(4); flagEdit926(no, id, { for: u }, u ? 'Handed to ' + nice(u) : 'Hand-over removed'); }
       return;
     }
-    // a tap outside closes an open island (as on the phone)
-    if (!t.closest('.isl926, .gi926, #pop, .pop, [role="dialog"]')) islCloseAll926(null);
   }, true);
   document.addEventListener('submit', (e) => {
     const f = e.target.closest('[data-isl-due]');
@@ -12385,6 +12413,10 @@
     const v = (f.querySelector('input') || {}).value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) { toast('Choose the due date.', { error: true }); return; }
     flagEdit926(f.dataset.no, f.dataset.islDue, { due: v }, 'Due date set');
+  }, true);
+  document.addEventListener('pointerdown', (e) => {   // a tap outside closes an open island — at once, before the page reacts to the tap
+    const t = e.target; if (!t || !t.closest) return;
+    if (!t.closest('.isl926, .gi926, #pop, .pop, [role="dialog"], .gi-ghost')) islCloseAll926(null);
   }, true);
   const holdStart926 = (e) => {   // press and hold a flag (or right-click it) → its menu
     const row = e.target.closest && e.target.closest('.isl-r.is-flag'); if (!row || e.target.closest('button')) return;
