@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed — v2.9.25)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island — v2.9.26)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -1405,7 +1405,7 @@
         (canEditJob(j) ? '<button type="button" class="status-pill tone-' + tone + '" data-act="status" aria-label="Job status: ' + sw + '. Change">' + esc(sw) + icon('chevron', 14) + '</button>' : '<span class="status-pill tone-' + tone + '">' + esc(sw) + '</span>') + '</div>' +
       '<header class="vhead' + anim + '" style="--d:30ms">' +
         '<div class="vh-titles"><div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
-        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + flagChips925(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + '</div>' +
+        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + island926(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + '</div>' +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
           : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') +
       '</header>' +
@@ -1462,6 +1462,7 @@
         if (res && res.ok) {
           if (Array.isArray(res.row)) state.rowMap.set(k, res.row);
           if (Array.isArray(res.disch925)) state.disch923[k] = res.disch925;   // v2.9.25: discharge list YES → DISCHARGED ON
+          if (res.dischOff926) delete state.disch923[k];   // v2.9.26: no longer YES → the automatic date goes
           if (Array.isArray(res.header) && res.header.length) { state.header = res.header; state.ix = mapHeaders(res.header); clearPending(k, changes); rebuildJobs(); }   // v2.9.2
           clearPending(k, changes); rebuildJob(k); rerender(); refreshOverlay();
           if (res.story) state.stories.set(k, { data: res.story, at: Date.now(), loading: false });
@@ -5243,7 +5244,9 @@
       };
       const L = list.map(item).sort((a, b) => a.d - b.d);
       html = group(off911(t0) ? 'OVERDUE, TODAY OR ' + (offWord911(t0) === 'WEEKEND' ? 'THIS WEEKEND' : 'BY ' + dayLong911(off911(t0), t0).toUpperCase()) : 'OVERDUE, TODAY OR TOMORROW', L.filter((x) => x.d <= D).map((x) => x.h), 'red') + group('NEXT 3 DAYS', L.filter((x) => x.d > D && x.d <= 3).map((x) => x.h), 'amber') + group('LATER', L.filter((x) => x.d > 3).map((x) => x.h));
-    } else if (kind === 'free') {   // v2.9.9: line and port free time — the sooner one on the right, the other one below
+    } else if (kind === 'free') {   // v2.9.26: ARRIVED — waiting since, discharge list, free time
+      html = arrPanel926(list, t0, row);
+    } else if (kind === 'free924') {   // v2.9.9: line and port free time — the sooner one on the right, the other one below
       const ends = (j) => [j.lineFreeEnd && { k: 'LINE FREE TIME', e: j.lineFreeEnd }, j.portFreeEnd && { k: 'PORT FREE TIME', e: j.portFreeEnd }].filter(Boolean).sort((a, b) => a.e - b.e);
       const txt = (d) => (d < 0 ? 'over ' + (-d) + (d === -1 ? ' day' : ' days') : d === 0 ? 'ends today' : d + (d === 1 ? ' day left' : ' days left'));
       html = list.slice().sort((a, b) => tm((ends(a)[0] || {}).e) - tm((ends(b)[0] || {}).e)).map((j) => {
@@ -6699,7 +6702,7 @@
   function listEntry99(kind, m) {
     const map = {
       active: ['ACTIVE JOBS', m.active], costing: ['COSTING DUE', m.costing], sied: ['SI / ED DUE', m.sied],
-      free: ['FREE TIME ENDING ≤ 2 DAYS', m.freeJobs], atsea: ['AT SEA NOW', m.atSea], arriving: ['ARRIVING THIS WEEK', m.arriving],
+      free: ['ARRIVED · AWAITING DELIVERY', arrived926(m)], atsea: ['AT SEA NOW', m.atSea], arriving: ['ARRIVING THIS WEEK', m.arriving],
       departing: ['DEPARTING THIS WEEK', m.departing], hold: ['NOT BILLED', unbilled925(m).map((x) => x.j)], watch: ['TODAY’S WATCH', m.watch.map((w) => w.j)], week: weekPanel92(m),
       behind: ['NOT FOLLOWED UP YET', isSales() ? behindList() : []]
     };
@@ -8340,7 +8343,7 @@
   // ------------------------------------------------------------------------------------------------ 10 · Arrange Home
   const HK914 = ['active', 'costing', 'sied', 'free', 'hold'], HT914 = ['watch', 'week', 'day'];
   const H914 = { home: null, on: false, drag: null, timer: 0, savedKey: '', pend: false, scroll: 0 };
-  const hName914 = (id) => ({ active: 'Active jobs', costing: 'Costing due', sied: 'SI / ED due', free: 'Free time', hold: 'Not billed', watch: 'Today’s watch', week: 'This week', day: canNote() ? 'My day' : 'Recent activity' }[id] || id);
+  const hName914 = (id) => ({ active: 'Active jobs', costing: 'Costing due', sied: 'SI / ED due', free: 'Arrived', hold: 'Not billed', watch: 'Today’s watch', week: 'This week', day: canNote() ? 'My day' : 'Recent activity' }[id] || id);
   function home914() {
     const h = H914.home || {};
     const fix = (a, all) => { const o = (Array.isArray(a) ? a : []).filter((x, i, s) => all.includes(x) && s.indexOf(x) === i); all.forEach((x) => { if (!o.includes(x)) o.push(x); }); return o; };
@@ -8360,7 +8363,7 @@
       active: ['ACTIVE JOBS', m.active.length, m.atSea.length + ' at sea now', false],
       costing: ['COSTING DUE', m.costingDue.length, m.costing.length ? 'of ' + m.costing.length + ' pending' : 'nothing pending', false],   // v2.9.9: what is due now
       sied: ['SI / ED DUE', m.siedDue.length, m.sied.length ? 'of ' + m.sied.length + ' pending' : 'nothing pending', false],
-      free: ['FREE TIME', m.freeJobs.length, m.freeJobs.length ? 'ending in ≤ 2 days' : 'all clear', m.freeJobs.length > 0],
+      free: ((L) => ['ARRIVED', L.length, L.length ? (m.freeJobs.length ? m.freeJobs.length + ' free time ending' : 'awaiting delivery') : 'none waiting', m.freeJobs.length > 0])(arrived926(m)),   // v2.9.26: replaces FREE TIME
       hold: ((L) => ['NOT BILLED', L.length, L.length ? aed0925(nbTotal925(L)) + ' to bill' : 'all billed', false])(unbilled925(m))   // v2.9.25: replaces ON HOLD
     };
     const ids = H.k.filter((id) => on || !H.h.includes(id));
@@ -10806,7 +10809,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.25';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.26';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixSaveCosting: 'Save costing', ethixJobStory: 'Open a job',
@@ -11156,18 +11159,19 @@
         (can && !/^T/.test(f[0]) ? '<button type="button" class="fb-clear923" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '">' + icon('check', 13) + '<span>Clear</span></button>' : '') + '</li>').join('') + '</ul>' : '') +
       (adding ? '<form class="pop-form fp-form923" data-fl-form923="' + esc(j.jobNo) + '"><label class="pop-label" for="flTxt923">' + esc(j.jobNo) + ' · ' + esc(j.customer || '') + '</label>' +
         '<textarea id="flTxt923" rows="3" maxlength="140" placeholder="What needs doing" required></textarea>' +
+        '<label class="pop-label" for="flDue926">Due date (optional)</label><input type="date" id="flDue926" class="fl-due926">' +   // v2.9.26
         '<button type="submit" class="btn-brutal pop-main" data-primary>ADD FLAG</button></form><div class="pop-note">STAYS ON THE JOB UNTIL CLEARED · EVERYONE ON THE JOB SEES IT</div>'
         : !can ? '<div class="pop-note">' + esc(j.cs ? 'ONLY ' + j.cs + ' OR THEIR COVER CLEARS A FLAG' : 'READ ONLY') + '</div>' : '<div class="pop-note">' + FLAG_MAX923 + ' FLAGS IS THE MOST · CLEAR ONE FIRST</div>');
   };
-  async function flagAdd923(no, text) {
+  async function flagAdd923(no, text, due) {   // v2.9.26: + an optional due date (yyyy-mm-dd)
     const j = findJob(no); if (!canFlag923(j)) return;
     text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!/[A-Za-z0-9]/.test(text)) { toast('Type what needs doing.', { error: true }); return; }
-    const K = keyOf(j), prev = flagsOf923(j).slice(), tmp = ['T' + Date.now(), text, state.user, Date.now()];
+    const K = keyOf(j), prev = flagsOf923(j).slice(), tmp = ['T' + Date.now(), text, state.user, Date.now(), /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due.split('-').reverse().join('-') : '', 0, ''];
     state.flags923[K] = prev.concat([tmp]); state.fPend923[K] = (state.fPend923[K] || 0) + 1;
     closeOverlays(); rerender(); setSaving(1);
     try {
-      const res = await api.call('ethixFlagAdd', [j.jobNo, text]);
+      const res = await api.call('ethixFlagAdd', [j.jobNo, text, /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due : '']);
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
       state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => f !== tmp && /^T/.test(f[0])));   // + any other still on its way
       state.pillMsg99 = { text: 'Flag added · ' + j.jobNo };
@@ -11324,7 +11328,7 @@
   }, true);
   document.addEventListener('submit', (e) => {
     const f = e.target.closest('[data-fl-form923]');
-    if (f) { e.preventDefault(); e.stopPropagation(); flagAdd923(f.dataset.flForm923, (f.querySelector('textarea') || {}).value); return; }
+    if (f) { e.preventDefault(); e.stopPropagation(); flagAdd923(f.dataset.flForm923, (f.querySelector('textarea') || {}).value, (f.querySelector('#flDue926') || {}).value); return; }
     const d = e.target.closest('[data-dis-form923]');
     if (d) { e.preventDefault(); e.stopPropagation(); dischSet923(d.dataset.disForm923, (d.querySelector('input') || {}).value); }
   }, true);
@@ -12088,7 +12092,7 @@
     const groups = new Map();
     D.jobs.slice().sort((a, b) => String(a.jobNo).localeCompare(String(b.jobNo), 'en', { numeric: true })).forEach((j) => { const k = j.sales || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(j); });
     const names = Array.from(groups.keys()).sort((a, b) => (!a) - (!b) || a.localeCompare(b));
-    const rPr = (o) => '<w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + '<w:color w:val="' + (o.c || INK) + '"/>' + (o.sp ? '<w:spacing w:val="' + o.sp + '"/>' : '') + '<w:sz w:val="' + (o.sz || 18) + '"/><w:szCs w:val="' + (o.sz || 18) + '"/></w:rPr>';
+    const rPr = (o) => '<w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + '<w:color w:val="' + (o.c || INK) + '"/>' + (o.sp ? '<w:spacing w:val="' + o.sp + '"/>' : '') + '<w:sz w:val="' + (o.sz || 18) + '"/><w:szCs w:val="' + (o.sz || 18) + '"/>' + (o.shd ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shd + '"/>' : '') + '</w:rPr>';   // v2.9.26: + shading (the status badge)
     const run = (t, o) => '<w:r>' + rPr(o || {}) + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
     const para = (runs, o) => { o = o || {}; return '<w:p><w:pPr>' + (o.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 252) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : '') + '</w:pPr>' + runs + '</w:p>'; };
     const cell = (w, content, o) => { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.border ? '<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/></w:tcBorders>' : '') + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="' + (o.v || 'top') + '"/></w:tcPr>' + content + '</w:tc>'; };
@@ -12096,7 +12100,10 @@
     const headRow = '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' + head.map((h, i) => cell(COLS[i], para(run(h, { b: true, c: INK2, sz: 14, sp: 10 }), { jc: i === 0 ? 'center' : 'left' }), { fill: FOG, border: true, v: 'bottom' })).join('') + '</w:tr>';
     const jobRow = (j, n) => {
       const st = jobStatus91(j, t0);
-      const status = para((st.hold ? run('On hold', { b: true, c: RED }) + run(' · ', { c: MUTE }) : '') + run(st.where, { b: true, c: NAVY }) + (st.eta ? run(' · ', { c: MUTE }) + run(st.eta, { b: true, c: NAVY }) : '') + st.rest.map((x) => run(' · ', { c: MUTE }) + run(x, { c: INK2 })).join(''));
+      const sm = smart926(j, t0), TONE = { teal: ['0E7C7B', 'E1F3F3'], amber: ['B54708', 'FFF0D3'], red: ['B42318', 'FDE4E1'], navy: [NAVY, 'E6EDF5'] }[sm.tone];   // v2.9.26: by stage and job type
+      void st;
+      const status = para((j.hold ? run(' ON HOLD ', { b: true, c: RED, shd: 'FDE4E1', sp: 6 }) + run('  ', {}) : '') + run(' ' + sm.lead + ' ', { b: true, c: TONE[0], shd: TONE[1], sp: 6 }) + sm.rest.map((x, i) => run(i ? ' · ' : '   ', { c: MUTE }) + run(x, { c: INK2 })).join(''));
+      const rmk = String(j.remarks || '').trim() ? para(run('REMARKS   ', { b: true, c: MUTE, sz: 14, sp: 10 }) + run(String(j.remarks).replace(/\s+/g, ' ').trim(), { c: INK2 }), { before: 40 }) : '';
       const flags = flagsOf923(j).filter((f) => !/^T/.test(f[0])).map((f) => para(run('FLAG · ' + String(f[1]).toUpperCase(), { b: true, c: AMBER }) + run(' · ' + nice(f[2]) + (f[3] ? ' ' + day925(dxb(f[3])) : ''), { c: MUTE }), { before: 30 })).join('');
       const iv = invDue925(j, t0), inv = iv ? para(run(iv.t, { b: true, c: iv.c }) + (iv.after ? run(iv.after, { c: MUTE }) : ''), { before: 30 }) : '';
       const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
@@ -12104,7 +12111,7 @@
         cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
         cell(COLS[2], para(run(j.customer || '—'))) + cell(COLS[3], para(run(j.cargo || (j.mode === 'air' ? 'Air' : j.mode === 'courier' ? 'Courier' : '—'), { c: INK2 }))) +
         cell(COLS[4], para(run(route, { c: INK2 })) + (String(j.vendor || '').trim() ? para(run(String(j.vendor).trim().toUpperCase(), { b: true, c: MUTE, sz: 14, sp: 6 }), { before: 20 }) : '')) +
-        cell(COLS[5], status + flags + inv) + '</w:tr>';
+        cell(COLS[5], status + rmk + flags + inv) + '</w:tr>';
     };
     const table = (list) => '<w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:insideV w:val="nil"/></w:tblBorders>' +
       '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0420" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
@@ -12126,6 +12133,335 @@
       setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
       toast('Word file ready · ' + name);
     } catch (e) { toast('The Word file could not be made: ' + e.message, { error: true }); }
+  }
+
+  // =================================================================================================================
+  // v2.9.26 (Amal, 21 Dec 2026 — Chambikko)
+  // 1 THE ISLAND — one amber "Dynamic Island" per job, under the customer line: a slim pill with the most urgent thing
+  //   (an overdue alert or due date turns it red), "+N" for the rest and a live dot; tap → the same island grows into
+  //   the box: ALERTS (cut-offs, ETD, free time / demurrage — counted in DAYS, dates have no time) and FLAGS (✓ folds
+  //   away, a flag older than 2 days turns red, due date, snooze, FOR …, ⋯ / press and hold / right-click for actions).
+  //   A flag added by someone else glows on this screen (NEW · LIJO). F on the laptop opens it. Read only for others.
+  // 2 THE GLOBAL ISLAND — the same pill on every page head: your jobs' flags and today's / overdue alerts; tap → the list,
+  //   › opens the job.
+  // 3 HOME — ARRIVED (FREE TIME's place): imports / clearances that arrived and are not delivered, discharge list YES or NO.
+  // 4 HAND-OVER WORD — CURRENT STATUS by stage and job type (SAILING ON … · COSTING PENDING · IN TRANSIT · ETA ON …), the
+  //   REMARKS, then the flags and the invoice line.
+  // =================================================================================================================
+  const ISL926 = { open: '', seen: {}, glow: {}, gOpen: false, hold: null };
+  const DAYMS926 = 86400000, OLD926 = 2 * DAYMS926;
+  const due926 = (t) => { const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(t || ''); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; };
+  const dD926 = (dt) => (DOW[dt.getDay()] + ' ' + dt.getDate() + ' ' + MON91[dt.getMonth()]).toUpperCase();   // SUN 20 DEC
+  const when926 = (d) => (d < 0 ? (-d) + (d === -1 ? ' day overdue' : ' days overdue') : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days');
+  const ICL926 = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M9.5 3h5"/></svg>';
+  const IFL926 = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4.5h10.5l-2.2 3.8 2.2 3.7H6"/></svg>';
+  const IOK926 = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const IUP926 = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+  const IMO926 = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
+  const IPL926 = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+
+  // ---------- what needs watching on a job, in days (cut-offs, sailing, free time / demurrage) ----------
+  function alerts926(j, t0) {
+    const A = [];
+    if (!j || !j.active || j.closed || j.mode === 'misc') return A;
+    const CUT = { siCut: 'SI cut-off', edCut: 'ED cut-off', dgCut: 'DG cut-off' };
+    ((j.journey && j.journey.all) || []).forEach((s) => {
+      if (!s.def || !s.def.cut || s.state === 'done' || s.state === 'skip') return;
+      const dt = j[s.def.cut]; if (!dt) return;
+      const d = days(t0, dt); if (d > 7) return;
+      A.push({ k: 'cut', t: CUT[s.def.cut] || 'Cut-off', sub: dD926(dt), d, when: when926(d), red: d < 0 });
+    });
+    if (j.cat === 'EXPORT' && j.etd && j.etd >= t0) {
+      const d = days(t0, j.etd);
+      if (d <= 7) A.push({ k: 'etd', t: j.mode === 'air' ? 'Departs' : j.mode === 'courier' ? 'Pick-up' : 'Sails', sub: dD926(j.etd) + (j.pol ? ' · ' + portName91(j.pol).toUpperCase() : ''), d, when: when926(d), red: false });
+    }
+    if (j.cat === 'IMPORT' && j.arrived && !j.delivery) {
+      [[j.lineFreeEnd, 'Free time ends', 'Demurrage'], [j.portFreeEnd, 'Port free ends', 'Port storage']].forEach(([dt, a, b]) => {
+        if (!dt) return;
+        const d = days(t0, dt);
+        if (d < 0) A.push({ k: 'free', t: b, sub: 'FREE ENDED ' + dD926(dt), d, when: 'Day ' + (-d), red: true });
+        else if (d <= 7) A.push({ k: 'free', t: a, sub: dD926(dt) + (j.pod ? ' · ' + portName91(j.pod).toUpperCase() : ''), d, when: when926(d), red: false });
+      });
+    }
+    return A.sort((a, b) => (b.red - a.red) || a.d - b.d);
+  }
+  function flagItems926(j, t0) {   // [{f, d (days to due or null), red, old, snoozed}]
+    const now = Date.now();
+    return flagsOf923(j).map((f) => {
+      const dd = due926(f[4]), d = dd ? days(t0, dd) : null;
+      return { f, d, red: d !== null && d < 0, old: !/^T/.test(f[0]) && now - (f[3] || now) > OLD926, snoozed: (f[5] || 0) > now };
+    });
+  }
+  const forTxt926 = (u) => (u ? 'FOR ' + (u === state.user ? 'YOU' : nice(u).toUpperCase()) : '');
+
+  // ---------- 1 · the island on a job ----------
+  function island926(j) {
+    if (!j || j.closed) return '';
+    const t0 = today0(), now = Date.now(), can = canFlag923(j), K = keyOf(j);
+    const A = alerts926(j, t0), FI = flagItems926(j, t0), vis = FI.filter((x) => !x.snoozed), snz = FI.filter((x) => x.snoozed);
+    // a flag someone else added since this screen last drew the job glows (6 s)
+    const seen = ISL926.seen[K], fresh = seen ? vis.filter((x) => !seen.has(x.f[0]) && x.f[2] !== state.user && !/^T/.test(x.f[0])) : [];
+    ISL926.seen[K] = new Set(FI.map((x) => x.f[0]));
+    if (fresh.length) ISL926.glow[K] = { id: fresh[fresh.length - 1].f[0], until: now + 6000 };
+    const glow = ISL926.glow[K] && ISL926.glow[K].until > now ? vis.find((x) => x.f[0] === ISL926.glow[K].id) : null;
+    if (!A.length && !FI.length) return can ? '<button type="button" class="vh-rm-add fc-add925 is-solo925" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it (F)">' + icon('plus', 11) + '<span>Flag</span></button>' : '';
+    // the pill: a new flag from a colleague, else the most urgent (overdue first, then the nearest), else the newest flag
+    const pool = A.map((a) => ({ a, d: a.d, red: a.red })).concat(vis.filter((x) => x.d !== null && x.d <= 7).map((x) => ({ x, d: x.d, red: x.red })));
+    pool.sort((p, q) => (q.red - p.red) || p.d - q.d);
+    const top = glow ? { x: glow, red: glow.red } : pool[0] || (vis.length ? { x: vis.slice().sort((p, q) => q.f[3] - p.f[3])[0], red: false } : { a: null, red: false });
+    const total = A.length + vis.length, more = Math.max(0, total - (top.a || top.x ? 1 : 0));
+    let pill;
+    if (top.a) pill = '<span class="isl-ic">' + ICL926 + '</span><span class="isl-k">' + esc(top.a.t) + '</span><span class="isl-cd">' + esc(top.a.when) + '</span><span class="isl-s">' + esc(top.a.sub) + '</span>';
+    else if (top.x) {
+      const f = top.x.f;
+      pill = '<span class="isl-ic">' + IFL926 + '</span><span class="isl-t">' + esc(f[1]) + '</span>' + (glow ? '<span class="isl-new">NEW · ' + esc(nice(f[2]).toUpperCase()) + '</span>' : top.x.d !== null ? '<span class="isl-cd">' + esc(top.x.d < 0 ? when926(top.x.d) : 'Due ' + when926(top.x.d).toLowerCase()) + '</span>' : '<span class="isl-s">' + esc(by923(f[2]).toUpperCase() + ' · ' + at923(f[3])) + '</span>');
+    } else pill = '<span class="isl-ic">' + IFL926 + '</span><span class="isl-k">' + snz.length + (snz.length === 1 ? ' flag snoozed' : ' flags snoozed') + '</span>';
+    pill += (more ? '<span class="isl-n">+' + more + '</span>' : '') + '<span class="isl-dot"></span>';
+    // the box
+    const flagRow = (x) => {
+      const f = x.f, saving = /^T/.test(f[0]);
+      const meta = [by923(f[2]).toUpperCase() + ' · ' + at923(f[3])];
+      if (x.d !== null) meta.push(x.d < 0 ? 'DUE ' + when926(x.d).toUpperCase() : 'DUE ' + dD926(due926(f[4])));
+      if (f[6]) meta.push(forTxt926(f[6]));
+      if (x.snoozed) meta.push('SNOOZED UNTIL ' + at923(f[5]));
+      const age = x.old ? Math.floor((now - f[3]) / DAYMS926) : 0;
+      return '<div class="isl-r is-flag' + (x.red || x.old ? ' is-late' : '') + (x.snoozed ? ' is-snz' : '') + (saving ? ' is-saving' : '') + (glow && glow.f[0] === f[0] ? ' is-new' : '') + '" data-isl-id="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '">' +
+        '<span class="isl-rt">' + esc(f[1]) + (age ? '<span class="isl-age">' + age + ' DAYS</span>' : '') + '</span><span class="isl-rm">' + esc(meta.join(' · ')) + '</span>' +
+        (saving ? '' : '<span class="isl-acts"><button type="button" class="isl-more" data-isl-more="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="More for this flag">' + IMO926 + '</button>' +
+          (can ? '<button type="button" class="isl-ok" data-isl-ok="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '" title="Done">' + IOK926 + '</button>' : '') + '</span>') + '</div>';
+    };
+    const alertRow = (a) => '<div class="isl-r is-alert' + (a.red ? ' is-late' : '') + '"><span class="isl-ai">' + ICL926 + '</span><span class="isl-rt">' + esc(a.t) + '</span><span class="isl-rm">' + esc(a.sub) + '</span><span class="isl-when">' + esc(a.when) + '</span></div>';
+    const head = [A.length ? A.length + (A.length === 1 ? ' ALERT' : ' ALERTS') : '', vis.length ? vis.length + (vis.length === 1 ? ' FLAG' : ' FLAGS') : '', snz.length ? snz.length + ' SNOOZED' : ''].filter(Boolean).join(' · ');
+    const box = '<div class="isl-box" role="region" aria-label="Alerts and flags on this job"><div class="isl-hd"><span class="isl-ic">' + IFL926 + '</span><span class="isl-hk">THIS JOB · ' + esc(head) + '</span>' +
+        '<button type="button" class="isl-x" data-isl-close aria-label="Close">' + IUP926 + '</button></div>' +
+      (A.length ? '<div class="isl-sec">ALERTS</div>' + A.map(alertRow).join('') : '') +
+      (vis.length ? '<div class="isl-sec">FLAGS</div>' + vis.slice().sort((p, q) => (q.red - p.red) || (q.old - p.old) || p.f[3] - q.f[3]).map(flagRow).join('') : '') +
+      (snz.length ? '<div class="isl-sec">SNOOZED</div>' + snz.map(flagRow).join('') : '') +
+      (can && FI.length < FLAG_MAX923 ? '<button type="button" class="isl-add" data-fl-add923="' + esc(j.jobNo) + '">' + IPL926 + '<span>Flag</span></button>' : !can ? '<div class="isl-ro">' + esc(j.cs ? 'READ ONLY · ' + j.cs + ' OR THEIR COVER CHANGES FLAGS' : 'READ ONLY') + '</div>' : '') + '</div>';
+    const open = ISL926.open === K;
+    return '<div class="isl926' + (top.red ? ' is-red' : '') + (open ? ' is-open' : '') + (glow ? ' is-glow' : '') + '" data-isl926="' + esc(K) + '">' +
+      '<button type="button" class="isl-pill" data-isl-pill aria-expanded="' + open + '" title="Alerts and flags (F)">' + pill + '</button>' + box + '</div>';
+  }
+  // the morph: the same element grows from the pill into the box (and back) — a spring, or a plain change with Reduce motion
+  function islSet926(el, open) {
+    if (!el || el.classList.contains('is-open') === open) return;
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const gl = el.hasAttribute('data-gi926'), pr = gl && !el.classList.contains('is-open') ? el.querySelector('.isl-pill').getBoundingClientRect() : null;
+    const r0 = pr || el.getBoundingClientRect();
+    if (gl && !el.classList.contains('is-dock')) {   // the global one takes no room in the line: it opens over the page from where its pill sits
+      if (open) { const line = el.parentElement, lw = line ? line.getBoundingClientRect() : r0; el.style.left = Math.max(0, Math.min(r0.left - lw.left, Math.max(0, lw.width - 440))) + 'px'; }
+      else el.style.left = '';
+    }
+    el.classList.toggle('is-open', open);
+    const p = el.querySelector('[data-isl-pill], [data-gi-pill]'); if (p) p.setAttribute('aria-expanded', String(open));
+    if (el.hasAttribute('data-gi926')) ISL926.gOpen = open; else ISL926.open = open ? el.dataset.isl926 : '';
+    if (reduce || !el.animate) return;
+    const r1 = el.getBoundingClientRect();
+    el.animate([{ width: r0.width + 'px', height: r0.height + 'px', borderRadius: open ? '22px' : '28px' }, { width: r1.width + 'px', height: r1.height + 'px', borderRadius: open ? '28px' : '22px' }],
+      { duration: open ? 520 : 380, easing: open ? 'cubic-bezier(.28,1.3,.4,1)' : 'cubic-bezier(.4,0,.2,1)' });
+  }
+  const islCloseAll926 = (except) => document.querySelectorAll('.isl926.is-open, .gi926.is-open').forEach((x) => { if (x !== except) islSet926(x, false); });
+
+  // ---------- flag actions: due date, snooze, hand to the cover, copy ----------
+  function coversOf926(j) {   // the accepted covers of the job's owner today
+    const t = covToday98();
+    return Array.from(new Set((state.covers || []).filter((c) => c.owner === j.cs && covOn98(c, t)).map((c) => c.cover)));
+  }
+  const flagMenu926 = (no, id) => () => {
+    const j = findJob(no); if (!j) return '';
+    const f = flagsOf923(j).find((x) => x[0] === id); if (!f) return '<div class="pop-note">THIS FLAG WAS CLEARED</div>';
+    const can = canFlag923(j), now = Date.now(), b = (act, label, extra) => '<button type="button" class="isl-mi' + (extra || '') + '" data-isl-act="' + esc(act) + '" data-id="' + esc(id) + '" data-no="' + esc(no) + '">' + label + '</button>';
+    let h = '<div class="pop-title">' + esc(f[1]) + '</div><div class="isl-menu">';
+    if (can) {
+      h += (f[5] > now ? b('wake', 'Wake it now') : b('snooze', 'Snooze until tomorrow 09:00'));
+      const who = [j.cs].concat(coversOf926(j)).filter((u) => u && u !== f[6] && u !== state.user);
+      who.forEach((u) => { h += b('for:' + u, 'Hand to ' + esc(nice(u))); });
+      if (f[6]) h += b('for:', 'Remove "' + esc(forTxt926(f[6]).toLowerCase()) + '"');
+      if (f[4]) h += b('nodue', 'Remove the due date');
+    }
+    h += b('copy', 'Copy the text') + '</div>';
+    if (can) h += '<form class="pop-form isl-dform" data-isl-due="' + esc(id) + '" data-no="' + esc(no) + '"><label class="pop-label" for="islDue926">' + (f[4] ? 'Change the due date' : 'Due date') + '</label>' +
+      '<div class="isl-drow"><input type="date" id="islDue926" required value="' + esc(f[4] ? f[4].split('-').reverse().join('-') : '') + '"><button type="submit" class="btn-brutal">SAVE</button></div></form>';
+    else h += '<div class="pop-note">' + esc(j.cs ? 'ONLY ' + j.cs + ' OR THEIR COVER CHANGES FLAGS' : 'READ ONLY') + '</div>';
+    return h;
+  };
+  async function flagEdit926(no, id, patch, done) {
+    const j = findJob(no); if (!canFlag923(j)) return;
+    const K = keyOf(j), prev = flagsOf923(j).slice(), f = prev.find((x) => x[0] === id); if (!f) return;
+    const nf = f.slice(); while (nf.length < 7) nf.push(nf.length === 5 ? 0 : '');
+    if ('due' in patch) nf[4] = patch.due ? patch.due.split('-').reverse().join('-') : '';
+    if ('snooze' in patch) { const d = dxb(Date.now() + DAYMS926); nf[5] = patch.snooze ? Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 5) : 0; }
+    if ('for' in patch) nf[6] = patch.for || '';
+    state.flags923[K] = prev.map((x) => (x === f ? nf : x)); state.fPend923[K] = (state.fPend923[K] || 0) + 1;
+    closeOverlays(); rerender(); setSaving(1);
+    try {
+      const res = await api.call('ethixFlagEdit', [j.jobNo, id, patch]);
+      if (!res || !res.ok) { if (res && res.flags) state.flags923[K] = res.flags; throw new Error((res && res.error) || 'Not saved.'); }
+      state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((x) => /^T/.test(x[0])));
+      state.pillMsg99 = { text: done + ' · ' + j.jobNo };
+    } catch (e) {
+      if (!(e && /cleared already/.test(e.message))) state.flags923[K] = prev;
+      if (e.kind !== 'auth') toast(/not available|unknown/i.test(e.message || '') ? 'This needs the v2.9.26 Code.gs update.' : e.message || 'Not saved.', { error: true });
+    } finally {
+      state.fPend923[K] = Math.max(0, (state.fPend923[K] || 1) - 1);
+      if (!state.flags923[K] || !state.flags923[K].length) delete state.flags923[K];
+      setSaving(-1); rerender(); refreshOverlay();
+    }
+  }
+  async function islCopy926(text) {
+    try { await navigator.clipboard.writeText(text); toast('Copied'); }
+    catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); toast('Copied'); } catch (x) { toast('Copy did not work here', { error: true }); } t.remove(); }
+  }
+
+  // ---------- 2 · the global island: your jobs' flags and today's / overdue alerts ----------
+  function gItems926() {
+    if (!canEdit()) return [];
+    const t0 = today0(), out = [];
+    scoped().filter((j) => j.active && !j.closed && canEditJob(j)).forEach((j) => {
+      alerts926(j, t0).filter((a) => a.d <= 1).forEach((a) => out.push({ j, t: a.t, m: a.sub, w: a.when, red: a.red, d: a.d, al: true }));
+      flagItems926(j, t0).filter((x) => !x.snoozed && !/^T/.test(x.f[0])).forEach((x) => out.push({ j, t: x.f[1], m: [by923(x.f[2]).toUpperCase(), x.old ? Math.floor((Date.now() - x.f[3]) / DAYMS926) + ' DAYS' : at923(x.f[3])].concat(x.d !== null ? ['DUE ' + (x.d < 0 ? when926(x.d) : when926(x.d)).toUpperCase()] : [], x.f[6] ? [forTxt926(x.f[6])] : []).join(' · '), red: x.red || x.old, d: x.d === null ? 99 : x.d, at: x.f[3] }));
+    });
+    return out.sort((a, b) => (b.red - a.red) || a.d - b.d || (b.at || 0) - (a.at || 0));
+  }
+  function gIsland926() {
+    const L = gItems926(); if (!L.length) return '';
+    const nf = L.filter((x) => !x.al).length, na = L.length - nf, late = L.filter((x) => x.red).length;
+    const parts = [nf ? nf + (nf === 1 ? ' flag' : ' flags') : '', na ? na + (na === 1 ? ' alert' : ' alerts') : ''].filter(Boolean).join(' · ');
+    const rows = L.slice(0, 12).map((x) => '<button type="button" class="gi-r' + (x.red ? ' is-late' : '') + '" data-gi-go="' + esc(x.j.jobNo) + '"><span class="gi-no">' + esc(x.j.jobNo) + '</span><span class="isl-rt">' + esc(x.t) + '</span><span class="isl-rm">' + esc((x.w ? x.w.toUpperCase() + ' · ' : '') + x.m) + '</span><span class="gi-go" aria-hidden="true">›</span></button>').join('');
+    return '<div class="gi926' + (ISL926.gOpen ? ' is-open' : '') + '" data-gi926><button type="button" class="isl-pill" data-gi-pill aria-expanded="' + ISL926.gOpen + '" title="Flags and alerts on your jobs"><span class="isl-ic">' + IFL926 + '</span><span class="gi-n">' + esc(parts) + '</span><span class="gi-c">' + L.length + '</span>' +
+        (late ? '<span class="gi-late"><b>' + late + '</b><span> overdue</span></span>' : '') + '<span class="isl-dot"></span></button>' +
+      '<div class="isl-box"><div class="isl-hd"><span class="isl-ic">' + IFL926 + '</span><span class="isl-hk">YOUR JOBS · ' + esc(parts.toUpperCase()) + (late ? ' · ' + late + ' OVERDUE' : '') + '</span><button type="button" class="isl-x" data-gi-close aria-label="Close">' + IUP926 + '</button></div>' + rows +
+        (L.length > 12 ? '<div class="isl-ro">AND ' + (L.length - 12) + ' MORE · FOLLOW-UPS SHOWS EVERY JOB</div>' : '') + '</div></div>';
+  }
+  function gMount926() {   // laptop: at the end of the page head's first line (it takes no room) · phone: docked above the tab bar
+    const line = document.querySelector('#view .page-head .meta-line'), dock = !!(window.matchMedia && matchMedia('(max-width: 759px)').matches);
+    const host = dock ? document.body : line;
+    document.querySelectorAll('.gi926').forEach((x) => { if (!line || x.parentElement !== host) x.remove(); });
+    if (!line) return;
+    const old = host.querySelector(':scope > .gi926'), h = gIsland926();
+    if (!h) { if (old) old.remove(); return; }
+    const d = document.createElement('div'); d.innerHTML = h; const el = d.firstElementChild; if (dock) el.classList.add('is-dock');
+    if (old) old.replaceWith(el); else host.appendChild(el);
+  }
+  try { const v = document.getElementById('view'); if (v && window.MutationObserver) new MutationObserver(() => gMount926()).observe(v, { childList: true }); } catch (e) { /* the global island is extra */ }
+
+  // ---------- taps · press and hold · F ----------
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    const pill = t.closest('[data-isl-pill], [data-gi-pill]');
+    if (pill) { e.preventDefault(); e.stopPropagation(); const el = pill.closest('.isl926, .gi926'); islCloseAll926(el); islSet926(el, !el.classList.contains('is-open')); return; }
+    const x = t.closest('[data-isl-close], [data-gi-close]');
+    if (x) { e.preventDefault(); e.stopPropagation(); islSet926(x.closest('.isl926, .gi926'), false); return; }
+    const go = t.closest('[data-gi-go]');
+    if (go) { e.preventDefault(); e.stopPropagation(); ISL926.gOpen = false; location.hash = '#/job/' + encodeURIComponent(go.dataset.giGo); return; }
+    const ok = t.closest('[data-isl-ok]');
+    if (ok) {
+      e.preventDefault(); e.stopPropagation();
+      const row = ok.closest('.isl-r'); if (row) row.classList.add('is-folding');
+      const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(() => flagClear923(ok.dataset.no, ok.dataset.islOk), reduce ? 0 : 300);
+      return;
+    }
+    const mo = t.closest('[data-isl-more]');
+    if (mo) { e.preventDefault(); e.stopPropagation(); openPop(mo, 'FLAG', flagMenu926(mo.dataset.no, mo.dataset.islMore)); return; }
+    const act = t.closest('[data-isl-act]');
+    if (act) {
+      e.preventDefault(); e.stopPropagation();
+      const a = act.dataset.islAct, no = act.dataset.no, id = act.dataset.id, j = findJob(no), f = j && flagsOf923(j).find((y) => y[0] === id);
+      if (a === 'copy') { closeOverlays(); if (f) islCopy926(f[1]); return; }
+      if (a === 'snooze') { flagEdit926(no, id, { snooze: 'tomorrow' }, 'Snoozed until tomorrow 09:00'); return; }
+      if (a === 'wake') { flagEdit926(no, id, { snooze: '' }, 'Flag back'); return; }
+      if (a === 'nodue') { flagEdit926(no, id, { due: '' }, 'Due date removed'); return; }
+      if (a.indexOf('for:') === 0) { const u = a.slice(4); flagEdit926(no, id, { for: u }, u ? 'Handed to ' + nice(u) : 'Hand-over removed'); }
+      return;
+    }
+    // a tap outside closes an open island (as on the phone)
+    if (!t.closest('.isl926, .gi926, #pop, .pop, [role="dialog"]')) islCloseAll926(null);
+  }, true);
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('[data-isl-due]');
+    if (!f) return;
+    e.preventDefault(); e.stopPropagation();
+    const v = (f.querySelector('input') || {}).value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) { toast('Choose the due date.', { error: true }); return; }
+    flagEdit926(f.dataset.no, f.dataset.islDue, { due: v }, 'Due date set');
+  }, true);
+  const holdStart926 = (e) => {   // press and hold a flag (or right-click it) → its menu
+    const row = e.target.closest && e.target.closest('.isl-r.is-flag'); if (!row || e.target.closest('button')) return;
+    clearTimeout(ISL926.hold);
+    ISL926.hold = setTimeout(() => { const m = row.querySelector('[data-isl-more]'); if (m) { row.classList.add('is-held'); setTimeout(() => row.classList.remove('is-held'), 260); m.click(); } }, 520);
+  };
+  const holdEnd926 = () => clearTimeout(ISL926.hold);
+  document.addEventListener('pointerdown', holdStart926, true);
+  ['pointerup', 'pointercancel', 'pointerleave', 'scroll'].forEach((ev) => document.addEventListener(ev, holdEnd926, true));
+  document.addEventListener('contextmenu', (e) => {
+    const row = e.target.closest && e.target.closest('.isl-r.is-flag'); if (!row) return;
+    const m = row.querySelector('[data-isl-more]'); if (!m) return;
+    e.preventDefault(); clearTimeout(ISL926.hold); m.click();
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { if (document.querySelector('.isl926.is-open, .gi926.is-open') && !document.querySelector('#pop:not([hidden]) .pop-title')) islCloseAll926(null); return; }
+    if ((e.key !== 'f' && e.key !== 'F') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tg = e.target; if (tg && (tg.closest('input, textarea, select, [contenteditable="true"]'))) return;
+    if (!/^#\/job\//.test(location.hash)) return;
+    const el = document.querySelector('#view .isl926');
+    if (el) { e.preventDefault(); islSet926(el, !el.classList.contains('is-open')); return; }
+    const add = document.querySelector('#view .fc-add925.is-solo925'); if (add) { e.preventDefault(); add.click(); }
+  });
+  window.addEventListener('hashchange', () => { ISL926.open = ''; ISL926.gOpen = false; });
+
+  // ---------- 3 · HOME: ARRIVED (FREE TIME's place) ----------
+  function arrived926(m) {
+    const t0 = today0();
+    return (m.active || []).filter((j) => j.mode !== 'misc' && costByArrival91(j) && j.eta && j.eta <= t0 && !j.delivery)
+      .sort((a, b) => a.eta - b.eta || String(a.jobNo).localeCompare(String(b.jobNo), 'en', { numeric: true }));
+  }
+  function arrPanel926(list, t0, row) {
+    return list.map((j) => {
+      const d = Math.max(0, days(j.eta, t0)), A = alerts926(j, t0).filter((a) => a.k === 'free'), top = A[0];
+      const dl = j.loadlist === 'YES' ? 'Discharge list YES' : j.loadlist === 'NO' ? 'Discharge list NO' : j.loadlist ? 'Discharge list N.A.' : 'Discharge list not set';
+      const ds = state.disch923 && state.disch923[keyOf(j)];
+      const below = (j.mode === 'courier' ? 'Arrived ' : 'Arrived ') + fmt(j.eta) + ' · ' + dl + (ds ? ' · discharged ' + ds[0].replace(/-/g, '.') : '') + (top ? ' · ' + top.t.toLowerCase() + ' ' + top.when.toLowerCase() : '');
+      const tone = top && top.red ? 'red' : top && top.d <= 2 ? 'amber' : 'teal';
+      return row(j, '<span class="dr-note">' + esc(below) + '</span>',
+        '<span class="dr-side is-' + tone + '"><span class="dr-k">WAITING</span><b>' + (d === 0 ? 'today' : d + (d === 1 ? ' day' : ' days')) + '</b><span class="dr-s">' + esc(top ? top.t + ' · ' + top.when : 'not delivered') + '</span></span>');
+    }).join('');
+  }
+
+  // ---------- 4 · HAND-OVER WORD: the status by stage and job type ----------
+  function smart926(j, t0) {
+    const st = jobStatus91(j, t0), air = j.mode === 'air', cr = j.mode === 'courier', cs = costState(j);
+    const D = (x) => x.getDate() + ' ' + MON91[x.getMonth()].toUpperCase(), d1 = (x) => x.getDate() + ' ' + MON91[x.getMonth()];
+    // the open tasks: the job's own steps still to do (not the costing, not the dates, not closing), cut-off passed marked
+    const up1 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+    const pend = ((j.journey && j.journey.all) || []).filter((x) => !x.optional && (x.kind === 'field' || x.kind === 'link') && ['todo', 'late', 'current'].includes(x.state) && !(x.def && x.def.field === 'costing'))
+      .map((x) => up1(String((x.def && x.def.next) || x.name || '').trim()) + (x.state === 'late' ? ' (cut-off passed)' : '')).filter((x) => x.length > 1);
+    void st;
+    const costOpen = cs === 'pending' || cs === 'draft';
+    if (j.mode === 'misc') return { lead: cs === 'done' ? 'COSTING DONE' : 'COSTING PENDING', tone: cs === 'done' ? 'teal' : 'amber', rest: j.against ? ['Against ' + j.against] : [] };
+    const arrived = !!(j.eta && j.eta <= t0), sailed = !!(j.etd && j.etd <= t0);
+    const sailW = air ? 'DEPARTS ON' : cr ? 'PICK-UP ON' : 'SAILING ON', sailedW = air ? 'Departed' : cr ? 'Picked up' : 'Sailed', arrW = cr ? 'Delivered' : 'Arrived';
+    const etaTxt = j.eta ? (cr ? 'Delivery ' : 'ETA ') + d1(j.eta) : (cr ? 'Delivery' : 'ETA') + ' to confirm';
+    if (costByArrival91(j)) {   // imports and clearances
+      if (j.delivery) return costOpen ? { lead: 'COSTING PENDING', tone: 'red', rest: ['Delivered ' + d1(j.delivery)].concat(pend) } : { lead: 'DELIVERED ' + D(j.delivery), tone: 'teal', rest: pend };
+      if (arrived) {
+        const dl = j.mode === 'sea' && j.loadlist ? ['Discharge list ' + (j.loadlist === 'YES' ? 'yes' : j.loadlist === 'NO' ? 'no' : 'n.a.')] : [];
+        const pend2 = dl.length ? pend.filter((x) => !/^Discharge list/i.test(x)) : pend; pend.length = 0; pend2.forEach((x) => pend.push(x));   // said once
+        return costOpen ? { lead: 'COSTING PENDING', tone: 'red', rest: [arrW + ' ' + d1(j.eta) + (cr ? '' : ' · at ' + (air ? 'the airport' : 'port'))].concat(dl, pend) }
+          : { lead: (cr ? 'DELIVERED ' : 'ARRIVED ') + D(j.eta) + (cr ? '' : air ? ' · AT THE AIRPORT' : ' · AT PORT'), tone: 'amber', rest: dl.concat(pend) };
+      }
+      if (j.type === 'CND' && !j.eta) return { lead: 'VESSEL ARRIVING', tone: 'navy', rest: ['ETA to confirm'].concat(pend) };
+      return { lead: j.eta ? (cr ? 'DELIVERY ON ' : 'ARRIVING ON ') + D(j.eta) : (cr ? 'DELIVERY' : 'ETA') + ' TO CONFIRM', tone: 'navy', rest: (sailed ? [sailedW + ' ' + d1(j.etd)] : []).concat(pend) };
+    }
+    // exports
+    if (!sailed) return { lead: j.etd ? sailW + ' ' + D(j.etd) : (cr ? 'PICK-UP' : 'ETD') + ' TO CONFIRM', tone: pend.length ? 'amber' : 'teal', rest: pend };
+    if (!arrived) {
+      if (costOpen) return { lead: 'COSTING PENDING', tone: 'red', rest: [sailedW + ' ' + d1(j.etd), etaTxt].concat(pend) };
+      if (pend.length) return { lead: sailedW.toUpperCase() + ' ' + D(j.etd), tone: 'navy', rest: [etaTxt].concat(pend) };
+      return { lead: j.eta ? 'IN TRANSIT · ' + (cr ? 'DELIVERY' : 'ETA') + ' ON ' + D(j.eta) : 'IN TRANSIT · ' + (cr ? 'DELIVERY' : 'ETA') + ' TO CONFIRM', tone: 'teal', rest: [] };
+    }
+    if (costOpen) return { lead: 'COSTING PENDING', tone: 'red', rest: [arrW + ' ' + d1(j.eta)].concat(pend) };
+    return pend.length ? { lead: arrW.toUpperCase() + ' ' + D(j.eta), tone: 'navy', rest: pend } : { lead: 'COMPLETED · ' + arrW.toUpperCase() + ' ' + D(j.eta), tone: 'teal', rest: [] };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
