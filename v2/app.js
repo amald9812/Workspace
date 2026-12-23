@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island, speed, delivery note, inland haulage — v2.9.28)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island, speed, delivery note, inland haulage, auto-fill, the voyage in glass — v2.9.28.1)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -910,7 +910,7 @@
     else if (r.name === 'cover') renderCover98(changed || first);
     else if (r.name === 'handover') renderHandover911(r.jobNo, changed || first);
     else if (r.name === 'reader') renderReader915(changed || first);   // v2.9.15
-    else if (r.name === 'job') { if (changed || first) { seenOpen9(r.jobNo); costAheadSoon98(r.jobNo); } renderVoyage(r.jobNo, changed || first); fitNames(); remarksFit93(); }
+    else if (r.name === 'job') { if (changed || first) { seenOpen9(r.jobNo); costAheadSoon98(r.jobNo); } renderVoyage(r.jobNo, changed || first); fitNames(); remarksFit93(); luxSeen9281(); }
     else { renderHome(changed || first); fitNames(); fitPorts91(); moreBars93(); }
     if (changed && !back99Restore(back99, view)) view.scrollTop = 0;
     updateNav();
@@ -1223,8 +1223,8 @@
     const travelled = (w[1] * p).toFixed(2) + '%';
     const dgDone = j.mode === 'sea' && ['SUBMITTED', 'APPROVED'].includes(j.dgpc);   // v2.9.2
     const dg = j.dg === 'DG' && j.dgCut && j.cat === 'EXPORT' && !(j.etd && j.etd <= t0) ? '<div class="vh-dg' + (dgDone ? ' is-done' : '') + '">' + (dgDone ? 'DGPC ' + esc(j.dgpc) : 'DG CUTOFF ' + fmt(j.dgCut)) + '</div>' : '';
-    return '<section class="vhero is-' + mode + (j.hold ? ' is-hold' : '') + (j.arrived ? ' is-arrived' : '') + (j.atSea || cw ? ' is-moving' : '') + '" style="--o:' + w[0] + '%;--s:' + w[1] + '%;--d:' + w[2] + '%" aria-label="' + esc('Voyage for job ' + j.jobNo + ' from ' + (j.pol || 'origin') + ' to ' + (j.pod || 'destination') + ': ' + vt.kicker.toLowerCase()) + '">' +
-      '<div class="vh-sky">' +
+    return '<section class="vhero' + luxCls9281() + ' is-' + mode + (j.hold ? ' is-hold' : '') + (j.arrived ? ' is-arrived' : '') + (j.atSea || cw ? ' is-moving' : '') + '" style="--o:' + w[0] + '%;--s:' + w[1] + '%;--d:' + w[2] + '%' + luxCss9281(w) + '" aria-label="' + esc('Voyage for job ' + j.jobNo + ' from ' + (j.pol || 'origin') + ' to ' + (j.pod || 'destination') + ': ' + vt.kicker.toLowerCase()) + '">' +
+      sky9281() + '<div class="vh-sky">' +
         '<div class="vh-port vh-pol"><div class="kicker">ORIGIN · POL</div><div class="vh-name">' + esc(j.pol || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'o') || '\u00a0') + '</div>' + portClock(j.pol, 'hero') + dg + '</div>' +
         '<div class="vh-mid"><div class="kicker">' + esc(vt.kicker) + '</div><div class="vh-name">' + esc(vt.title) + '</div><div class="vh-date">' + esc(vt.sub) + '</div></div>' +
         '<div class="vh-port vh-pod"><div class="kicker">DESTINATION · POD</div><div class="vh-name">' + esc(j.pod || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'd')) + '</div>' + portClock(j.pod, 'hero') + fpodBlock928(j) + '</div>' +
@@ -1235,8 +1235,8 @@
       '</div>' +
       '<div class="vh-line" aria-hidden="true"><span class="vh-done" style="width:' + travelled + '"></span><span class="vh-ahead"></span></div>' +
       '<div class="vh-ground">' +
-        '<div class="vh-quay vh-o">' + stopList(jr.origin, 'stop on-dark') + '</div>' +
-        '<div class="vh-sea"><div class="vh-kicker">' + (jr.transit.length ? 'DURING THE ' + (mode === 'air' ? 'FLIGHT' : mode === 'road' ? 'TRIP' : 'VOYAGE') : '') + '</div>' + (jr.transit.length ? '<div class="vchips">' + jr.transit.map((s) => stopBtn(s, 'vchip')).join('') + '</div>' : '') + '</div>' +
+        '<div class="vh-quay vh-o">' + stopList(jr.origin, 'stop' + (j.arrived || j.atSea || cw ? ' on-dark' : '')) + '</div>' +
+        '<div class="vh-sea">' + (mode === 'sea' ? deep9281() : '') + '<div class="vh-kicker">' + (jr.transit.length ? 'DURING THE ' + (mode === 'air' ? 'FLIGHT' : mode === 'road' ? 'TRIP' : 'VOYAGE') : '') + '</div>' + (jr.transit.length ? '<div class="vchips">' + jr.transit.map((s) => stopBtn(s, 'vchip')).join('') + '</div>' : '') + '</div>' +
         '<div class="vh-quay vh-d">' + stopList(jr.dest, 'stop' + (j.arrived ? ' on-dark' : '')) + '</div>' +
       '</div>' +
     '</section>';
@@ -1247,10 +1247,10 @@
     const vt = voyageText(j, t0);
     const mode = j.mode === 'air' ? 'air' : j.mode === 'courier' ? 'road' : 'sea';
     const rail = (list) => list.length ? '<ol class="vc-stops">' + list.map((s, i) => '<li class="' + (i === list.length - 1 ? 'is-last' : '') + '">' + stopBtn(s, 'vc-stop') + '</li>').join('') + '</ol>' : '';
-    return '<section class="vcard is-' + mode + (j.arrived ? ' is-arrived' : '') + (j.hold ? ' is-hold' : '') + '" aria-label="Voyage">' +
+    return '<section class="vcard' + luxCls9281() + ' is-' + mode + (j.arrived ? ' is-arrived' : '') + (j.hold ? ' is-hold' : '') + (j.atSea || cndWay95(j, t0) ? ' is-moving' : '') + '" style="' + luxCss9281().slice(1) + '" aria-label="Voyage">' +
       '<div class="vc-port"><div class="kicker">ORIGIN · POL</div><div class="vc-row"><span class="vc-name">' + esc(j.pol || '—') + '</span><span class="vc-date">' + esc(portLine(j, 'o')) + '</span></div>' + portClock(j.pol, 'card') + '</div>' +
       rail(jr.origin) +
-      '<div class="vc-sea" aria-hidden="false">' +
+      '<div class="vc-sea" aria-hidden="false">' + sky9281() + (mode === 'sea' ? '<div class="vw9281" aria-hidden="true"></div>' : '') +
         '<div class="vc-progress" style="height:' + Math.round((j.hold ? 0 : j.arrived ? 1 : cndWay95(j, t0) ? cndWay95(j, t0).p : j.atSea ? j.pct : 0) * 100) + '%"></div>' +
         '<div class="vc-label"><span class="kicker">' + esc(vt.kicker) + '</span><span class="vc-title">' + esc(vt.title) + '</span><span class="vc-sub">' + esc(vt.sub) + '</span></div>' +
         (jr.transit.length ? '<div class="vchips">' + jr.transit.map((s) => stopBtn(s, 'vchip')).join('') + '</div>' : '') +
@@ -1408,13 +1408,13 @@
       '<button type="button" class="btn-brutal" data-stop="' + n.id + '" data-quick="1">' + (n.id === 'costing' ? 'OPEN COSTING' : n.kind === 'field' ? 'MARK DONE' : n.kind === 'date' ? 'SET DATE' : n.kind === 'status' ? 'CLOSE JOB' : 'UPDATE') + '</button></div>' : '';
     view.innerHTML =
       '<div class="wrap voyage-page' + (jr.next && canEditJob(j) ? ' has-nextbar' : '') + '">' +
-      '<div class="crumbs' + anim + '"><button type="button" class="back-btn" data-act="back" aria-label="Back">' + icon('back', 18) + '</button><button type="button" class="link-btn" data-href="#/jobs">JOBS</button><span>/ ' + esc(j.jobNo) + '</span>' + changedChip9(j) +
+      '<div class="crumbs' + anim + '"><button type="button" class="back-btn" data-act="back" aria-label="Back">' + icon('back', 18) + '</button><button type="button" class="link-btn" data-href="#/jobs">JOBS</button><span>/ ' + esc(j.jobNo) + '</span>' + changedChip9(j) + '<div class="fl9281">' + island926(j) + '</div>' +   // v2.9.28.1
         (canEditJob(j) ? '<button type="button" class="status-pill tone-' + tone + '" data-act="status" aria-label="Job status: ' + sw + '. Change">' + esc(sw) + icon('chevron', 14) + '</button>' : '<span class="status-pill tone-' + tone + '">' + esc(sw) + '</span>') + '</div>' +
-      '<header class="vhead' + anim + '" style="--d:30ms">' +
-        '<div class="vh-titles"><div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
-        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + island926(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + more928(j) + '</div>' +
+      '<header class="vhead v9281' + anim + '" style="--d:30ms">' +
+        '<div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
+        '<div class="vh-r2">' + custBtn910(j) +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word or print)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
-          : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') +
+          : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') + '</div>' + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + strip9281(j) +
       '</header>' +
       '<div class="ft-top">' + freeCard(j, t0) + '</div>' +
       '<div class="voyage-wrap' + anim + '" style="--d:60ms">' + (j.mode === 'misc' ? misCard(j, jr) : hero(j, jr, t0) + vcard(j, jr, t0)) + '</div>' +
@@ -2937,12 +2937,7 @@
       while (el.scrollWidth > el.clientWidth + 1 && fs > 20) { fs -= 1; el.style.fontSize = fs + 'px'; }
       el.title = el.scrollWidth > el.clientWidth + 1 ? el.textContent : '';
     });
-    $$('.vh-port .vh-name').forEach((el) => {
-      el.style.fontSize = '';
-      let fs = parseFloat(getComputedStyle(el).fontSize);
-      while (el.scrollWidth > el.clientWidth + 1 && fs > 15) { fs -= 1; el.style.fontSize = fs + 'px'; }
-      el.title = el.scrollWidth > el.clientWidth + 1 ? el.textContent : '';
-    });
+    fitPorts9281();   // v2.9.28.1
   }
   // ================================================================ v2.5
   // Close job → Closed jobs (archive). Ready-to-close rule, close dialog, reopen, closed job pages.
@@ -5416,7 +5411,7 @@
   function remarksFit93() {   // "More" only when the remarks run past two lines
     const p = $('#vhRemarks'), b = $('.vh-rm-more'); if (!p || !b) return;
     b.hidden = p.classList.contains('is-open') ? false : p.scrollHeight <= p.clientHeight + 2;
-    b.textContent = p.classList.contains('is-open') ? 'Less' : 'More';
+    b.textContent = p.classList.contains('is-open') ? 'Show less' : 'Show all';
   }
   const remarksPop93 = (no) => () => {
     const j = findJob(no); if (!j) return '';
@@ -5673,7 +5668,7 @@
     }, 6000);
     document.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('#portOffices')) state.poHold93 = Date.now() + 15000; }, { passive: true });
     // Home: one screen on tall screens, flowing on short ones; the "N more" bars follow the rows in sight
-    window.addEventListener('resize', () => { homeMode93(); remarksFit93(); });
+    window.addEventListener('resize', () => { homeMode93(); remarksFit93(); fitPorts9281(); });
     document.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('tile-body')) moreBars93(); }, true);
   }
 
@@ -10796,7 +10791,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.28';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.28.1';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobStory: 'Open a job',
@@ -12799,7 +12794,7 @@
     const o = DN927.o = { K, no: j.jobNo, D, i: D.trucks.length - 1, bl: j.blNo || '', can: canEditJob(j), from, was: '', el: null };
     o.was = dnText927(o);
     const w = document.createElement('div'); w.className = 'dn927w'; w.id = 'dn927';
-    w.innerHTML = '<div class="dn927s" data-dn9="close"></div><section class="dn927" role="dialog" aria-modal="true" aria-labelledby="dn9T"></section>';
+    w.innerHTML = '<div class="dn927s" data-dn9="close"></div><section class="dn927 bx9281" role="dialog" aria-modal="true" aria-labelledby="dn9T"></section>';
     document.body.appendChild(w); o.el = w; dnDraw927(); document.body.classList.add('is-dn927');
     const p = $('.dn927', w), r0 = from && from.getBoundingClientRect(), r1 = p.getBoundingClientRect();
     if (r0 && p.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {   // it grows out of its button, like the island
@@ -12817,20 +12812,20 @@
     const boxRow = (b, i) => { const c = T.box.includes(i);
       return '<div class="dn9-box' + (c ? ' is-on' : '') + '"><button type="button" class="dn9-ck" role="checkbox" aria-checked="' + c + '" data-dn9="box" data-i="' + i + '" aria-label="' + esc('Container ' + (i + 1) + (b.n ? ' ' + b.n : '') + ' on this truck') + '">' + IOK926 + '</button>' +
         '<input id="dn9_box' + i + '" data-dn9-box="' + i + '" value="' + esc(b.n) + '" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Container no." aria-label="' + esc('Container ' + (i + 1) + ' number') + '">' +
-        '<span class="dn9-sz">' + esc(b.s || '') + '</span>' + (on[i] ? '<span class="dn9-on">TRUCK ' + on[i] + '</span>' : '') + '</div>'; };
+        '<span class="dn9-sz">' + esc(b.s || '') + '</span>' + (on[i] ? '<span class="dn9-on">Truck ' + on[i] + '</span>' : '') + '</div>'; };
     const cg = (c, n) => { const inp = (k, l, x) => '<input id="dn9_c' + n + k + '" data-dn9-c="' + n + '" data-k="' + k + '" class="is-' + k + '" value="' + esc(c[k]) + '" maxlength="' + (k === 'd' ? 200 : 20) + '" autocomplete="off" placeholder="' + l + '" aria-label="' + esc(l + ', line ' + (n + 1)) + '"' + (x ? ' inputmode="decimal"' : '') + '>';
       return '<div class="dn9-c' + (vol ? ' is-vol' : '') + '">' + inp('d', 'Description & marks') + inp('q', 'Qty', 1) + inp('u', 'Unit') + inp('w', 'Weight kg', 1) + (vol ? inp('v', 'CBM', 1) : '') +
         '<button type="button" class="dn9-del" data-dn9="line-x" data-i="' + n + '" aria-label="Remove line ' + (n + 1) + '"' + (T.cargo.length < 2 ? ' disabled' : '') + '>' + icon('close', 12) + '</button></div>'; };
     sec.tabIndex = -1;
-    sec.innerHTML = '<header class="dn9-h"><span class="isl-ic">' + icon('truck', 15) + '</span><div><h2 id="dn9T">Delivery note</h2><p>' + esc(o.no + (j.customer ? ' · ' + j.customer : '')) + '</p></div><button type="button" class="isl-x" data-dn9="close" aria-label="Close">' + icon('close', 13) + '</button></header>' +
+    sec.innerHTML = '<header class="bx-h"><span class="bx-ic">' + icon('truck', 19) + '</span><div><h2 id="dn9T">Delivery note</h2><p>' + esc(o.no + (j.customer ? ' · ' + j.customer : '')) + '</p></div><button type="button" class="bx-x" data-dn9="close" aria-label="Close">' + icon('close', 14) + '</button></header>' +
       '<div class="dn9-b"><div class="dn9-tr" role="tablist" aria-label="Trucks">' + D.trucks.map((t, i) => '<button type="button" role="tab" aria-selected="' + (i === o.i) + '" class="' + (i === o.i ? 'is-on' : '') + '" data-dn9="truck" data-i="' + i + '">Truck ' + (i + 1) + '</button>').join('') +
         '<button type="button" class="is-add" data-dn9="truck-add">' + icon('plus', 11) + 'Truck</button>' + (D.trucks.length > 1 ? '<button type="button" class="is-rm" data-dn9="truck-x">Remove truck ' + (o.i + 1) + '</button>' : '') + '</div>' +
-      '<div class="dn9-g is-4">' + f('dn', 'DO NO.', D.dn, { max: 60 }) + f('bl', dnNoBox927(j) ? 'AWB NO.' : 'B/L NO.', o.bl) + f('be', 'B/E DEC NO.', D.be, { max: 60 }) + f('date', 'DATE', T.date, { type: 'date' }) + '</div>' +
-      '<div class="dn9-g is-2">' + f('at', 'DELIVERY AT', T.at) + f('addr', 'ADDRESS', T.addr, { area: 1 }) + '</div>' +
-      (dnNoBox927(j) ? '' : '<div class="isl-sec">CONTAINERS ON THIS TRUCK</div><div class="dn9-bx">' + D.boxes.map(boxRow).join('') + '</div>' + (j.c20 || j.c40 ? '' : '<button type="button" class="dn9-add" data-dn9="box-add">' + icon('plus', 11) + 'Container</button>')) +
-      '<div class="isl-sec">CARGO</div><div class="dn9-cs">' + T.cargo.map(cg).join('') + '</div>' + (T.cargo.length < 12 ? '<button type="button" class="dn9-add" data-dn9="line-add">' + icon('plus', 11) + 'Add line</button>' : '') +
-      '<div class="isl-sec">TRUCK</div><div class="dn9-g is-3">' + f('veh', 'VEHICLE NO.', T.veh, { max: 40 }) + f('drv', 'DRIVER NAME', T.drv, { max: 60 }) + f('tel', 'TEL. NO.', T.tel, { max: 40, mode: 'tel' }) + '</div></div>' +
-      '<footer class="dn9-ft"><span>' + (o.can ? 'KEPT ON THE JOB · EMPTY BOXES PRINT BLANK' : esc('NOT KEPT · ' + (j.cs || '') + '’S JOB')) + '</span><button type="button" class="btn-ghost" data-dn9="print">' + icon('print927', 16) + 'Print</button><button type="button" class="btn-brutal" data-dn9="word">DOWNLOAD WORD</button></footer>';
+      '<div class="dn9-g is-4">' + f('dn', 'DO no.', D.dn, { max: 60 }) + f('bl', dnNoBox927(j) ? 'AWB no.' : 'BL no.', o.bl) + f('be', 'BOE no.', D.be, { max: 60 }) + f('date', 'Date', T.date, { type: 'date' }) + '</div>' +
+      '<div class="dn9-g is-2">' + f('at', 'Delivery at', T.at) + f('addr', 'Address', T.addr, { area: 1 }) + '</div>' +
+      (dnNoBox927(j) ? '' : '<div class="dn9-sec">Containers on this truck</div><div class="dn9-bx">' + D.boxes.map(boxRow).join('') + '</div>' + (j.c20 || j.c40 ? '' : '<button type="button" class="dn9-add" data-dn9="box-add">' + icon('plus', 11) + 'Container</button>')) +
+      '<div class="dn9-sec">Cargo</div><div class="dn9-cs">' + T.cargo.map(cg).join('') + '</div>' + (T.cargo.length < 12 ? '<button type="button" class="dn9-add" data-dn9="line-add">' + icon('plus', 11) + 'Add line</button>' : '') +
+      '<div class="dn9-sec">Truck</div><div class="dn9-g is-3">' + f('veh', 'Vehicle no.', T.veh, { max: 40 }) + f('drv', 'Driver name', T.drv, { max: 60 }) + f('tel', 'Tel. no.', T.tel, { max: 40, mode: 'tel' }) + '</div></div>' +
+      '<footer class="bx-ft"><p>' + (o.can ? 'Kept on the job. Empty boxes print blank.' : esc('Not kept. This is ' + nice(j.cs || 'another user') + '’s job.')) + '</p><button type="button" class="btn-ghost" data-dn9="print">' + icon('print927', 16) + 'Print</button><button type="button" class="btn-brutal" data-dn9="word">DOWNLOAD WORD</button></footer>';
     $('.dn9-b', sec).scrollTop = y;
   }
   function dnClose927(now) {
@@ -12955,8 +12950,7 @@
   //   PORT free time and the costing stay with the port.
   // 2 SURRENDER BL LATER — on an OBL issued job: a flag by itself until it is marked surrendered; red 7 days before the ETA.
   // 3 DO VALIDITY — a flag from the day it is entered until the delivery; red on the last day and after it.
-  // 4 READ A DOCUMENT (BETA) — BL · DO · ED / BOE on the job page: the PDF's own text, else Google, else Groq too; nothing is
-  //   saved before "Correct".
+  // 4 AUTO-FILL (BETA; v2.9.28.1) — BL · DO · ED / BOE on the job page: the PDF's own text, else Google, else Groq too.
   // =================================================================================================================
   I.key928 = '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M13.5 9.5l2 2"/>';
   I.scan928 = '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>';
@@ -13085,11 +13079,14 @@
     closeOverlays(); saveJob(d.dataset.dovForm928, { doValid: v }, { toast: 'DO validity saved' });
   }, true);
 
-  // ---------- 4 · READ A DOCUMENT ----------
+  // ---------- 4 · AUTO-FILL (v2.9.28.1 — was "Read a document"): several papers at once or one by one, compared with each other ----------
+  // Any line's BL: a value is taken from UNDER its own heading (the place on the page, not only the text), never from another form
+  // label; empty when it is not clear (Groq is asked then). Nothing is saved before SAVE TO JOB.
   const RJ928 = { o: null, run: 0 };
   const RJK928 = { bl: ['BL', 'Bill of lading'], do: ['DO', 'Delivery order'], boe: ['ED / BOE', 'Customs declaration'] };
-  const RJSRC928 = { pdf: 'PDF TEXT', google: 'GOOGLE', groq: 'GROQ', both: 'GOOGLE + GROQ AGREE' };
+  const RJMAX9281 = 8;
   const cnOk928 = (n) => /^[A-Z]{3}[UJZ]\d{7}$/.test(n) && blCdWant921(n) === +n[10];
+  const plain9281 = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const kindOf928 = (T) => {
     const U = T.toUpperCase();
     if (/CUSTOMS DECLARATION|UAE CUSTOMS|DUBAI CUSTOMS/.test(U)) return 'boe';
@@ -13105,51 +13102,142 @@
     m = /\b(\d{4})[\-\/.](\d{1,2})[\-\/.](\d{1,2})\b/.exec(s); if (m) return p(m[1], +m[2], m[3]);
     m = /\b(\d{1,2})[\-\/.](\d{1,2})[\-\/.](\d{4})\b/.exec(s); return m ? p(m[3], +m[2], m[1]) : '';
   }
-  function cns928(T) {   // container numbers, each once; a DO prints them without the last digit — EWS works it out
-    const L = T.toUpperCase().split('\n'), out = new Map();
-    const size = (l, at) => { const m = /^\W{0,4}(20|40|45)\s*(?:['’′]|FT|GP|HC|HQ|DC|DV|ST|SD|RF|OT|FR|TK|\b)/.exec(l.slice(at).trimStart()); return m ? (m[1] === '20' ? '20' : '40') : ''; };
-    L.forEach((l) => {
-      for (const m of l.matchAll(/\b([A-Z]{3}[UJZ])[ \-]?(\d{3})[ .]?(\d{3})(?:[ \-\/]?(\d))?(?!\d)/g)) {
+
+  // ----- the page as cells: [{ h, y, c: [{ x0, x1, t }] }] from a PDF; from plain text (a scan) the column number stands for the place
+  async function rjCells9281(pg) {
+    let tc; try { tc = await pg.getTextContent(); } catch (e) { return []; }
+    const rows = [];
+    tc.items.filter((it) => it.str && it.str.trim()).forEach((it) => {
+      const x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+      let r = rows.find((q) => Math.abs(q.y - y) < Math.max(2, Math.min(q.h, h) * 0.5));
+      if (!r) rows.push(r = { y, h, items: [] });
+      r.items.push({ x, w: it.width || 0, s: it.str });
+    });
+    rows.sort((a, b) => b.y - a.y);
+    return rows.map((r) => {
+      r.items.sort((a, b) => a.x - b.x);
+      const c = []; let end = null;
+      r.items.forEach((it) => { const gap = end === null ? 99 : it.x - end, L = c[c.length - 1];
+        if (!L || gap > r.h * 1.1) c.push({ x0: it.x, x1: it.x + it.w, t: it.s }); else { L.t += (gap > r.h * 0.12 && !/\s$/.test(L.t) && !/^\s/.test(it.s) ? ' ' : '') + it.s; L.x1 = it.x + it.w; }
+        end = it.x + it.w; });
+      return { y: r.y, h: r.h, c: c.map((q) => ({ x0: q.x0, x1: q.x1, t: q.t.replace(/\s+/g, ' ').trim().toUpperCase() })).filter((q) => q.t) };
+    });
+  }
+  const rjTextCells9281 = (T) => T.toUpperCase().split('\n').map((l, i) => ({ y: -i * 10, h: 10, txt: true, c: l.trim().split(/\s{3,}/).map((t, k) => ({ x0: k * 1000, x1: k * 1000 + 990, t: t.replace(/\s+/g, ' ').trim() })).filter((q) => q.t) }));
+  // the words a form prints as headings: never a value
+  const RJLAB9281 = /^[\s*(]*(?:\d{1,2}[.)]\s*)?(?:(?:OCEAN|INTENDED|FINAL|MASTER|HOUSE|MOTHER|LOCAL|EXPORT(?:ING)?|INLAND|ALSO|NAME OF|TOTAL|SHIPPER'?S?|CARRIER'?S?|UTI|SVC)\s+)*(?:VESSEL|VOYAGE|VOY\b|PORT\s+OF|PLACE\s+(?:OF|AND|&)|LOADING|DISCHARGE\s+PORT|DISCHARGING|FINAL\s+DEST|DESTINATION|DEST\s+PORT|PRE-?\s*CARRIAGE|ON-?\s*CARRIAGE|ONWARD|FEEDER|FLAG|B\s?\/\s?L\b|BILL\s+OF|SEA\s*WAY\s*BILL|WAY\s*BILL|BOOKING|BKG|SHIPPER|CONSIGNEE|NOTIFY|MODES?\b|ROUT|CONTAINER|CNTR|MARKS|NO\.?\s+(?:OF|AND|&)|NUMBER\s+(?:OF|AND)|KIND\s+OF|DESCRIPTION|FREIGHT|EXPORT|TYPE\s+OF|MOVEMENT|COUNTRY|POINT|SERVICE|SCAC|CARRIER|AGENT|DELIVERY\s+AGENT|FOR\s+(?:DELIVERY|RELEASE)|PARTICULARS|GROSS|NET\s|TARE|MEASUREMENT|SEAL|ORIGINAL|RECEIPT|APPLICABLE|SEE\s|ETD|ETA|DATE\b|REMARKS|NOC\b|EXIT\s+POINT|PACKAGE|QUANTITY|WEIGHT|VOLUME|DELIVERY\s+ORDER|IMPORT\s+REF|REFERENCE|REF\b|FORWARDING|EXCESS|DECLARED|PREPAID|COLLECT|PAGE\b|SAID\s+TO|SHIPPED\b|RECEIVED\b|(?:EXPORT|CUSTOMER)\s+REF)/;
+  const rjIsLab9281 = (t) => RJLAB9281.test(t) || /^\(.*\)$/.test(t) || /^[:.\-–\s]*$/.test(t);
+  function rjUnder9281(rows, lab, tidy, side) {   // the value of a heading: beside it after a colon, else the nearest cell under it
+    for (let i = 0; i < rows.length; i++) {
+      const R = rows[i];
+      for (let k = 0; k < R.c.length; k++) {
+        const L = R.c[k], m = lab.exec(L.t); if (!m) continue;
+        const rest = L.t.slice(m.index + m[0].length).replace(/^\s*\([^)]*\)?/, ''), col = /^\s*[:=]\s*/.exec(rest), val = rest.replace(/^[\s:=.\-–]+/, '');
+        if (val && !rjIsLab9281(val)) { const v = tidy(val, null, true); if (v) return v; if (!col && val.length > 30) continue; }
+        const nx = R.c[k + 1];   // "Vessel :   NAME" or "Vessel   :   NAME"
+        if ((col || /[:=]\s*$/.test(L.t) || (nx && /^[:=]/.test(nx.t))) && nx) {
+          const own = nx.t.replace(/^[:=\s]+/, ''), q = own ? nx : R.c[k + 2], t = own || (q && q.t) || '';
+          if (t && !rjIsLab9281(t)) { const v = tidy(t, R.c[(own ? k : k + 1) + 2], true); if (v) return v; }
+          if (!own && /^[:=]/.test(nx.t)) continue;   // "Exit point   :" with nothing after it
+        }
+        const right = Math.max(L.x1, L.x0 + 90), stop = nx && !/^[:=]/.test(nx.t) ? nx.x0 - 3 : Infinity;
+        for (let a = i + 1, seen = 0; a < rows.length && seen < 5; a++) {
+          if (!R.txt && R.y - rows[a].y > Math.max(46, R.h * 6)) break;
+          seen++;
+          const hit = R.txt ? [rows[a].c[k] || (rows[a].c.length === 1 && R.c.length === 1 ? rows[a].c[0] : null)] : rows[a].c.filter((q) => q.x0 < Math.min(right, stop) && q.x1 > L.x0 - 6 && q.x0 > L.x0 - 24);
+          const q = hit.find(Boolean); if (!q) continue;
+          if (rjIsLab9281(q.t)) { if (/^\(|^SEE\s|^APPLICABLE/.test(q.t)) continue; break; }   // the next heading: this one is empty
+          const v = tidy(q.t, rows[a].c[rows[a].c.indexOf(q) + 1], !R.txt || rows[a].c.length === R.c.length, R.txt); if (v) return v;
+          if (!R.txt) break;
+        }
+        if (side && nx && !rjIsLab9281(nx.t)) { const v = tidy(nx.t, null, true); if (v) return v; }   // the number stands to the right of its heading
+      }
+    }
+    return '';
+  }
+  const rjVoy9281 = (t) => /^(?:V(?:OY(?:AGE)?)?\.?\s*(?:NO\.?\s*)?)?(?=[A-Z0-9\-]*\d)[A-Z0-9]{2,9}(?:-[A-Z0-9]{1,5})?$/.test(String(t || '').trim());
+  function rjVessel9281(raw, next, sure, txt) {   // "M/V X PRESS ALTAIR" · "TEN NEPTUNE / 2603" · "EVER ACE 0925-012W" · "B STAR 1 / BS008" → the name only
+    let v = String(raw || '').toUpperCase().replace(/^[\s:;.\-–]+/, '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim(), voy = false;
+    v = v.replace(/^(?:M\s?[./]?\s?V\.?|VSL\.?|S\s?[./]\s?S\.?)\s+(?=[A-Z])/, '');
+    if (/\//.test(v)) { voy = /\d/.test(v.split('/').slice(1).join('')); v = v.split('/')[0]; }
+    else if (/\s[-–]\s+(?:V|VOY)?\.?\s*[A-Z0-9]*\d/.test(v)) { v = v.split(/\s[-–]\s/)[0]; voy = true; }
+    else {
+      const m = /^(.*?[A-Z].*?)\s+V(?:OY(?:AGE)?)?\.?\s*(?:NO\.?\s*)?:?\s*[A-Z]{0,3}\d[A-Z0-9\-]*$/.exec(v);
+      if (m) { v = m[1]; voy = true; }
+      else { const w = v.split(' '), z = w[w.length - 1]; if (w.length > 1 && rjVoy9281(z) && (/[A-Z]/.test(z) || z.length > 2) && !(next && rjVoy9281(next.t) && z.length < 3)) { v = w.slice(0, -1).join(' '); voy = true; } }
+    }
+    if (next && rjVoy9281(next.t)) voy = true;
+    v = v.replace(/[\s,;:.\-–]+$/, '').trim();
+    if (!/^[A-Z][A-Z0-9 .'&\-]{2,34}$/.test(v) || !/[A-Z]{3}/.test(v.replace(/[^A-Z]/g, '')) || rjIsLab9281(v) || /^(?:TBA|TBN|TO BE|N\/?A|NONE|CY|CFS|PORT|DOOR)\b/.test(v)) return '';
+    return (sure && !txt) || voy ? v : '';   // from a scan's text only with a voyage beside it
+  }
+  function rjPort9281(raw, next, sure) {   // "JEBEL ALI, UAE" → JEBEL ALI
+    if (!sure) return '';
+    let v = String(raw || '').toUpperCase().replace(/\([^)]*\)?/g, ' ').split(',')[0].replace(/^[\s:;.\-–]+/, '').replace(/\b(?:SEA ?)?PORT\b(?: OF)?/g, ' ').replace(/\s+/g, ' ').trim();
+    v = v.replace(/\s*[-\/]\s*(?:U\.?A\.?E\.?|UNITED ARAB EMIRATES|OMAN)$/, '').replace(/\s+(?:U\.?A\.?E\.?|UNITED ARAB EMIRATES)$/, '').trim();
+    if (v === 'AEJEA') v = 'JEBEL ALI';
+    return /^[A-Z][A-Z .'\-]{2,34}$/.test(v) && !rjIsLab9281(v) && !/^(?:N\/?A|NONE|TBA|AS ABOVE|SAME)\b/.test(v) ? v : '';
+  }
+
+  // ----- container numbers with their size, each once. The size may stand after the seal, on the line below, or once for all
+  const RJTY9281 = "(?:['’′\"]|FT\\b|FEET|FOOT|GP\\b|HC\\b|HQ\\b|DC\\b|DV\\b|DRY|STD?\\b|SD\\b|GENERAL|HIGH|RF\\b|RE\\b|RH\\b|REEF|OT\\b|OPEN|FR\\b|FLAT|TK\\b|TANK|G[01P]\\b|H[CQ]?\\b|NOR\\b)";
+  function rjSize9281(s) {   // a size with its type: 40 DRY · 20'SD · 1X40HC · 22G1 · 2200/STD
+    let m = new RegExp("(?:^|[^A-Z0-9.,])(?:\\d{1,2}\\s*[X×*]\\s*)?(20|40|45)\\s*" + RJTY9281).exec(s); if (m) return m[1] === '20' ? '20' : '40';
+    m = /(?:^|[^A-Z0-9.,\-])([24L])[0-9][GRUPTHBVSK][0-9](?![A-Z0-9])/.exec(s) || /(?:^|[^A-Z0-9.,\-])([24])[0-9]\d0\s*\/\s*(?:STD|GP|HC|DRY|DC|HQ)/.exec(s); return m ? (m[1] === '2' ? '20' : '40') : '';
+  }
+  function cns928(T) {   // a DO prints them without the last digit — EWS works it out
+    const L = T.toUpperCase().split('\n'), out = new Map(), RX = () => /\b([A-Z]{3}[UJZ])[ \-]?(\d{3})[ .]?(\d{3})(?:[ \-\/]?(\d))?(?!\d)/g, has = L.map((l) => RX().test(l));
+    L.forEach((l, i) => {
+      const M = [...l.matchAll(RX())];
+      M.forEach((m, k) => {
         let n = m[1] + m[2] + m[3], made = false;
         if (m[4] === undefined) { n += blCdWant921(n); made = true; } else n += m[4];
-        const old = [...out.keys()].find((k) => k.slice(0, 10) === n.slice(0, 10));
-        if (old && !out.get(old).made) continue;
-        if (old) out.delete(old);
-        out.set(n, { n, made, s: size(l, m.index + m[0].length) });
-      }
+        const after = l.slice(m.index + m[0].length, M[k + 1] ? M[k + 1].index : undefined);
+        let s = rjSize9281(after); if (!s) { const b = /^\W{0,4}(20|40|45)(?=\s*$|\s*\/|\s{3,}(?!\s*(?:PACK|PKG|DRUM|BAG|CTN|CARTON|PALLET|JUMBO|BUNDLE|PIECE|CASE|ROLL|BOX|IBC|UNIT)))/.exec(after); if (b) s = b[1] === '20' ? '20' : '40'; }
+        if (!s && M.length === 1) { s = rjSize9281(l.slice(0, m.index)); for (let a = i + 1; !s && a <= i + 3 && a < L.length && !has[a]; a++) s = rjSize9281(L[a]); }
+        const old = [...out.keys()].find((x) => x.slice(0, 10) === n.slice(0, 10)), o = old && out.get(old);
+        if (o) { if (s && !o.s) o.s = s; if (!o.made || made) return; out.delete(old); s = s || o.s; }
+        out.set(n, { n, made, s });
+      });
     });
-    return [...out.values()].slice(0, 60);
+    const A = [...out.values()].slice(0, 60);
+    if (A.length && A.every((c) => !c.s)) {   // "2 X 20GP" once for the whole paper, and nothing about another size
+      const z = new Set(L.map((l) => rjSize9281(l)).filter(Boolean)); if (z.size === 1) A.forEach((c) => { c.s = [...z][0]; });
+    } else { const N = {}; let sum = 0; for (const m of T.toUpperCase().matchAll(/\b0*(\d{1,2})\s*[X×]\s*(20|40|45)\s*(?=['’′A-Z])/g)) { const k = m[2] === '20' ? '20' : '40'; if (!N[k]) { N[k] = +m[1]; sum += +m[1]; } }
+      const none = A.filter((c) => !c.s); if (none.length && sum === A.length) { ['20', '40'].forEach((k) => { if ((N[k] || 0) - A.filter((c) => c.s === k).length === none.length) none.forEach((c) => { c.s = k; }); }); } }
+    return A;
   }
-  function rules928(T, kind) {   // plain rules on the text
-    const U = T.toUpperCase(), F = { bl: '', vessel: '', dn: '', valid: '', be: '', cns: cns928(T) }, L = U.split('\n');
+  const RJ_VES9281 = /^[\s*(]*(?:\d{1,2}[.)]\s*)?(?:(?:OCEAN|INTENDED|MOTHER|EXPORT(?:ING)?|LOCAL|NAME OF|FIRST|2ND|SECOND|MAIN)\s+)*(?:(?:CARRIER\s*\(\s*)?VESSELS?(?:\s*\(S\))?(?:\s*NAME)?(?:\s*(?:\/|&|,|-|AND)?\s*VOY(?:AGE)?\.?\s*(?:&|,|AND)?\s*(?:FLAG)?)?(?:\s*(?:NO|NUMBER|NOS)\b\.?(?:\s*\(S\))?)?(?:\s*FLAG)?\s*\)?)(?!\s*(?:NAMED|AFORESAID|OWNER|DEPARTURE|ARRIVAL|IS\b|OR\b|ON\b|HAS\b|AT\b|WAS\b|FOR\b|SHALL\b|MAY\b|TO\b))/;
+  const RJ_POD9281 = /^[\s*(]*(?:\d{1,2}[.)]\s*)?(?:PORTS?\s+OF\s+(?:DISCHARGE|UNLOADING)|DISCHARGE\s+PORT|DISCHARGING\s+PORT|P\.?O\.?D\.?(?=\s*[:.]|$))/;
+  const RJ_DLV9281 = /^[\s*(]*(?:\d{1,2}[.)]\s*)?(?:(?:FINAL\s+)?PLACE\s+OF\s+(?:FINAL\s+)?DELIVERY|FINAL\s+DESTINATION|(?:FINAL\s+)?PLACE\s+OF\s+DESTINATION)(?:\s*BY\s+(?:ON-?CARRIER|CARRIER))?/;
+  const RJ_BLNO9281 = /^[\s*(]*(?:(?:MASTER|HOUSE|OCEAN|ORIGINAL|M|H)\s*\/?\s*)?(?:B\s*\/\s*L|BILL\s+OF\s+LADING|SEA\s*WAY\s*BILL|WAY\s*BILL|SWB)\s*(?:-\s*)?(?:(?:NO|NUMBER|NBR)\b|#)\.?/;
+
+  function rules928(T, kind, rows) {   // plain rules; rows = the page's cells (else made from the text)
+    const U = T.toUpperCase(), F = { bl: '', vessel: '', dn: '', valid: '', be: '', pod: '', dlv: '', cns: cns928(T) }, L = U.split('\n'), P = rows && rows.length ? rows : rjTextCells9281(T);
     const code = (v) => { v = String(v || '').replace(/\(?\bDRAFT\b\)?/g, '').trim().split(/\s{2,}/)[0].replace(/[\s.,:;]+$/, ''); return /^[A-Z0-9][A-Z0-9\/\-]{4,34}$/.test(v) && /\d/.test(v) ? v : ''; };
     if (kind === 'do') {
       const m = /(?:^|\n|\s{3})[^A-Z0-9\n]{0,5}(?:DELIVERY ORDER|D\.? ?O\.?) *(?:NUMBER|NO)\b[^A-Z0-9\n]{0,8}([A-Z0-9][A-Z0-9\/\-]{3,30})/.exec(U); F.dn = m ? code(m[1]) || (/^\d{4,}$/.test(m[1]) ? m[1] : '') : '';
       for (const l of L) { const v = /\b(?:VALID(?:ITY)?(?: *(?:TILL|UNTIL|UP ?TO|DATE|TO))?|EXPIRY(?: DATE)?)\b[^A-Z0-9]*(.{6,30})/.exec(l); const d = v && dayIn928(v[1]); if (d) { F.valid = d; break; } }
-      const vs = /VESSEL *(?:NAME)?[^A-Z0-9\n]{1,8}([A-Z0-9][A-Z0-9 .\-]*?)(?:\s{3,}|\s+NOC\b|\n|$)/.exec(U); F.vessel = vs ? vs[1].trim() : '';
+      const vs = /VESSEL *(?:NAME)?[^A-Z0-9\n]{1,8}([A-Z0-9][A-Z0-9 .\-]*?)(?:\s{3,}|\s+NOC\b|\n|$)/.exec(U); F.vessel = vs && !rjIsLab9281(vs[1]) ? vs[1].trim() : '';
       const i = L.findIndex((l) => /^\s*(BOLS|B ?\/ ?L)\b/.test(l)); if (i > -1) F.bl = code((L.slice(i + 1).find((l) => l.trim()) || '').trim());
     } else if (kind === 'boe') {
       const m = /\b(\d{3}-\d{8}-\d{2})\b/.exec(U); F.be = m ? m[1] : '';
     } else {
-      let B = ''; try { B = code(blBlNo921(blDoc919([{ text: T }]))); } catch (x) { B = ''; }
-      if (!B) { const i = L.findIndex((l) => /\bB ?\/ ?L ?(NO|NUMBER)/.test(l)); if (i > -1) for (const l of [L[i], L[i - 1], L[i + 1]]) { const c = String(l || '').split(/\s{3,}|:/).map((x) => code(x.trim())).filter((x) => x && !/^\d{1,3}$/.test(x) && x.length > 6).pop(); if (c) { B = c; break; } } }
-      F.bl = B;
-      const i = L.findIndex((l) => /VESSEL/.test(l) && !/VESSEL (NAMED|AFORESAID|OWNER)/.test(l) && l.length < 220);
-      if (i > -1) {
-        const same = /VESSEL[^:\n]{0,24}:\s*([A-Z][A-Z0-9 .\-]{2,40})/.exec(L[i]);
-        const col = Math.max(0, L[i].split(/\s{3,}/).findIndex((c) => /VESSEL/.test(c)));
-        const next = L.slice(i + 1, i + 5).map((l) => l.trim().split(/\s{3,}(?!\/)/)[col === 0 ? 0 : col] || '').find((c) => /^[A-Z][A-Z0-9 .\-]{2,}(\s*\/|\s+V?\.?\d)/.test(c));
-        const vs = (same ? same[1] : next || '').trim();
-        F.vessel = (/\//.test(vs) ? vs.split('/')[0] : vs.replace(/\s+(V|VOY)?\.?\s*\d+[A-Z]?$/, '')).trim();   // "B STAR 1 / BS008" keeps its 1
-      }
+      const okBl = (c) => (c && !/^\d{1,3}$/.test(c) && c.length > 6 && !/^[A-Z]{3}[UJZ]\d{7}$/.test(c) ? c : '');
+      let B = rjUnder9281(P, RJ_BLNO9281, (v) => okBl(code(String(v).split(' ')[0])), true);
+      if (!B) { try { B = okBl(code(blBlNo921(blDoc919([{ text: T }])))); } catch (x) { B = ''; } }
+      if (!B) { const i = L.findIndex((l) => /\bB ?\/ ?L ?(NO|NUMBER)/.test(l)); if (i > -1) for (const l of [L[i], L[i - 1], L[i + 1]]) { const c = String(l || '').split(/\s{3,}|:/).map((x) => okBl(code(x.trim()))).filter(Boolean).pop(); if (c) { B = c; break; } } }
+      F.bl = B; F.vessel = rjUnder9281(P, RJ_VES9281, rjVessel9281);
+      F.pod = rjUnder9281(P, RJ_POD9281, rjPort9281); F.dlv = rjUnder9281(P, RJ_DLV9281, rjPort9281);
+      if (F.vessel && (F.vessel === F.pod || F.vessel === F.dlv)) F.vessel = '';
     }
     return F;
   }
-  const need928 = { bl: ['bl', 'vessel', 'cns'], do: ['dn', 'valid'], boe: ['be'] };
-  const miss928 = (F, kind) => (need928[kind] || ['x']).filter((k) => (k === 'cns' ? !F.cns.length : !F[k]));
-  const rjSay928 = (t) => { const o = RJ928.o; if (!o) return; o.say = t; const el = $('.rj-say', o.el); if (el) el.textContent = t; else rjDraw928(); };
+  const need928 = { bl: ['bl', 'vessel', 'cns', 's'], do: ['dn', 'valid'], boe: ['be'] };
+  const miss928 = (F, kind) => (need928[kind] || ['x']).filter((k) => (k === 'cns' ? !F.cns.length : k === 's' ? F.cns.some((c) => !c.s) : !F[k]));
 
-  async function rjPages928(file) {   // up to 8 pages: [{ text, img }]
+  // ----- one paper: opened, read, kept beside the others
+  async function rjPages928(file) {   // up to 8 pages: [{ text, img, rows }]
     const isPdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name || '');
     if (!isPdf && !/^image\//i.test(file.type || '') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')) throw new Error('Add a PDF or a photo.');
     if (!isPdf) { const im = await rdImgEl915(file); return [{ text: null, img: rdDraw915Img(im, im.naturalWidth, im.naturalHeight, 1600, 0.84) }]; }
@@ -13157,140 +13245,202 @@
     try {
       for (let i = 1; i <= Math.min(doc.numPages, 8); i++) {
         const pg = await doc.getPage(i), text = await rdText915(pg);
-        if (text) out.push({ text }); else if (out.filter((p) => p.img).length < 3) out.push({ text: null, img: await rdRender915(pg, 1500, 0.82) });
+        if (text) out.push({ text, rows: await rjCells9281(pg) }); else if (out.filter((p) => p.img).length < 3) out.push({ text: null, img: await rdRender915(pg, 1500, 0.82) });
         pg.cleanup();
       }
     } finally { doc.destroy(); }
     return out;
   }
-  async function rjRead928(file) {
-    const o = RJ928.o; if (!o || !file) return;
-    const run = ++RJ928.run, gone = () => RJ928.run !== run || RJ928.o !== o;
-    Object.assign(o, { st: 'read', file: file.name || 'Photo', err: '', note: '', groq: null, say: 'Opening the document' }); rjDraw928();
+  const rjSay928 = (d, t) => { const o = RJ928.o; if (!o || !o.docs.includes(d)) return; d.say = t; const el = $('[data-rj-say="' + d.id + '"]', o.el); if (el) el.textContent = t; };
+  function rjAdd9281(files) {
+    const o = RJ928.o; if (!o) return;
+    const F = [...files].filter(Boolean), room = RJMAX9281 - o.docs.length; if (!F.length) return;
+    if (F.length > room) toast('Up to ' + RJMAX9281 + ' papers at a time.', { error: true });
+    F.slice(0, Math.max(0, room)).forEach((file) => o.docs.push({ id: ++RJ928.run, name: file.name || 'Photo', file, st: 'wait', say: 'Waiting', kind: '', T: '', F: null, Q: null, err: '', note: '' }));
+    o.ask = false; rjDraw928(); rjNext9281();
+  }
+  async function rjNext9281() {   // one after the other: the free readers have a limit per minute
+    const o = RJ928.o; if (!o || o.busy) return;
+    const d = o.docs.find((x) => x.st === 'wait'); if (!d) return;
+    o.busy = true; try { await rjRead928(o, d); } finally { o.busy = false; }
+    if (RJ928.o === o) { rjDraw928(); rjNext9281(); }
+  }
+  async function rjRead928(o, d) {
+    const gone = () => RJ928.o !== o || !o.docs.includes(d);
+    d.st = 'read'; d.say = 'Opening'; rjDraw928();
     try {
-      const P = await rjPages928(file); if (gone()) return;
+      const P = await rjPages928(d.file); if (gone()) return;
       const scans = P.filter((p) => !p.text);
       if (scans.length) {
-        rjSay928('Google is reading the scan');
+        rjSay928(d, 'Google is reading the scan');
         for (const p of scans) {
           let r = null; try { r = await api.call('ethixReadOcr', [{ img: p.img }], { timeout: 120000 }); } catch (e) { if (e && e.kind === 'auth') throw e; r = { error: (e && e.message) || 'No answer' }; }
           if (gone()) return;
-          p.ocr = r && r.text ? String(r.text).replace(/\r/g, '').trim() : ''; if (r && (r.error || r.busy)) o.note = r.error || 'Google is busy just now.';
+          p.ocr = r && r.text ? String(r.text).replace(/\r/g, '').trim() : ''; if (r && (r.error || r.busy)) d.note = r.error || 'Google is busy just now.';
           const flat = p.ocr.replace(/\s/g, ''); p.ok = flat.length >= 40 && (flat.match(/[A-Za-z0-9]/g) || []).length / flat.length >= 0.55;
         }
       }
-      o.pages = P; o.T = P.map((p) => p.text || p.ocr || '').join('\n'); o.scan = scans.length > 0;
-      o.kind = kindOf928(o.T); o.F = rules928(o.T, o.kind);
-      const M = miss928(o.F, o.kind), odd = o.scan && o.F.cns.some((c) => !cnOk928(c.n)), poor = scans.some((p) => !p.ok);
-      if (!o.kind || M.length || odd || poor) { rjSay928('Checking with Groq'); await rjGroq928(o, gone); if (gone()) return; }
-      if (!o.kind) o.kind = (o.groq && o.groq.kind !== 'other' && o.groq.kind) || (o.job.cat === 'IMPORT' ? 'do' : 'bl');
-      rjMerge928(o); o.st = 'ask';
+      d.pages = P; d.T = P.map((p) => p.text || p.ocr || '').join('\n'); d.scan = scans.length > 0; d.rows = scans.length ? null : P.flatMap((p, i) => (p.rows || []).map((r) => Object.assign({}, r, { y: r.y - i * 5000 })));
+      d.kind = kindOf928(d.T); d.F = rules928(d.T, d.kind, d.rows);
+      const same = o.docs.find((x) => x !== d && x.st === 'ok' && x.T.trim() && x.T === d.T);
+      if (same) { o.docs.splice(o.docs.indexOf(d), 1); toast(d.name + ' is already here.'); return; }
+      const M = miss928(d.F, d.kind), odd = d.scan && d.F.cns.some((c) => !cnOk928(c.n)), poor = scans.some((p) => !p.ok);
+      if (!d.kind || M.length || odd || poor) { rjSay928(d, 'Checking with Groq'); await rjGroq928(d, gone); if (gone()) return; }
+      if (!d.kind) { d.kind = (d.Q && d.Q.kind !== 'other' && d.Q.kind) || (o.job.cat === 'IMPORT' ? 'do' : 'bl'); d.F = rules928(d.T, d.kind, d.rows); }
+      d.st = 'ok'; d.file = null; d.pages = null;
     } catch (e) {
       if (gone()) return;
       if (e && e.kind === 'auth') { rjClose928(true); return; }
       const m = String((e && (e.message || e.name)) || '');
-      o.st = 'pick'; o.err = /password/i.test(m) ? 'This PDF has a password. Save it without one and add it again.' : /Invalid PDF|corrupt|XRef|Missing PDF/i.test(m) ? 'This PDF could not be opened. It may be damaged.' : m.length < 140 && m ? m : 'This file could not be read.';
+      d.st = 'err'; d.err = /password/i.test(m) ? 'This PDF has a password. Save it without one and add it again.' : /Invalid PDF|corrupt|XRef|Missing PDF/i.test(m) ? 'This PDF could not be opened. It may be damaged.' : m.length < 140 && m ? m : 'This file could not be read.';
     }
-    rjDraw928();
   }
-  async function rjGroq928(o, gone) {
-    const pages = o.pages.filter((p) => p.text || p.img).slice(0, 3).map((p) => (p.text ? { text: p.text } : p.ok ? { text: p.ocr, ocr: true } : { img: p.img }));
+  async function rjGroq928(d, gone) {
+    const pages = d.pages.filter((p) => p.text || p.img).slice(0, 3).map((p) => (p.text ? { text: p.text } : p.ok ? { text: p.ocr, ocr: true } : { img: p.img }));
     if (!pages.length) return;
     for (let i = 0; i < 2; i++) {
       let r = null; try { r = await api.call('ethixReadGroq', [{ pages, job928: 1, out: 1200 }], { timeout: 120000 }); } catch (e) { if (e && e.kind === 'auth') throw e; r = { error: NEEDS928(e, 'Groq') }; }
       if (gone()) return;
-      if (r && r.doc) { o.groq = r.doc; return; }
-      if (r && r.busy && r.wait && r.wait <= 30 && !i) { rjSay928('Groq is busy · trying again in ' + r.wait + ' s'); await new Promise((ok) => setTimeout(ok, r.wait * 1000)); if (gone()) return; rjSay928('Checking with Groq'); continue; }
-      o.note = r && r.busy ? 'Groq is busy just now, so this is the first reading only.' : (r && r.error) || 'Groq could not check this one, so this is the first reading only.';
+      if (r && r.doc) { d.Q = r.doc; return; }
+      if (r && r.busy && r.wait && r.wait <= 30 && !i) { rjSay928(d, 'Groq is busy · trying again in ' + r.wait + ' s'); await new Promise((ok) => setTimeout(ok, r.wait * 1000)); if (gone()) return; rjSay928(d, 'Checking with Groq'); continue; }
+      d.note = r && r.busy ? 'Groq is busy just now, so ' + d.name + ' was read once only.' : (r && r.error) || 'Groq could not check ' + d.name + ', so it was read once only.';
       return;
     }
   }
-  function rjMerge928(o) {   // both readings side by side → what is shown
-    const F = o.F = rules928(o.T, o.kind), Q = o.groq, own = o.scan ? 'google' : 'pdf', V = o.V = {}, plain = (x) => String(x || '').replace(/[^A-Z0-9]/g, '');
-    ['bl', 'vessel', 'dn', 'valid', 'be'].forEach((k) => {
-      const a = F[k] || '', b = Q ? Q[k] || '' : '';
-      V[k] = a && b ? (plain(a) === plain(b) ? { v: a, src: o.scan ? 'both' : 'pdf' } : { v: a, src: own, alt: b, chk: true }) : a ? { v: a, src: own, chk: false } : b ? { v: b, src: 'groq', chk: true } : { v: '', src: '', chk: false };
-    });
-    const L = F.cns.map((c) => Object.assign({ src: own }, c)), has = (n) => L.find((c) => c.n.slice(0, 10) === n.slice(0, 10));
-    (Q ? Q.cns : []).forEach((c) => { const n = c.n.length === 10 ? c.n + blCdWant921(c.n) : c.n, h = has(n); if (h) { if (!cnOk928(h.n) && cnOk928(n)) { h.n = n; h.src = 'groq'; } if (!h.s) h.s = c.s; } else L.push({ n, s: c.s, src: 'groq', made: c.n.length === 10 }); });
-    o.cns = L; o.off = {};
+
+  // ----- all the papers together → what is shown
+  const RJF9281 = { bl: ['bl', 'do'], dn: ['do'], valid: ['do'], be: ['boe'] };   // which paper gives what
+  function rjNames9281(o) {   // BL · DO · BL 2 …
+    const n = {}, D = o.docs.filter((d) => d.st === 'ok'); D.forEach((d) => { d.nick = RJK928[d.kind][0].replace('ED / BOE', 'BOE'); n[d.nick] = (n[d.nick] || 0) + 1; });
+    const k = {}; D.forEach((d) => { if (n[d.nick] > 1) { const b = d.nick; k[b] = (k[b] || 0) + 1; d.nick = b + ' ' + k[b]; } });
+    return D;
   }
-  // the paper against the job
-  function rjWarn928(o) {
-    const j = findJob(o.no) || o.job, W = [], plain = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), T = plain(o.T + (o.groq ? ' ' + o.groq.bl : ''));
-    const have = blList98(j.blNo), on = have.find((x) => plain(x).length > 4 && T.includes(plain(x)));
-    if (have.length && on) W.push(['ok', blWord98(j) + ' no. ' + on + ' is on this paper']);
-    else if (have.length && T.length > 60) W.push(['bad', 'The job’s ' + blWord98(j) + ' no. ' + have.join(', ') + ' is not on this paper. Is it for this job?']);
-    const rec = state.dns927[keyOf(j)], old = ((rec && rec[1].boxes) || []).map((b) => plain(b.n)).filter((n) => n.length > 9), L = o.cns.filter((c) => c.n);
-    if (old.length && L.length && !L.some((c) => old.some((n) => n.slice(0, 10) === c.n.slice(0, 10)))) W.push(['bad', 'None of the job’s containers are on this paper.']);
-    const n = (j.c20 || 0) + (j.c40 || 0); if (n && L.length && L.length !== n) W.push(['chk', L.length + (L.length === 1 ? ' container' : ' containers') + ' on the paper, ' + n + ' on the job']);
-    if (j.c20 && j.c40 && L.some((c) => !c.s)) W.push(['chk', 'The paper does not say which are 20′ and 40′. Check the sizes on the delivery note.']);
-    if (o.kind === 'do' && o.V.valid.v) { const d = days(today0(), parseDate(o.V.valid.v)); if (d < 0) W.push(['bad', 'This DO has expired. It may need an extension.']); else if (d === 0) W.push(['chk', 'This DO is valid until today.']); }
-    if (o.note) W.push(['chk', o.note]);
+  const rjJoin9281 = (L) => (L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1]);
+  const rjSays9281 = (L) => rjJoin9281(L) + (L.length > 1 ? ' say ' : ' says ');
+  function rjModel9281(o) {
+    const D = rjNames9281(o), M = { D, f: {}, cns: [], clash: [], open: 0 };
+    ['bl', 'be', 'dn', 'valid'].forEach((k) => {
+      const from = D.filter((d) => RJF9281[k].includes(d.kind)); if (!from.length) return;
+      const C = [], add = (v, who, soft) => { if (!v) return; const p = k === 'valid' ? v : plain9281(v), c = C.find((x) => x.p === p); if (c) { if (!c.who.includes(who)) c.who.push(who); if (!soft) c.soft = false; } else C.push({ v, p, who: [who], soft: !!soft }); };
+      from.forEach((d) => { const a = d.F[k] || '', b = (d.Q && d.Q[k]) || ''; add(a, d.nick); if (b && plain9281(a) !== plain9281(b)) { if (!a) add(b, d.nick, true); else if (d.kind === 'bl' || k !== 'bl') add(b, 'the second reading of the ' + d.nick, true); } });
+      if (k !== 'valid') C.forEach((c) => D.forEach((d) => { if (!c.who.includes(d.nick) && c.p.length > 5 && plain9281(d.T).includes(c.p)) c.who.push(d.nick); }));
+      C.sort((a, b) => (a.soft - b.soft) || b.who.length - a.who.length);
+      const X = M.f[k] = { C, typed: o.edit[k] !== undefined, v: '', need: false, many: false };
+      // two BLs of one job (each from its own paper) are both right; a number close to another one is a misprint
+      if (k === 'bl' && C.length > 1 && C.every((c) => !c.soft && D.some((d) => d.kind === 'bl' && d.F.bl && plain9281(d.F.bl) === c.p)) && !C.some((a, i) => C.some((b, q) => q > i && blLev919(a.p, b.p) <= 2))) X.many = true;
+      if (X.typed) X.v = o.edit[k]; else if (X.many) X.v = C.map((c) => c.v).join(', '); else if (C.length > 1) { const p = C.find((c) => c.p === o.pick[k]); X.v = (p || C[0]).v; X.need = !p; X.picked = !!p; } else X.v = C[0] ? C[0].v : '';
+      if (X.need) M.open++;
+      const ok = D.length, w = C[0] ? C[0].who.filter((n) => D.some((d) => d.nick === n)) : [];
+      X.note = X.typed ? '' : X.many ? C.length + ' BLs' : C.length > 1 ? (X.need ? 'Does not match' : 'You chose this') : !C[0] ? 'Not found, type it' : C[0].soft ? 'Read by Groq, check it' : w.length > 1 && w.length === ok ? 'Same on ' + (ok === 2 ? 'both' : 'all ' + ok) : w.length > 1 ? 'Same on ' + rjJoin9281(w) : ok > 1 ? 'From the ' + w[0] : '';
+      X.tone = X.need || (C[0] && C.length === 1 && C[0].soft && !X.typed) || (!C[0] && !X.typed) ? 'w' : 'ok';
+    });
+    if (o.job.mode === 'sea') {
+      const E = [], docs = D.filter((d) => d.F.cns.length || (d.Q && d.Q.cns && d.Q.cns.length));
+      const put = (c, who, soft) => { const n = c.n.length === 10 ? c.n + blCdWant921(c.n) : c.n, made = c.made || c.n.length === 10; const h = E.find((x) => x.n.slice(0, 10) === n.slice(0, 10));
+        if (h) { if (!h.made && !made && h.n !== n) { if (soft) return; const good = cnOk928(n) && !cnOk928(h.n); h.alt = (h.alt || []).concat(good ? h.who.map((w) => [h.n, w]) : [[n, who]]); if (!good) return; h.n = n; h.who = [who]; } if (!h.who.includes(who)) h.who.push(who); if (h.made && !made) { h.n = n; h.made = false; } if (!h.s) h.s = c.s || ''; if (!soft) h.soft = false; } else E.push({ n, s: c.s || '', made, who: [who], soft: !!soft }); };
+      D.forEach((d) => { d.F.cns.forEach((c) => put(c, d.nick)); ((d.Q && d.Q.cns) || []).forEach((c) => { const mine = d.F.cns; if (mine.length && mine.every((x) => cnOk928(x.n)) && !mine.some((x) => x.n.slice(0, 10) === c.n.slice(0, 10))) return; put(c, d.nick, true); }); });
+      // a number that is nearly another one, on another paper: which is right?
+      const used = new Set();
+      E.forEach((a, i) => { if (used.has(a)) return; const G = [a]; E.forEach((b, q) => { if (q > i && !used.has(b) && blLev919(a.n, b.n) <= 2 && !b.who.some((w) => a.who.includes(w))) G.push(b); }); if (G.length > 1) { G.forEach((g) => used.add(g)); G.sort((x, y) => cnOk928(y.n) - cnOk928(x.n) || y.who.length - x.who.length); const key = G.map((g) => g.n.slice(0, 10)).sort().join('|'), p = G.find((g) => g.n === o.cpick[key]); M.clash.push({ key, G, p }); if (!p) M.open++; G.filter((g) => g !== (p || G[0])).forEach((g) => { g.drop = true; }); (p || G[0]).clash = key; (p || G[0]).s = (p || G[0]).s || (G.find((g) => g.s) || {}).s || ''; } });
+      M.cns = E.filter((x) => !x.drop).map((x) => Object.assign(x, { key: x.n.slice(0, 10) })).filter((x) => !o.coff[x.key]);
+      M.cns.forEach((x) => { if (o.cedit[x.key] !== undefined) { x.n = o.cedit[x.key]; x.typed = true; } const w = x.who.filter((n) => docs.some((d) => d.nick === n)); x.note = x.typed || x.clash || x.alt || docs.length < 2 ? (x.soft && !x.typed ? 'Read by Groq, check it' : '') : w.length === docs.length ? 'Same on ' + (docs.length === 2 ? 'both' : 'all ' + docs.length) : 'Only on the ' + rjJoin9281(w); x.tone = !x.typed && (x.soft || (!x.alt && docs.length > 1 && w.length < docs.length)) ? 'w' : 'ok'; });
+      o.cadd.forEach((n, i) => M.cns.push({ n, s: '', key: '+' + i, add: i, who: [], note: '' }));
+    }
+    const V = new Map(); D.forEach((d) => { const v = d.F.vessel || (d.Q && d.Q.vessel) || ''; if (v) { const k = plain9281(v); if (!V.has(k)) V.set(k, v); } }); M.vessel = [...V.values()];
+    // the BL's own place of delivery is not the discharge port: offer it as the FPOD
+    const j = findJob(o.no) || o.job; M.fpod = '';
+    if (canHaul928(j) && !j.fpod) { const d = D.find((x) => x.kind === 'bl' && x.F.dlv && plain9281(x.F.dlv) !== plain9281(x.F.pod) && plain9281(x.F.dlv) !== plain9281(j.pod)); if (d && (d.F.pod || j.pod)) M.fpod = d.F.dlv; }
+    return M;
+  }
+  function rjWarn928(o, M) {   // the papers against the job
+    const j = findJob(o.no) || o.job, W = [], have = blList98(j.blNo), rec = state.dns927[keyOf(j)], old = ((rec && rec[1].boxes) || []).map((b) => plain9281(b.n)).filter((n) => n.length > 9), L = M.cns.filter((c) => c.n);
+    const shares = (d) => d.F.cns.some((c) => old.some((n) => n.slice(0, 10) === c.n.slice(0, 10)) || M.D.some((x) => x !== d && x.F.cns.some((q) => q.n.slice(0, 10) === c.n.slice(0, 10)) && have.some((b) => plain9281(b).length > 4 && plain9281(x.T).includes(plain9281(b)))));
+    if (have.length) {
+      const off = M.D.filter((d) => { const T = plain9281(d.T + (d.Q ? ' ' + d.Q.bl : '')); return T.length > 60 && !have.some((x) => plain9281(x).length > 4 && T.includes(plain9281(x))) && !shares(d); });
+      if (off.length) W.push(['bad', 'The job’s ' + blWord98(j) + ' no. ' + (have.length > 2 ? have[0] + ' and ' + (have.length - 1) + ' more are' : have.join(', ') + (have.length > 1 ? ' are' : ' is')) + ' not on the ' + rjJoin9281(off.map((d) => d.nick)) + '. Is it for this job?']);
+    }
+    if (old.length && L.length && !L.some((c) => old.some((n) => n.slice(0, 10) === c.n.slice(0, 10)))) W.push(['bad', 'None of the job’s containers are on ' + (M.D.length > 1 ? 'these papers.' : 'this paper.')]);
+    const n = (j.c20 || 0) + (j.c40 || 0); if (n && L.length && L.length !== n && !M.clash.some((c) => !c.p)) W.push(['chk', L.length + (L.length === 1 ? ' container' : ' containers') + ' on the ' + (M.D.length > 1 ? 'papers' : 'paper') + ', ' + n + ' on the job']);
+    if (j.c20 && j.c40 && L.some((c) => !c.s && !c.typed && c.add === undefined && !old.some((n) => n.slice(0, 10) === c.n.slice(0, 10)))) W.push(['chk', 'The ' + (M.D.length > 1 ? 'papers do' : 'paper does') + ' not say which are 20′ and 40′. Check the sizes on the delivery note.']);
+    const dv = M.f.valid && M.f.valid.v && !M.f.valid.need ? parseDate(M.f.valid.v) : null; if (dv) { const d = days(today0(), dv); if (d < 0) W.push(['bad', 'This DO has expired. It may need an extension.']); else if (d === 0) W.push(['chk', 'This DO is valid until today.']); }
+    M.cns.forEach((c) => { if (c.alt && !c.typed) W.push(['chk', rjSays9281([...new Set(c.alt.map((x) => x[1]))]) + c.alt[0][0] + '. ' + (cnOk928(c.n) ? 'Its last digit is wrong, so ' + c.n + ' from the ' + c.who[0] + ' is used.' : 'Check the number: the ' + c.who[0] + ' says ' + c.n + '.')]); });
+    o.docs.forEach((d) => { if (d.note) W.push(['chk', d.note]); });
     return W;
   }
-  function rjFields928(o) {   // [key, label, value kind, what the job has now]
-    const j = findJob(o.no) || o.job, rec = state.dns927[keyOf(j)], D = rec ? rec[1] : {};
-    return { bl: [['bl', blWord98(j) + ' NO.', blList98(j.blNo).join(', ')]], do: [['dn', 'DO NO.', D.dn || ''], ['valid', 'DO VALID TILL', j.doValid ? fmt(j.doValid, true) : '']], boe: [['be', 'BOE NO.', D.be || '']] }[o.kind];
-  }
-  function rjOpen928(no, file) {
+
+  // ----- the box
+  function rjOpen928(no, files) {
     const j = findJob(no); if (!j || !canEditJob(j) || j.closed || !canEdit() || j.mode === 'misc') return;
     closeOverlays(true); if (RJ928.o) rjClose928(true);
     const w = document.createElement('div'); w.className = 'rj928w'; w.id = 'rj928';
-    w.innerHTML = '<div class="rj928s" data-rj928="close"></div><section class="rj928" role="dialog" aria-modal="true" aria-labelledby="rjT" tabindex="-1"></section>';
+    w.innerHTML = '<div class="rj928s" data-rj928="close"></div><section class="rj928 bx9281" role="dialog" aria-modal="true" aria-labelledby="rjT" tabindex="-1"></section>';
     document.body.appendChild(w); document.body.classList.add('is-rj928');
-    RJ928.o = { no: j.jobNo, job: j, el: w, st: 'pick', err: '', note: '', V: {}, cns: [], off: {}, T: '', back: document.activeElement };
+    RJ928.o = { no: j.jobNo, job: j, el: w, docs: [], edit: {}, pick: {}, cpick: {}, cedit: {}, coff: {}, cadd: [], fp: false, fpd: '', ask: false, busy: false, back: document.activeElement };
     rjDraw928(); $('.rj928', w).focus({ preventScroll: true });
-    if (file) rjRead928(file);
+    if (files) rjAdd9281(files.length === undefined ? [files] : files);
   }
+  const rjDirty9281 = (o) => !!o && (o.docs.some((d) => d.st !== 'err') || o.cadd.length > 0);
+  function rjTryClose9281() { const o = RJ928.o; if (!o) return; if (rjDirty9281(o) && !o.ask) { o.ask = true; rjDraw928(); const b = $('[data-rj928="stay"]', o.el); if (b) b.focus(); return; } if (o.ask) { o.ask = false; rjDraw928(); return; } rjClose928(); }
   function rjClose928(now) {
-    const o = RJ928.o; if (!o) return; RJ928.o = null; RJ928.run++; document.body.classList.remove('is-rj928');
+    const o = RJ928.o; if (!o) return; RJ928.o = null; document.body.classList.remove('is-rj928');
     if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) o.el.remove(); else { o.el.classList.add('is-out'); setTimeout(() => o.el.remove(), 190); }
     const b = o.back && document.contains(o.back) ? o.back : $('#view [data-rj928="open"]'); if (b) b.focus({ preventScroll: true });
   }
+  const rjFile9281 = (cls, inner) => '<label class="' + cls + '"><input type="file" accept="application/pdf,image/*" multiple data-rj-file aria-label="Add documents">' + inner + '</label>';
   function rjDraw928() {
     const o = RJ928.o; if (!o) return;
-    const sec = $('.rj928', o.el), body0 = $('.rj-b', sec), y = body0 ? body0.scrollTop : 0;
-    let body = '', foot = '';
-    if (o.st === 'pick') {
-      body = (o.err ? '<div class="rj-w is-bad" role="alert">' + icon('alert', 15) + '<span>' + esc(o.err) + '</span></div>' : '') +
-        '<label class="rj-drop"><input type="file" accept="application/pdf,image/*" data-rj-file><span class="rj-dic">' + icon('scan928', 30) + '</span><b>' + (isTouch() ? 'Choose a PDF or take a photo' : 'Drop a PDF or photo here') + '</b><span>' + (isTouch() ? 'One document at a time' : 'or click to choose · one document at a time') + '</span></label>' +
-        '<div class="rj-what">' + [['BL', 'BL no. · containers · vessel'], ['DO', 'DO no. · validity · containers'], ['ED / BOE', 'BOE no. · containers']].map((x) => '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
-      foot = '<span>NOTHING IS SAVED BEFORE YOU CONFIRM</span>';
-    } else if (o.st === 'read') {
-      body = '<div class="rj-run"><span class="rj-page" aria-hidden="true"><i></i><i></i><i></i><i></i><em></em></span><b class="rj-say" role="status">' + esc(o.say) + '</b><span>' + esc(o.file) + '</span></div>';
-      foot = '<span>NOTHING IS SAVED BEFORE YOU CONFIRM</span><button type="button" class="btn-ghost" data-rj928="again">Cancel</button>';
+    const sec = $('.rj928', o.el), body0 = $('.rj-b', sec), y = body0 ? body0.scrollTop : 0, act = document.activeElement, foc = act && o.el.contains(act) ? act.id : '', sel = foc && act.selectionStart, now = findJob(o.no) || o.job;
+    const M = o.M = rjModel9281(o), reading = o.docs.some((d) => d.st === 'wait' || d.st === 'read'), any = M.D.length > 0;
+    let body = '';
+    if (!o.docs.length) {
+      body = rjFile9281('rj-drop', '<span class="rj-dic">' + icon('scan928', 28) + '</span><b>' + (isTouch() ? 'Choose the papers or take a photo' : 'Drop the papers here') + '</b><span>' + (isTouch() ? 'One or several together' : 'or click to choose. One or several together.') + '</span>') +
+        '<div class="rj-what">' + [['BL', 'BL no., containers, place of delivery'], ['DO', 'DO no., validity, containers'], ['ED / BOE', 'BOE no., containers']].map((x) => '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
     } else {
-      const src = (x) => (x.src ? '<em class="rj-src' + (x.chk ? ' is-chk' : '') + '">' + (x.chk ? 'CHECK · ' : '') + RJSRC928[x.src] + '</em>' : '<em class="rj-src is-none">NOT FOUND · TYPE IT</em>');
-      const F = rjFields928(o).map(([k, label, now]) => { const x = o.V[k] || { v: '' };
-        return '<div class="rj-f"><label for="rj_' + k + '"><span>' + esc(label) + '</span>' + src(x) + '</label><input id="rj_' + k + '" data-rj-f="' + k + '"' + (k === 'valid' ? ' type="date"' : ' type="text" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"') + ' value="' + esc(x.v) + '">' +
-          (x.alt ? '<button type="button" class="rj-alt" data-rj928="alt" data-k="' + k + '">Groq reads <b>' + esc(k === 'valid' ? fmt(parseDate(x.alt), true) : x.alt) + '</b> · use it</button>' : '') +
-          (now ? '<small class="rj-now">ON THE JOB NOW: ' + esc(now) + '</small>' : '') + '</div>'; }).join('');
-      const bad = (c) => c.n && !cnOk928(c.n);
-      const boxes = (o.job.mode !== 'sea' ? '' : '<div class="rj-k">CONTAINERS <b>' + o.cns.filter((c) => c.n).length + '</b></div><div class="rj-cs">' + o.cns.map((c, i) => '<div class="rj-c' + (bad(c) ? ' is-bad' : '') + '"><input data-rj-c="' + i + '" value="' + esc(c.n) + '" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Container ' + (i + 1) + '">' + (c.s ? '<span>' + c.s + '′</span>' : '') + '<i title="' + (bad(c) ? 'The last digit does not fit this number' : 'The last digit is right') + '">' + (bad(c) ? '!' : IOK926) + '</i><button type="button" data-rj928="cn-x" data-i="' + i + '" aria-label="Leave out ' + esc(c.n || 'this container') + '">' + icon('close', 11) + '</button></div>').join('') + '<button type="button" class="rj-add" data-rj928="cn-add">' + icon('plus', 12) + 'Container</button></div>' +
-        (o.cns.some((c) => c.made) ? '<p class="rj-hint">This paper prints the numbers without the last digit. EWS worked it out.</p>' : ''));
-      const W = rjWarn928(o);
-      body = '<div class="rj-kind" role="tablist" aria-label="Kind of document">' + Object.keys(RJK928).map((k) => '<button type="button" role="tab" aria-selected="' + (k === o.kind) + '" class="' + (k === o.kind ? 'is-on' : '') + '" data-rj928="kind" data-k="' + k + '">' + RJK928[k][0] + '</button>').join('') + '<span title="' + esc(o.file) + '">' + esc(o.file) + '</span></div>' +
-        W.map((w) => '<div class="rj-w is-' + w[0] + '">' + (w[0] === 'ok' ? IOK926 : icon('alert', 15)) + '<span>' + esc(w[1]) + '</span></div>').join('') +
-        '<div class="rj-g' + (o.kind === 'do' ? ' is-2' : '') + '">' + F + '</div>' + (o.kind !== 'boe' && o.V.vessel.v ? '<div class="rj-ves"><span>VESSEL</span><b>' + esc(o.V.vessel.v) + '</b><small>SHOWN ONLY · NOT KEPT ON THE JOB</small></div>' : '') + boxes;
-      foot = '<span>KEPT ON THE JOB AND ITS DELIVERY NOTE</span><button type="button" class="btn-ghost" data-rj928="again">Another document</button><button type="button" class="btn-brutal" data-rj928="save">CORRECT · SAVE</button>';
+      const tile = (d) => '<div class="rj-t is-' + d.st + '"><i aria-hidden="true">' + (d.st === 'ok' ? IOK926 : d.st === 'err' ? '!' : '') + '</i><span>' + (d.st === 'ok' ? '<select data-rj-kind="' + d.id + '" aria-label="Kind of ' + esc(d.name) + '">' + Object.keys(RJK928).map((k) => '<option value="' + k + '"' + (k === d.kind ? ' selected' : '') + '>' + (k === d.kind && d.nick ? d.nick.replace(/^BOE/, 'ED / BOE') : RJK928[k][0]) + '</option>').join('') + '</select>' : '<b data-rj-say="' + d.id + '" role="status">' + esc(d.st === 'err' ? 'Not read' : d.say) + '</b>') + '<small title="' + esc(d.name) + '">' + esc(d.name.replace(/\.(pdf|jpe?g|png|webp|heic|heif)$/i, '')) + '</small></span><button type="button" data-rj928="doc-x" data-i="' + d.id + '" aria-label="Remove ' + esc(d.name) + '">' + icon('close', 10) + '</button></div>';
+      body = '<div class="rj-ts">' + o.docs.map(tile).join('') + (o.docs.length < RJMAX9281 ? rjFile9281('rj-more', icon('plus', 13) + '<span>Add documents</span>') : '') + '</div>' +
+        o.docs.filter((d) => d.st === 'err').map((d) => '<div class="rj-w is-bad" role="alert">' + icon('alert', 15) + '<span><b>' + esc(d.name) + '</b> ' + esc(d.err) + '</span></div>').join('');
+      if (any) {
+        body += rjWarn928(o, M).map((w) => '<div class="rj-w is-' + w[0] + '">' + icon('alert', 15) + '<span>' + esc(w[1]) + '</span></div>').join('');
+        const rec = state.dns927[keyOf(now)], N = rec ? rec[1] : {}, has = { bl: blList98(now.blNo).join(', '), dn: N.dn || '', be: N.be || '', valid: now.doValid ? iso(now.doValid) : '' };
+        const lab = { bl: blWord98(now) + ' no.', be: 'BOE no.', dn: 'DO no.', valid: 'DO valid till' }, show = (k, v) => (k === 'valid' ? fmt(parseDate(v), true) : v);
+        const note = (x) => (x.note ? '<u class="' + (x.tone === 'w' ? 'w' : '') + '">' + (x.tone === 'w' ? '' : IOK926) + esc(x.note) + '</u>' : '');
+        body += '<div class="rj-g">' + ['bl', 'be', 'dn', 'valid'].filter((k) => M.f[k]).map((k) => { const x = M.f[k], h = has[k], isOld = h && (k === 'bl' ? !blList98(x.v).every((v) => blList98(now.blNo).includes(v)) : h !== x.v);
+          return '<div class="rj-f' + (x.tone === 'w' ? ' is-w' : '') + '"><label for="rj_' + k + '"><span>' + esc(lab[k]) + '</span>' + note(x) + '</label><input id="rj_' + k + '" data-rj-f="' + k + '"' + (k === 'valid' ? ' type="date"' : ' type="text" maxlength="' + (x.many ? 200 : 40) + '" autocomplete="off" autocapitalize="characters" spellcheck="false"') + ' value="' + esc(x.v) + '">' +
+            (x.C.length > 1 && !x.many && !x.typed ? '<div class="rj-q">' + x.C.map((c) => '<button type="button" class="' + (x.picked && c.v === x.v ? 'is-on' : '') + '" data-rj928="pick" data-k="' + k + '" data-v="' + esc(c.p) + '"><b>' + esc(show(k, c.v)) + '</b><span>' + esc(rjJoin9281(c.who).replace(/^./, (z) => z.toUpperCase())) + '</span></button>').join('') + '</div>' : '') +
+            (isOld ? '<small class="rj-now">On the job now: ' + esc(show(k, h)) + (k === 'bl' ? '. This one is added.' : '. This one replaces it.') + '</small>' : '') + '</div>'; }).join('') + '</div>';
+        if (M.fpod) body += '<div class="rj-fp' + (o.fp ? ' is-on' : '') + '"><span class="rj-fpi">' + icon('truck', 16) + '</span><p><b>FPOD: ' + esc(M.fpod) + '</b><span>' + (o.fp ? 'Type the transit days from ' + esc(nice(now.pod || 'the port')) + '.' : 'The place of delivery on the BL. Add it to the job?') + '</span></p>' + (o.fp ? '<label><input type="number" id="rj_fpd" data-rj-fpd min="0" max="60" step="1" inputmode="numeric" value="' + esc(o.fpd) + '" aria-label="Transit days"><span>days</span></label><button type="button" class="btn-ghost" data-rj928="fp">Remove</button>' : '<button type="button" class="btn-ghost" data-rj928="fp">Add FPOD</button>') + '</div>';
+        if (now.mode === 'sea') {
+          const bad = (c) => c.n && !cnOk928(c.n);
+          body += '<div class="rj-k">Containers<i>' + M.cns.filter((c) => c.n).length + '</i><button type="button" class="rj-add" data-rj928="cn-add">' + icon('plus', 12) + 'Container</button></div><div class="rj-cs">' + M.cns.map((c, i) => '<div class="rj-c' + (bad(c) || c.clash && M.clash.some((q) => q.key === c.clash && !q.p) ? ' is-bad' : '') + '"><label for="rj_c' + i + '"><span>Container ' + (i + 1) + '</span>' + (bad(c) ? '<u class="w">The last digit does not fit</u>' : c.clash && M.clash.some((q) => q.key === c.clash && !q.p) ? '<u class="w">Does not match</u>' : note(c)) + '</label><div><input id="rj_c' + i + '" data-rj-c="' + i + '" value="' + esc(c.n) + '" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">' + (c.s ? '<span>' + c.s + '′</span>' : '') + '<button type="button" data-rj928="cn-x" data-i="' + i + '" aria-label="Leave out ' + esc(c.n || 'this container') + '">' + icon('close', 11) + '</button></div></div>').join('') + '</div>' +
+            M.clash.map((q) => { const n0 = q.G[0].n; let at = 11; q.G.forEach((g) => { let z = 0; while (z < 11 && g.n[z] === n0[z]) z++; if (z < at && g !== q.G[0]) at = z; }); const cut = Math.max(0, Math.min(at, 8));
+              return '<div class="rj-x9"><p>' + q.G.map((g, i) => (i ? rjSays9281(g.who).replace(/^/, '') : rjSays9281(g.who)) + g.n).join(', ') + '. Which is right?</p>' + q.G.map((g) => '<button type="button" class="' + (q.p === g ? 'is-on' : '') + '" data-rj928="cpick" data-k="' + esc(q.key) + '" data-v="' + g.n + '" aria-label="' + g.n + '">' + (cut ? '…' : '') + g.n.slice(cut) + '</button>').join('') + '</div>'; }).join('') +
+            (M.cns.some((c) => c.made) ? '<p class="rj-hint">The paper prints these numbers without the last digit. EWS worked it out.</p>' : '');
+        }
+        if (M.vessel.length) body += '<p class="rj-ves">Vessel <b>' + esc(M.vessel.join(' / ')) + '</b><span>Shown only, not kept on the job</span></p>';
+      }
     }
-    sec.innerHTML = '<header class="rj-h"><span class="rj-ic">' + icon('scan928', 18) + '</span><div><h2 id="rjT">' + (o.st === 'ask' ? 'Correct?' : 'Read a document') + '<em>BETA</em></h2><p>' + esc(o.no + (o.job.customer ? ' · ' + o.job.customer : '')) + '</p></div><button type="button" class="rj-x" data-rj928="close" aria-label="Close">' + icon('close', 14) + '</button></header><div class="rj-b">' + body + '</div><footer class="rj-ft">' + foot + '</footer>';
+    const foot = o.ask ? '<p class="is-ask">Close without saving? What was read will be lost.</p><button type="button" class="btn-ghost" data-rj928="leave">Close without saving</button><button type="button" class="btn-brutal" data-rj928="stay">KEEP WORKING</button>'
+      : '<p>' + (reading ? 'Reading. You can add more papers meanwhile.' : any && M.open ? 'Choose the right one where the papers differ.' : 'Nothing is saved until you confirm.') + '</p>' + (o.docs.length ? '<button type="button" class="btn-ghost" data-rj928="close">Cancel</button><button type="button" class="btn-brutal" data-rj928="save"' + (reading || !any ? ' disabled' : '') + '>SAVE TO JOB</button>' : '');
+    sec.innerHTML = '<header class="bx-h"><span class="bx-ic">' + icon('scan928', 19) + '</span><div><h2 id="rjT">Auto-fill<em>BETA</em></h2><p>' + esc(o.no + (o.job.customer ? ' · ' + o.job.customer : '')) + '</p></div><button type="button" class="bx-x" data-rj928="close" aria-label="Close">' + icon('close', 14) + '</button></header><div class="rj-b">' + body + '</div><footer class="bx-ft">' + foot + '</footer>';
     $('.rj-b', sec).scrollTop = y;
+    const f = foc && document.getElementById(foc); if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(sel, sel); } catch (e) { /* a date */ } }
   }
   function rjSave928() {
     const o = RJ928.o, j = o && findJob(o.no); if (!j || !canEditJob(j)) return;
-    const say = (m, sel) => { toast(m, { error: true }); const el = $(sel, o.el); if (el) el.focus(); }, V = o.V, tidy = (x) => String(x || '').replace(/\s+/g, ' ').trim().toUpperCase();
-    const ch = {}, rec = state.dns927[keyOf(j)], D = rec ? copy927(rec[1]) : { dn: '', be: '', boxes: [], trucks: [] }, was = JSON.stringify(D);
-    if (o.kind === 'bl') { const v = tidy(V.bl.v), L = blList98(j.blNo); if (v) { const bad = blBad98(v); if (bad) { say(bad, '#rj_bl'); return; } if (!L.includes(v)) { if (L.length > 19) { say('Up to 20 numbers per job.', '#rj_bl'); return; } ch.blNo = L.concat(v).join(', '); } } }
-    if (o.kind === 'do') { D.dn = tidy(V.dn.v) || D.dn; if (V.valid.v && V.valid.v !== (j.doValid ? iso(j.doValid) : '')) { if (!/^\d{4}-\d{2}-\d{2}$/.test(V.valid.v)) { say('Choose the date.', '#rj_valid'); return; } ch.doValid = V.valid.v; } }
-    if (o.kind === 'boe') D.be = tidy(V.be.v) || D.be;
+    const M = o.M = rjModel9281(o), say = (m, sel) => { toast(m, { error: true }); const el = $(sel, o.el); if (el) el.focus(); }, tidy = (x) => String(x || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    if (M.open) { const k = Object.keys(M.f).find((x) => M.f[x].need); say('The papers differ. Tap the right one first.', k ? '.rj-q button' : '.rj-x9 button'); return; }
+    const ch = {}, rec = state.dns927[keyOf(j)], D = rec ? copy927(rec[1]) : { dn: '', be: '', boxes: [], trucks: [] }, was = JSON.stringify(D), F = M.f;
+    if (F.bl) { const L = blList98(j.blNo), A = blList98(F.bl.v).map(tidy).filter((v) => v && !L.includes(v)), bad = A.map(blBad98).find(Boolean); if (bad) { say(bad, '#rj_bl'); return; } if (A.length) { if (L.length + A.length > 20) { say('Up to 20 numbers per job.', '#rj_bl'); return; } ch.blNo = L.concat(A).join(', '); } }
+    if (F.dn) D.dn = tidy(F.dn.v) || D.dn;
+    if (F.valid && F.valid.v && F.valid.v !== (j.doValid ? iso(j.doValid) : '')) { if (!/^\d{4}-\d{2}-\d{2}$/.test(F.valid.v)) { say('Choose the date.', '#rj_valid'); return; } ch.doValid = F.valid.v; }
+    if (F.be) D.be = tidy(F.be.v) || D.be;
+    if (M.fpod && o.fp) { if (o.fpd !== '' && !(/^\d{1,2}$/.test(o.fpd) && +o.fpd <= 60)) { say('Enter the days, 0 to 60.', '#rj_fpd'); return; } ch.fpod = M.fpod; if (o.fpd !== '') ch.haulDays = String(+o.fpd); }
     if (j.mode === 'sea') {
-      const L = o.cns.map((c) => ({ n: tidy(c.n).replace(/[^A-Z0-9]/g, ''), s: c.s })).filter((c) => c.n);
-      const k = L.findIndex((c) => !/^[A-Z]{4}\d{7}$/.test(c.n)); if (k > -1) { say(L[k].n + ' is not a container number (4 letters and 7 digits).', '[data-rj-c="' + o.cns.findIndex((c) => tidy(c.n).replace(/[^A-Z0-9]/g, '') === L[k].n) + '"]'); return; }
+      const L = M.cns.map((c, i) => ({ n: plain9281(c.n), s: c.s, i })).filter((c) => c.n);
+      const k = L.find((c) => !/^[A-Z]{4}\d{7}$/.test(c.n)); if (k) { say(k.n + ' is not a container number (4 letters and 7 digits).', '#rj_c' + k.i); return; }
       if (L.length) D.boxes = dnBoxes927(j, D.boxes);
       L.forEach((c) => {
-        const s = c.s ? c.s + '′' : '', same = D.boxes.find((b) => String(b.n || '').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 10) === c.n.slice(0, 10));
+        const s = c.s ? c.s + '′' : '', same = D.boxes.find((b) => plain9281(b.n).slice(0, 10) === c.n.slice(0, 10));
         if (same) { same.n = c.n; return; }
         const free = D.boxes.find((b) => !b.n && s && b.s === s) || D.boxes.find((b) => !b.n && (!s || !b.s));
         if (free) free.n = c.n; else if (D.boxes.length < 40) D.boxes.push({ n: c.n, s });
@@ -13298,9 +13448,10 @@
     }
     const dn = JSON.stringify(D) !== was, some = Object.keys(ch).length;
     if (!dn && !some) { toast('Nothing new to save. The job has these already.'); rjClose928(); return; }
+    const what = M.D.length === 1 ? RJK928[M.D[0].kind][1] : M.D.length + ' papers';
     rjClose928();
     if (dn) dnSave927(j, D);
-    if (some) saveJob(j.jobNo, ch, { toast: RJK928[o.kind][1] + ' saved to ' + j.jobNo, undo: false }); else toast(RJK928[o.kind][1] + ' saved to ' + j.jobNo);
+    if (some) saveJob(j.jobNo, ch, { toast: what + ' saved to ' + j.jobNo, undo: false }); else toast(what + ' saved to ' + j.jobNo);
   }
   document.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('[data-rj928]'); if (!b || !state.signedIn) return;
@@ -13308,21 +13459,29 @@
     const a = b.dataset.rj928, o = RJ928.o;
     if (a === 'open') { rjOpen928(b.dataset.no); return; }
     if (!o) return;
-    if (a === 'close') rjClose928();
-    else if (a === 'again') { RJ928.run++; Object.assign(o, { st: 'pick', err: '', note: '' }); rjDraw928(); }
+    if (a === 'close') rjTryClose9281();
+    else if (a === 'leave') rjClose928();
+    else if (a === 'stay') { o.ask = false; rjDraw928(); $('.rj928', o.el).focus({ preventScroll: true }); }
     else if (a === 'save') rjSave928();
-    else if (a === 'kind') { if (o.kind !== b.dataset.k) { o.kind = b.dataset.k; rjMerge928(o); rjDraw928(); } }
-    else if (a === 'alt') { const x = o.V[b.dataset.k]; x.v = x.alt; x.alt = ''; x.src = 'groq'; x.chk = false; rjDraw928(); }
-    else if (a === 'cn-x') { o.cns.splice(+b.dataset.i, 1); rjDraw928(); }
-    else if (a === 'cn-add') { o.cns.push({ n: '', s: '', src: '' }); rjDraw928(); const L = $$('[data-rj-c]', o.el); L[L.length - 1].focus(); }
+    else if (a === 'pick') { o.pick[b.dataset.k] = b.dataset.v; rjDraw928(); }
+    else if (a === 'cpick') { o.cpick[b.dataset.k] = b.dataset.v; rjDraw928(); }
+    else if (a === 'fp') { o.fp = !o.fp; rjDraw928(); if (o.fp) { const f = $('#rj_fpd', o.el); if (f) f.focus(); } }
+    else if (a === 'doc-x') { o.docs = o.docs.filter((d) => d.id !== +b.dataset.i); rjDraw928(); rjNext9281(); }
+    else if (a === 'cn-x') { const c = o.M.cns[+b.dataset.i]; if (c.add !== undefined) o.cadd.splice(c.add, 1); else o.coff[c.key] = 1; rjDraw928(); }
+    else if (a === 'cn-add') { o.cadd.push(''); rjDraw928(); const L = $$('[data-rj-c]', o.el); L[L.length - 1].focus(); }
   }, true);
   document.addEventListener('input', (e) => {
     const o = RJ928.o, t = e.target; if (!o || !t.closest || !t.closest('#rj928')) return;
-    if (t.dataset.rjF) { o.V[t.dataset.rjF].v = t.value; return; }
-    if (t.dataset.rjC !== undefined) { const c = o.cns[+t.dataset.rjC]; c.n = t.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); c.made = false; const r = t.closest('.rj-c'), bad = !!c.n && !cnOk928(c.n); r.classList.toggle('is-bad', bad); const i = $('i', r); i.innerHTML = bad ? '!' : IOK926; i.title = bad ? 'The last digit does not fit this number' : 'The last digit is right'; }
+    if (t.dataset.rjF) { o.edit[t.dataset.rjF] = t.value; const r = t.closest('.rj-f'); r.classList.remove('is-w'); $$('label u, .rj-q', r).forEach((x) => x.remove()); return; }
+    if (t.dataset.rjFpd !== undefined) { o.fpd = t.value.trim(); return; }
+    if (t.dataset.rjC !== undefined) { const c = o.M.cns[+t.dataset.rjC], n = plain9281(t.value); if (c.add !== undefined) o.cadd[c.add] = n; else o.cedit[c.key] = n; c.n = n; const r = t.closest('.rj-c'), bad = !!n && !cnOk928(n), u = $('label u', r); r.classList.toggle('is-bad', bad); if (u) u.remove(); if (bad) $('label', r).insertAdjacentHTML('beforeend', '<u class="w">The last digit does not fit</u>'); }
   });
-  document.addEventListener('change', (e) => { const t = e.target; if (RJ928.o && t.matches && t.matches('[data-rj-file]') && t.files && t.files[0]) rjRead928(t.files[0]); });
-  // a file dropped on the job page opens the reader with it
+  document.addEventListener('change', (e) => {
+    const t = e.target, o = RJ928.o; if (!o || !t.matches) return;
+    if (t.matches('[data-rj-file]') && t.files && t.files.length) { const L = [...t.files]; t.value = ''; rjAdd9281(L); }
+    else if (t.matches('[data-rj-kind]')) { const d = o.docs.find((x) => x.id === +t.dataset.rjKind); if (d) { d.kind = t.value; d.F = rules928(d.T, d.kind, d.rows); rjDraw928(); } }
+  });
+  // papers dropped on the job page open the box with them
   const rjDropJob928 = (e) => {
     if (!state.signedIn || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return '';
     if (RJ928.o) return RJ928.o.no;
@@ -13330,18 +13489,152 @@
     return j && canEdit() && canEditJob(j) && !j.closed && j.mode !== 'misc' ? j.jobNo : '';
   };
   document.addEventListener('dragover', (e) => { const no = rjDropJob928(e); if (!no) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; document.body.classList.add('is-rjdrop'); clearTimeout(RJ928.t); RJ928.t = setTimeout(() => document.body.classList.remove('is-rjdrop'), 180); });
-  document.addEventListener('drop', (e) => { const no = rjDropJob928(e); if (!no) return; e.preventDefault(); document.body.classList.remove('is-rjdrop'); const f = e.dataTransfer.files[0]; if (!f) return; if (RJ928.o) { if (RJ928.o.st !== 'read') rjRead928(f); } else rjOpen928(no, f); });
+  document.addEventListener('drop', (e) => { const no = rjDropJob928(e); if (!no) return; e.preventDefault(); document.body.classList.remove('is-rjdrop'); const L = [...e.dataTransfer.files]; if (!L.length) return; if (RJ928.o) rjAdd9281(L); else rjOpen928(no, L); });
   document.addEventListener('keydown', (e) => {
     const o = RJ928.o; if (!o) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); rjClose928(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); rjTryClose9281(); return; }
     if (e.key === 'Tab') {
-      const L = $$('button:not([disabled]), input', $('.rj928', o.el)).filter((x) => x.offsetParent !== null || x.matches('[data-rj-file]')), a = document.activeElement, inn = o.el.contains(a) && L.includes(a);
+      const L = $$('button:not([disabled]), input, select', $('.rj928', o.el)).filter((x) => x.offsetParent !== null || x.matches('[data-rj-file]')), a = document.activeElement, inn = o.el.contains(a) && L.includes(a);
       if (e.shiftKey && (!inn || a === L[0])) { e.preventDefault(); L[L.length - 1].focus(); } else if (!e.shiftKey && (!inn || a === L[L.length - 1])) { e.preventDefault(); L[0].focus(); }
       return;
     }
     e.stopPropagation();
   }, true);
-  window.addEventListener('hashchange', () => { if (RJ928.o) rjClose928(true); });
+  window.addEventListener('hashchange', () => { const o = RJ928.o; if (!o) return; if (rjDirty9281(o)) { o.ask = true; rjDraw928(); } else rjClose928(true); });
+  window.addEventListener('beforeunload', (e) => { if (rjDirty9281(RJ928.o)) { e.preventDefault(); e.returnValue = 'What was read is not saved yet.'; } });
+
+  // =================================================================================================================
+  // v2.9.28.1 (Amal, 23 Dec 2026 — Chambikko): the job page's top · AUTO-FILL for several papers of any line · one style for the
+  // Auto-fill and Delivery note boxes · the voyage in glass with the light of Jebel Ali · navy glass boxes across the app
+  // =================================================================================================================
+  // ---------- 1 · the strip on the job page: BL no. · invoice · discharged on · DO validity · surrender BL, remarks under them ----------
+  const pen9281 = (act, label) => '<button type="button" class="pn9281" data-act="' + act + '" aria-label="' + esc(label) + '" title="Edit">' + icon('edit', 13) + '</button>';
+  const cell9281 = (k, v, s, cls) => '<div class="cb-cell' + (cls ? ' ' + cls : '') + '"><span class="cb-k">' + esc(k.toUpperCase()) + '</span><span class="cb-v">' + v + '</span><span class="cb-s">' + (s || ' ') + '</span></div>';
+  const ago9281 = (n) => (n === 0 ? 'TODAY' : n === 1 ? 'YESTERDAY' : n > 0 ? n + ' DAYS AGO' : 'IN ' + -n + (n === -1 ? ' DAY' : ' DAYS'));
+  const blSub9281 = (j) => { const n = blList98(j.blNo).length; return (n > 1 ? n + ' ' + blWord98(j).toUpperCase() + 'S' : '') + (j.bl ? (n > 1 ? ' · ' : '') + j.bl : ''); };
+  function strip9281(j) {
+    const t0 = today0(), can = canEditJob(j) && !j.closed, no = esc(j.jobNo), C = [];
+    if (j.mode !== 'misc') {   // BL no.: the number copies itself; +9 opens the list
+      const L = blList98(j.blNo), w = blWord98(j), long = L[0] && L[0].length > 18;
+      C.push(cell9281(w + ' NO.', L.length ? '<button type="button" class="bn9281' + (long ? ' is-long' : '') + '" data-blc9281="' + esc(L[0]) + '" title="Copy ' + esc(L[0]) + '" aria-label="' + esc(w + ' no. ' + L[0] + '. Copy') + '">' + esc(L[0]) + '</button>' + (L.length > 1 ? '<button type="button" class="bm9281" data-blm9281="' + no + '" aria-haspopup="dialog" aria-label="' + esc('All ' + L.length + ' ' + w + ' numbers') + '">+' + (L.length - 1) + '</button>' : '') + (can ? pen9281('bl98', 'Edit the ' + w + ' numbers') : '')
+        : can ? '<button type="button" class="ad9281" data-act="bl98">Add ' + esc(w) + ' no.</button>' : '—', esc(blSub9281(j)), 'is-bl9281'));
+    }
+    const s = invOf98(j);
+    if (!(j.mode === 'misc' && !j.costing) && !s.na) {
+      const v = s.value ? { 'INVOICE NOT ISSUED': 'Not issued', 'INVOICE ISSUED': 'Issued', 'SHARED TO CUSTOMER': 'Shared' }[s.value] : 'Not issued', sub = s.open ? (s.value === 'SHARED TO CUSTOMER' ? 'WITH THE CUSTOMER' : 'COSTING DONE') : s.frozen ? 'COSTING UNLOCKED' : 'AWAITING COSTING';
+      C.push(cell9281('INVOICE', canEditJob(j) ? '<button type="button" class="mn9281" data-inv="' + no + '" aria-label="' + esc('Invoice: ' + v + (s.open ? '. Change' : '')) + '">' + v + '</button>' : v, sub, 'is-inv9281'));
+    }
+    if (!j.closed && CLOCK_TYPES923.includes(j.type) && j.eta && j.eta <= t0) {
+      const D = dischOf923(j), on = D && D.at, cf = dischConfirm928(j, D);
+      C.push(cell9281('DISCHARGED ON', canFlag923(j) ? '<button type="button" class="' + (on ? 'mn9281' : 'ad9281') + '" data-dis923="' + no + '" aria-label="' + esc('Discharged on: ' + (on ? fmt(D.at, true) : 'not set') + '. Change') + '">' + (on ? esc(fmt(D.at)) : 'Add date') + '</button>' : on ? esc(fmt(D.at)) : '—', cf || (on ? ago9281(days(D.at, t0)) : 'ARRIVED ' + fmt(j.eta)), 'is-dis9281'));
+    }
+    if (j.cat === 'IMPORT' && j.mode !== 'misc' && (j.doValid || (can && !j.delivery))) {
+      const live = doOn928(j), d = live ? doSay928(j, t0) : null, v = j.doValid ? esc(fmt(j.doValid)) : 'Add date';
+      C.push(cell9281('DO VALID TILL', can ? '<button type="button" class="' + (j.doValid ? 'mn9281' : 'ad9281') + '" data-dov928="' + no + '" aria-label="' + esc('DO valid till ' + (j.doValid ? fmt(j.doValid, true) : 'not set') + '. Change') + '">' + v + '</button>' : v, !j.doValid ? 'NOT SET' : !live ? 'DELIVERED' : d.d < 0 ? 'EXPIRED ' + ago9281(-d.d) : d.d === 0 ? 'LAST DAY' : d.d + (d.d === 1 ? ' DAY LEFT' : ' DAYS LEFT'), 'is-dov9281' + (d && d.red ? ' is-late' : '')));
+    }
+    if (surrOn928(j)) {
+      const S = surrDone928(j), q = (a, t) => '<button type="button" class="sb9281" data-surr928="' + a + '" data-no="' + no + '">' + t + '</button>';
+      if (S) C.push(cell9281('SURRENDER BL', 'Surrendered', fmt(S) + (can ? q('later', 'UNDO') : ''), 'is-sur9281'));
+      else if (j.surr === 'LATER') { const x = surrSay928(j, t0); C.push(cell9281('SURRENDER BL', 'Later' + (can ? '<button type="button" class="cf928" data-surr928="done" data-no="' + no + '">' + IOK926 + 'Mark surrendered</button>' : ''), esc(x.when.toUpperCase()) + (can ? q('off', 'REMOVE') : ''), 'is-sur9281' + (x.red ? ' is-late' : ''))); }
+      else if (can) C.push(cell9281('SURRENDER BL', '<button type="button" class="ad9281" data-surr928="later" data-no="' + no + '">Surrender later</button>', 'FLAGS THE JOB', 'is-sur9281'));
+    }
+    const fill = can && canEdit() && j.mode !== 'misc' ? '<button type="button" class="rj-open928" data-rj928="open" data-no="' + no + '" title="BL, delivery order, ED / BOE. Several together, or drop them on this page">' + icon('scan928', 15) + '<span>Auto-fill</span><em>BETA</em></button>' : '';
+    const rm = j.remarks ? '<div class="vh-remarks rm9281"><span class="cb-k">REMARKS</span><div><p class="vh-rm-text" id="vhRemarks">' + esc(j.remarks) + '</p><button type="button" class="vh-rm-more" data-act="remarks-more" hidden>Show all</button></div>' + (can ? pen9281('remarks93', 'Edit remarks') : '') + '</div>'
+      : can ? '<div class="rm9281"><span class="cb-k">REMARKS</span><div><button type="button" class="ad9281" data-act="remarks93">Add remarks</button></div></div>' : '';
+    if (!C.length && !rm) return '';
+    return '<section class="cost-bar glass st9281" aria-label="Job summary">' + (C.length || fill ? '<div class="sr9281">' + C.join('') + fill + '</div>' : '') + rm + '</section>';
+  }
+  const blAll9281 = (no) => () => {   // "+9": every number, one tap copies it
+    const j = findJob(no); if (!j) return '';
+    const L = blList98(j.blNo), w = blWord98(j), can = canEditJob(j) && !j.closed;
+    return '<div class="bl9281"><div class="bh9281"><b>' + esc(w) + ' numbers<i>' + L.length + '</i></b>' + (can ? '<button type="button" class="btn-ghost" data-act="bl98">Edit</button>' : '') + '<button type="button" class="btn-ghost" data-bla9281="' + esc(j.jobNo) + '">Copy all</button></div><div class="bg9281">' + L.map((x) => '<button type="button" data-blc9281="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div><p>Tap a number to copy it</p></div>';
+  };
+  async function put9281(text) {   // to the clipboard, without a message box
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch (e) { /* the old way below */ }
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } ta.remove(); return ok;
+  }
+  document.addEventListener('click', async (e) => {
+    const t = e.target; if (!t.closest || !state.signedIn) return;
+    const m = t.closest('[data-blm9281]'), c = t.closest('[data-blc9281]'), a = t.closest('[data-bla9281]'); if (!m && !c && !a) return;
+    e.preventDefault(); e.stopPropagation();
+    if (m) { openPop(m, 'BL NUMBERS', blAll9281(m.dataset.blm9281)); return; }
+    const j = a && findJob(a.dataset.bla9281), b = a || c, ok = await put9281(a ? blList98(j.blNo).join('\n') : c.dataset.blc9281);
+    if (!ok) { toast('Could not copy. Select the number instead.', { error: true }); return; }
+    const cell = c && c.closest('.cb-cell'), S = cell && cell.querySelector('.cb-s');
+    if (S) { if (!S.dataset.was) S.dataset.was = S.innerHTML; S.textContent = 'COPIED'; S.classList.add('is-ok9281'); clearTimeout(S.t9281); S.t9281 = setTimeout(() => { S.innerHTML = S.dataset.was; delete S.dataset.was; S.classList.remove('is-ok9281'); }, 1500); }
+    else { const was = b.dataset.was || b.textContent; b.dataset.was = was; if (a) b.textContent = 'Copied'; else b.innerHTML = esc(was) + '<u>Copied</u>'; b.classList.add('is-ok9281'); clearTimeout(b.t9281); b.t9281 = setTimeout(() => { b.textContent = was; b.classList.remove('is-ok9281'); }, 1500); }
+    const live = $('#live9281') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'live9281', className: 'sr-only9281' })); live.setAttribute('role', 'status'); live.textContent = a ? 'All numbers copied' : 'Copied ' + c.dataset.blc9281;
+  }, true);
+
+  // ---------- 6 · THE VOYAGE: one scene, lit by the time in Jebel Ali ----------
+  // Sunrise and sunset are worked out for the date; every color (sky, water, ports) comes from one clock. The source stays outside the
+  // box: only its light falls in. All movement is transform / opacity. It stands still with "reduce motion" and on a slow computer.
+  const LUX9281 = { sun: null, key: '' };
+  function sun9281(ms) {   // [sunrise, sunset] in Jebel Ali, hours (UTC+4)
+    const n = new Date(ms + 4 * 36e5), key = n.toISOString().slice(0, 10); if (LUX9281.key === key) return LUX9281.sun;
+    const N = Math.floor((n - Date.UTC(n.getUTCFullYear(), 0, 0)) / 864e5), g = 2 * Math.PI / 365 * (N - 1);
+    const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const d = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g), la = 25.01 * Math.PI / 180;
+    const h = Math.acos(Math.cos(90.833 * Math.PI / 180) / (Math.cos(la) * Math.cos(d)) - Math.tan(la) * Math.tan(d)) * 180 / Math.PI, noon = (720 - 4 * 55.06 - eq) / 60 + 4;
+    LUX9281.key = key; return (LUX9281.sun = [noon - h / 15, noon + h / 15]);
+  }
+  // sky top · horizon · glow · ray · ray strength
+  const SKY9281 = { n: ['#9BACD1', '#CFDAEE', '#BDCBE6', '#FFFFFF', 0.26], s: ['#C2CDE6', '#F0E0DE', '#FFD2B0', '#FFF6EA', 0.9], m: ['#BBD5EE', '#EFEEEE', '#FFE2CC', '#FFFCF5', 1], c: ['#AACBEA', '#D8E3F3', '#E9DDEE', '#FFFFFF', 0.85],
+    d: ['#A3CCEB', '#CDE4F5', '#BFDDF3', '#FFFFFF', 0.85], a: ['#B9CEE9', '#F3E8E2', '#FFDABB', '#FFFAF0', 1], e: ['#BFC4E2', '#F2D8D0', '#FFC095', '#FFF0DF', 1], v: ['#B9C1DF', '#E0D8E6', '#EFCFD4', '#FFF6F4', 0.6] };
+  // water in 5 depths · navy port: light, shade · light port: light, shade · glitter · deep layers · current · small title
+  const SEA9281 = { n: ['#9DB5D8', '#7694C2', '#43699D', '#234B7E', '#132E57', [150, 184, 246, 0.24], [4, 10, 34, 0.5], [240, 246, 255, 0.55], [118, 142, 196, 0.52], [255, 255, 255, 1], 0.5, 0.3, '#0B2C47'],
+    s: ['#EFCFD9', '#C9BEDB', '#789FC4', '#336E95', '#1D4A74', [255, 160, 142, 0.5], [30, 26, 84, 0.2], [255, 238, 226, 0.6], [248, 206, 208, 0.44], [255, 240, 222, 1], 0.75, 0.5, '#0B4C57'],
+    m: ['#C4DDEC', '#9AC7DC', '#5AA5C4', '#2E7C9E', '#1C5B82', [255, 200, 188, 0.4], [24, 44, 100, 0.08], [255, 248, 244, 0.5], [250, 226, 232, 0.26], [255, 250, 238, 0.8], 0.95, 0.55, '#0B5F66'],
+    d: ['#A9DFE1', '#8AD0D5', '#56AFC0', '#2E819F', '#1C6184', [176, 224, 250, 0.4], [20, 60, 100, 0], [255, 255, 255, 0.5], [255, 255, 255, 0], [255, 255, 255, 0.7], 1, 0.55, '#0B5F66'],
+    e: ['#F1C7BE', '#C8B5CC', '#7196BA', '#33668C', '#1D436C', [255, 146, 116, 0.56], [34, 18, 74, 0.26], [255, 228, 200, 0.62], [252, 190, 162, 0.46], [255, 226, 194, 1], 0.7, 0.5, '#0B4456'],
+    v: ['#C9BFD6', '#9DA5CA', '#5579A6', '#2A5484', '#17375F', [190, 160, 222, 0.3], [14, 12, 52, 0.42], [244, 232, 246, 0.55], [170, 158, 204, 0.42], [250, 240, 250, 0.7], 0.6, 0.4, '#0B344D'] };
+  function light9281(ms) {   // → { css (custom properties), night }
+    const now = ms === undefined ? Date.now() : ms, z = new Date(now + 4 * 36e5), t = z.getUTCHours() + z.getUTCMinutes() / 60 + z.getUTCSeconds() / 3600, [R, S] = sun9281(now), V = [];
+    const hex = (c) => (typeof c === 'string' ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : c), put = (k, v) => V.push('--' + k + ':' + v);
+    const at = (M, set) => { let i = 1; while (i < M.length - 1 && t > M[i][0]) i++; const f = Math.max(0, Math.min(1, (t - M[i - 1][0]) / (M[i][0] - M[i - 1][0] || 1))), A = set[M[i - 1][1]], B = set[M[i][1]], mx = (a, b) => a + (b - a) * f;
+      return { f, A, B, num: (k) => mx(A[k], B[k]), rgb: (k) => { const a = hex(A[k]), b = hex(B[k]); return [0, 1, 2].map((q) => Math.round(mx(a[q], b[q]))).join(' '); }, al: (k) => mx(A[k][3], B[k][3]).toFixed(3) }; };
+    const K = at([[0, 'n'], [R - 1.2, 'n'], [R - 0.1, 's'], [R + 1.2, 'm'], [R + 1.6, 'c'], [R + 2, 'd'], [S - 2, 'd'], [S - 1.6, 'c'], [S - 1.2, 'a'], [S - 0.1, 'e'], [S + 0.7, 'v'], [S + 1.5, 'n'], [24, 'n']], SKY9281);
+    const W = at([[0, 'n'], [R - 1.2, 'n'], [R - 0.1, 's'], [R + 1.3, 'm'], [R + 2.2, 'd'], [S - 2.2, 'd'], [S - 1.3, 'm'], [S - 0.1, 'e'], [S + 0.7, 'v'], [S + 1.5, 'n'], [24, 'n']], SEA9281);
+    const L = S - R, up = t >= R - 0.6 && t <= S + 0.6, p = up ? Math.max(0, Math.min(1, (t - R) / L)) : ((t - S + 24) % 24) / (24 - L), fade = Math.min(1, Math.abs(t - (R - 0.6)) / 0.5, Math.abs(t - (S + 0.6)) / 0.5);
+    const lo = Math.max(0, Math.min(1, 1 - Math.min(Math.abs(t - R), Math.abs(t - S)) / 1.9)), nt = t < 12 ? Math.max(0, Math.min(1, (R - 0.5 - t) / 0.7)) : Math.max(0, Math.min(1, (t - S - 0.5) / 0.9));
+    put('s1', K.rgb(0)); put('s2', K.rgb(1)); put('glow', K.rgb(2)); put('ray', K.rgb(3)); put('p', (K.num(4) * fade).toFixed(3));
+    put('xn', (100 * (0.5 - 0.6 * Math.cos(Math.PI * p))).toFixed(2)); put('y', (150 - Math.pow(Math.sin(Math.PI * p), 0.5) * 196).toFixed(1) + 'px');
+    put('st', nt.toFixed(3)); put('cl', (0.5 - 0.18 * nt).toFixed(3)); put('sun', up ? (fade * (0.86 + 0.14 * lo)).toFixed(3) : 0); put('moon', up ? 0 : fade.toFixed(3)); put('core', [255, Math.round(248 - 34 * lo), Math.round(236 - 76 * lo)].join(' '));
+    put('cr', nt > 0.3 ? '#8597B5' : '#B4C2CF'); put('kick', nt > 0.3 ? '#084F55' : '#0A6163'); put('go', (fade * (up ? 0.34 + 0.5 * lo : 0.8)).toFixed(3));
+    ['w1', 'w2', 'w3', 'w4', 'w5', 'nw', 'na', 'lw', 'la', 'gl'].forEach((n, k) => { put(n, W.rgb(k)); if (k > 4 && k < 9) put(n + 'a', W.al(k)); });
+    put('bd', W.num(10).toFixed(2)); put('ca', W.num(11).toFixed(2)); put('sk', W.f > 0.5 ? W.B[12] : W.A[12]);
+    return { css: V.join(';'), night: nt > 0 };
+  }
+  const STARS9281 = [[23.7, 115, 3.1, 5.4, 4.0, 0.54, 1], [41.4, 149, 1.9, 2.7, 5.6, 0.48, 0], [36.8, 143, 1.9, 3.4, 3.5, 0.51, 0], [94.5, 126, 2.0, 3.4, 5.0, 0.62, 0], [72.5, 32, 2.2, 3.4, 0.2, 0.78, 0], [33.8, 62, 3.5, 5.8, 5.8, 0.81, 1], [98.4, 119, 2.0, 3.3, 3.7, 0.58, 0], [19.9, 138, 2.2, 5.2, 0.6, 0.51, 0], [45.6, 121, 2.1, 5.6, 3.4, 0.52, 0], [10.7, 148, 1.9, 3.3, 2.0, 0.52, 0], [49.8, 119, 3.2, 4.0, 3.7, 0.59, 1], [68.9, 146, 2.3, 3.6, 4.6, 0.56, 0], [35.2, 6, 2.1, 3.7, 1.1, 0.8, 0], [13.2, 130, 1.8, 4.9, 1.2, 0.51, 0], [69.1, 81, 2.4, 4.1, 3.1, 0.71, 0], [74.0, 142, 3.5, 4.8, 1.0, 0.55, 1], [73.0, 125, 1.8, 4.9, 5.4, 0.53, 0], [20.8, 123, 2.1, 4.1, 4.9, 0.55, 0], [34.9, 106, 2.1, 5.5, 0.4, 0.58, 0], [50.0, 141, 2.0, 3.3, 0.2, 0.51, 0], [30.1, 73, 3.0, 2.6, 2.3, 0.74, 1], [30.4, 137, 2.2, 4.1, 4.7, 0.49, 0], [60.3, 128, 2.2, 3.8, 0.6, 0.56, 0], [54.2, 141, 2.3, 4.6, 5.2, 0.49, 0], [39.0, 103, 2.2, 3.4, 2.5, 0.66, 0], [5.7, 143, 3.5, 3.8, 5.9, 0.54, 1], [31.6, 11, 2.1, 4.6, 2.6, 0.8, 0], [3.3, 121, 2.1, 4.4, 2.9, 0.59, 0], [89.3, 125, 2.3, 3.9, 1.0, 0.51, 0], [68.0, 126, 1.8, 5.4, 2.7, 0.54, 0], [55.5, 119, 3.3, 3.1, 3.5, 0.62, 1], [38.3, 37, 2.0, 6.2, 2.5, 0.76, 0], [26.5, 136, 1.9, 5.5, 0.6, 0.56, 0], [27.1, 118, 2.1, 2.9, 0.6, 0.62, 0]];
+  const sky9281 = () => '<div class="sky9281" aria-hidden="true"><s>' + STARS9281.map((x) => '<b' + (x[6] ? ' class="g"' : '') + ' style="left:' + x[0] + '%;top:' + x[1] + 'px;--z:' + x[2] + 'px;--d:' + x[3] + 's;--w:-' + x[4] + 's;--o:' + x[5] + '"></b>').join('') + '</s><em></em><u></u><u></u><i></i><i></i></div>';
+  const deep9281 = () => '<div class="deep9281" aria-hidden="true"><i class="ray"></i><i class="cur a"></i><i class="cur b"></i><i class="bed"></i>' + [[16, 5, 13, 2], [19, 3, 17, 9], [43, 4, 15, 6], [63, 6, 16, 12], [66, 3, 12, 4], [84, 4, 18, 14]].map((b) => '<i class="bub" style="left:' + b[0] + '%;--z:' + b[1] + 'px;--d:' + b[2] + 's;--w:-' + b[3] + 's"></i>').join('') + '</div><i class="glit9281" aria-hidden="true"></i>';
+  const luxCls9281 = () => ' lux9281' + (light9281().night ? ' is-night9281' : '');
+  const luxCss9281 = (w) => ';--on:' + (w ? w[0] : 0) + ';--sn:' + (w ? w[1] : 100) + ';--dl:-' + (Date.now() / 1000 % 5040).toFixed(1) + 's;' + light9281().css;   // --dl: a redraw goes on where the picture was
+  function luxTick9281() {
+    const E = $$('.lux9281'); if (!E.length || document.hidden) return; const L = light9281();
+    E.forEach((el) => { L.css.split(';').forEach((x) => { const i = x.indexOf(':'); el.style.setProperty(x.slice(0, i), x.slice(i + 1)); }); el.classList.toggle('is-night9281', L.night); });
+  }
+  setInterval(luxTick9281, 60000);
+  document.addEventListener('visibilitychange', () => { document.body.classList.toggle('is-away9281', document.hidden); if (!document.hidden) luxTick9281(); });
+  // out of sight: it waits · a slow computer: it stands still (asked again the next day)
+  const luxEye9281 = 'IntersectionObserver' in window ? new IntersectionObserver((L) => L.forEach((x) => x.target.classList.toggle('is-off9281', !x.isIntersecting))) : null;
+  const STILL9281 = 'ethix.still9281', luxDay9281 = () => new Date().toISOString().slice(0, 10);
+  try { if (localStorage.getItem(STILL9281) === luxDay9281()) document.documentElement.classList.add('is-still9281'); } catch (e) { /* asked again */ }
+  function luxSeen9281() {   // after the job page is drawn
+    const E = $$('.lux9281'); if (!E.length) return;
+    if (luxEye9281) { luxEye9281.disconnect(); E.forEach((el) => luxEye9281.observe(el)); }
+    if (LUX9281.asked || document.documentElement.classList.contains('is-still9281') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    LUX9281.asked = true; let slow = 0, tries = 0;
+    const look = () => { if (document.hidden || !$('.lux9281:not(.is-off9281)')) { LUX9281.asked = false; return; }
+      let n = 0, t0 = 0; const step = (t) => { if (!t0) t0 = t; n++; if (t - t0 < 1500) { requestAnimationFrame(step); return; }
+        const fps = (n - 1) / ((t - t0) / 1000); LUX9281.fps = Math.round(fps); if (document.hidden) { LUX9281.asked = false; return; } if (fps < 18) slow++; if (++tries < 3 && slow === tries) { setTimeout(look, 1200); return; }
+        if (slow > 2) { document.documentElement.classList.add('is-still9281'); try { localStorage.setItem(STILL9281, luxDay9281()); } catch (e) { /* this time only */ } } }; requestAnimationFrame(step); };
+    setTimeout(look, 2500);
+  }
+  function fitPorts9281() {   // the port's name in full: as large as its side allows
+    $$('.vhero .vh-port .vh-name').forEach((el) => { el.style.fontSize = ''; const fs = parseFloat(getComputedStyle(el).fontSize), g = document.createRange(); g.selectNodeContents(el); const w = g.getBoundingClientRect().width, room = el.clientWidth + 6; if (w > room && room > 40) el.style.fontSize = Math.max(13, Math.floor(fs * room / w * 10) / 10) + 'px'; el.title = el.textContent; });
+  }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
