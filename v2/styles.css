@@ -4551,3 +4551,100 @@ body:has(#savePill:not([hidden])) .fail927 { bottom: calc(72px + env(safe-area-i
 .is-still9281 .lux9281 *, .is-still9281 .lux9281 *::before, .is-still9281 .lux9281 *::after { animation: none !important; }
 .is-away9281 .lux9281 *, .is-away9281 .lux9281 *::before, .is-away9281 .lux9281 *::after, .lux9281.is-off9281 *, .lux9281.is-off9281 *::before, .lux9281.is-off9281 *::after { animation-play-state: paused !important; }
 @media print { .sky9281, .deep9281, .glit9281, .vw9281 { display: none; } }
+
+/* =====================================================================================================================
+   v2.9.28.2 (Amal, 23 Dec 2026): the job page on one screen · ship, plane · phone: ship card and flags sheet
+   ===================================================================================================================== */
+/* ---------- the laptop's job page: two rows, the strip, the whole card ---------- */
+.is-meas9282, .is-meas9282 * { transition: none !important; }
+.stops.is-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; }
+.vs9282 { font-weight: 700; letter-spacing: 0.16em; }
+@media (min-width: 760px) {
+  .voyage-page { gap: 15px; margin-top: -6px; }
+  .voyage-page .crumbs { gap: 12px; min-height: 40px; font-family: inherit; letter-spacing: 0; } .voyage-page .crumbs .back-btn { margin: 0; }
+  .voyage-page .crumbs .vh-idrow { flex-wrap: nowrap; gap: 11px; white-space: nowrap; } .voyage-page .crumbs .vh-job { font-size: clamp(26px, 2.35vw, 38px); color: var(--ink); } .voyage-page .crumbs .badge-lg { padding: 4px 9px; font-size: 11.5px; }
+  .voyage-page .crumbs.is-tight9282, .voyage-page .crumbs.is-tight9282 .vh-idrow { gap: 8px; } .voyage-page .crumbs.is-tight9282 .badge-lg { padding: 4px 7px; letter-spacing: 0.01em; } .voyage-page .crumbs.is-tight9282 .delay-chip { gap: 4px; padding-left: 8px; padding-right: 9px; letter-spacing: 0.02em; } .voyage-page .crumbs.is-tight9282 .fl9281 + .status-pill { padding-left: 10px; padding-right: 7px; }
+  .voyage-page .crumbs .fl9281 { position: relative; height: 40px; align-items: center; }
+  .voyage-page .crumbs .fl9281 .isl926.is-open { position: absolute; z-index: 40; top: 0; right: 0; width: 520px; max-width: calc(100vw - 32px); background: linear-gradient(160deg, rgba(255, 236, 200, 0.96) 0%, rgba(253, 196, 90, 0.9) 100%), #FFF6E6; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 24px 54px rgba(11, 27, 43, 0.22), 0 4px 12px rgba(181, 71, 8, 0.16); }
+  .voyage-page .crumbs .fl9281 .isl926.is-open > .isl-box { max-height: calc(100vh - 70px); overflow-y: auto; overscroll-behavior: contain; }
+  .v9281 .vh-r2 { flex-wrap: wrap; margin-top: -3px; } .v9281 .vh-r2 > * { flex-shrink: 0; } .v9281 .vh-r2 .vh-cust { max-width: 100%; }
+  .cost-bar.st9281 { margin-top: 13px; padding: 12px 10px 0; } .sr9281 { row-gap: 10px; padding-bottom: 11px; } .st9281 .cb-cell { gap: 0; padding: 0 18px; } .st9281 .cb-v { min-height: 25px; } .st9281 .rj-open928 { margin-right: 6px; }
+  /* remarks: their own row; "Add remarks" is a small box beside the others */
+  .sr9281 .rm9281, .sr9281 .rm9281.vh-remarks { order: 9; flex: 0 0 calc(100% - 24px); margin: 0 10px 0 14px; padding: 9px 0 0; border-top: 1px solid rgba(11, 27, 43, 0.08); }
+  .sr9281 .rm9281 .cb-k { line-height: 20px; } .sr9281 .rm9281 .vh-rm-text { padding: 0; line-height: 1.4; }
+  .sr9281 .rm9281:not(.vh-remarks) { order: 0; flex: 0 0 auto; display: flex; flex-direction: column; margin: 0; padding: 0 18px; border: 0; border-left: 1px solid rgba(11, 27, 43, 0.08); } .sr9281 .rm9281:not(.vh-remarks) .cb-k { line-height: 1.35; } .sr9281 .rm9281:not(.vh-remarks):first-child { padding-left: 14px; border-left: 0; }
+}
+@media (min-width: 760px) and (max-width: 1100px) { .voyage-page .crumbs, .voyage-page .crumbs .vh-idrow { flex-wrap: wrap; } .voyage-page .crumbs .vh-idrow { min-width: 0; } }
+/* the card gives way in three steps, only when the window is too low for it */
+.k1 .vh-sky { height: 176px; } .k2 .vh-sky, .k3 .vh-sky { height: 168px; }
+.k1 .vh-port, .k1 .vh-mid, .k2 .vh-port, .k2 .vh-mid, .k3 .vh-port, .k3 .vh-mid { top: 16px; }
+.k1 .crane, .k2 .crane, .k3 .crane { transform: scale(0.84); transform-origin: 50% 100%; }
+.k1 .vh-port .pclock, .k2 .vh-port .pclock, .k3 .vh-port .pclock { margin-top: 6px; }
+.k1 .lux9281 .vh-bubble { bottom: 54px; } .k2 .lux9281 .vh-bubble, .k3 .lux9281 .vh-bubble { bottom: 45px; }
+.k1 .stops, .k2 .stops, .k3 .stops { gap: calc(2px + var(--sg, 0px)); } .k1 .stops.is-2, .k2 .stops.is-2, .k3 .stops.is-2 { column-gap: 22px; }
+.k1 .vh-quay { padding-top: 12px; padding-bottom: 10px; } .k2 .vh-quay, .k3 .vh-quay { padding-top: 9px; padding-bottom: 8px; }
+.k1 .vh-quay .stop { padding: 4px 8px; } .k2 .vh-quay .stop { padding: 2.5px 8px; } .k2 .vh-quay .stop-name { line-height: 1.2; } .k2 .vh-quay .stop-sub { line-height: 1.25; }
+.k3 .vh-quay .stop { padding: 4px 8px; } .k3 .vh-quay .stop-text { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } .k3 .vh-quay .stop-dot { width: 22px; height: 22px; }
+.k3 .vh-quay .stops.is-2 .stop { padding: 2.5px 8px; } .k3 .vh-quay .stops.is-2 .stop-text { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 0; }
+.k2 .lux9281.is-sea .vh-sea, .k3 .lux9281.is-sea .vh-sea { padding-top: 30px; padding-bottom: 12px; } .k2 .vh-ground, .k3 .vh-ground { min-height: 130px; }
+
+/* the FPOD stands under the clock, clear of the crane; in a narrow card the cranes are smaller */
+.vhero .vh-pod .pclock { display: flex; width: max-content; margin-left: auto; } .vhero .vh-pod .fp928 { display: flex; width: max-content; margin: 6px 0 0 auto; }
+@container (max-width: 960px) { .vhero .crane, .k1 .vhero .crane, .k2 .vhero .crane, .k3 .vhero .crane { transform: scale(0.56); transform-origin: 50% 100%; } }
+
+/* ---------- the freighter: it flies, or stands on the airport ---------- */
+.gear { display: none; } .is-air:not(.is-moving) .vh-mover .gear, .vcard.is-air.is-arrived .gear { display: inline; }
+.is-air.lux9281 .vh-mover svg, .is-air.lux9281 .vc-mover svg { transform-origin: 50% 60%; filter: drop-shadow(0 7px 7px rgba(11, 48, 74, 0.18)); }
+.is-air.is-moving.lux9281 .vh-mover svg, .is-air.is-moving.lux9281 .vc-mover svg { animation: airFly9282 6.5s ease-in-out var(--dl) infinite; }
+@keyframes airFly9282 { 0%, 100% { transform: translateY(1.5px) rotate(-3.2deg); } 50% { transform: translateY(-1.5px) rotate(-2.2deg); } }
+.is-air.is-moving.lux9281 .vh-mover::before, .is-air.is-moving.lux9281 .vh-mover::after { content: ''; position: absolute; border-radius: 9px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95)); filter: blur(1.6px); transform: rotate(-3deg); transform-origin: 100% 50%; }
+.is-air.is-moving.lux9281 .vh-mover::before { right: calc(100% - 62px); top: 45px; width: 170px; height: 5px; } .is-air.is-moving.lux9281 .vh-mover::after { right: calc(100% - 8px); top: 29px; width: 130px; height: 3px; opacity: 0.6; }
+.vhero.is-air.is-moving.lux9281 .vh-mover { bottom: 0; } .vhero.is-air.is-moving.lux9281 .vh-bubble { bottom: 62px; } .vhero.is-air.lux9281:not(.is-moving) .vh-mover { bottom: -2px; }
+.k2 .vhero.is-air.lux9281:not(.is-moving) .vh-mover svg, .k3 .vhero.is-air.lux9281:not(.is-moving) .vh-mover svg { transform: scale(0.86); transform-origin: 72% 100%; }
+.vhero.is-air.lux9281 .vh-o { border-radius: 0 22px 0 0/0 40px 0 0; } .vhero.is-air.lux9281 .vh-d { border-radius: 22px 0 0 0/40px 0 0 0; }
+
+/* ---------- the phone's ship card: port, sea, port; the steps stand on their port ---------- */
+.vcard.lux9281 .vc-port { padding: 16px 16px 12px; }
+.vg9282 { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; margin: 12px -4px 0; padding: 10px 0 0; border-top: 1px solid rgba(11, 27, 43, 0.1); } .is-arrived .vg9282, .is-moving .vc-port:not(.is-dest) .vg9282 { border-top-color: rgba(255, 255, 255, 0.16); }
+.vg9282 .stop { width: 100%; min-height: 52px; margin: 0; padding: 6px 4px 6px 7px; gap: 9px; } .vg9282 .stop-text { flex: 1; min-width: 0; } .vg9282 .stop-name { font-size: 13.5px; letter-spacing: -0.01em; } .vg9282 .stop-sub { margin-top: 1px; white-space: normal; overflow-wrap: anywhere; }
+.lux9281 .vc-port .stop:not(.on-dark) .stop-sub:not([class*='cut-']) { color: #33455A; } .is-night9281 .vc-port .stop.is-todo:not(.on-dark) .stop-dot { border-color: #5F7690; } .lux9281 .vc-port .stop.is-current:not(.on-dark) { background: rgba(255, 255, 255, 0.72); box-shadow: 0 8px 18px -12px rgba(11, 48, 74, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.8); }
+.vc-sea::before { display: none; } .vcard.lux9281 .vc-sea { padding: 16px 16px 134px; text-align: center; } .vcard.lux9281:not(.is-sea) .vc-sea { padding-bottom: 92px; } .vc-label { align-items: center; } .vc-sea .vchips { justify-content: center; }
+.vcard .vc-mover { left: 50%; margin-left: -62px; } .vcard .vc-mover.is-sea svg { width: 124px; } .vcard .vc-mover.is-air { margin-left: -66px; } .vcard .vc-mover.is-air svg { width: 132px; }
+.vcard.lux9281.is-sea .vc-mover { bottom: 38px; } .vcard.lux9281.is-air .vc-mover { bottom: 20px; } .vcard.lux9281.is-air.is-arrived .vc-mover { bottom: -3px; }
+.vc-ves9282 { position: absolute; left: 12px; right: 12px; bottom: 12px; font: 700 10.5px/1.3 var(--f-mono); letter-spacing: 0.16em; color: #FFFFFF; }
+
+/* ---------- Auto-fill ---------- */
+.rj-ts { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.rj-now9282 { display: flex; align-items: center; gap: 13px; margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--teal-dash); border-radius: 14px; background: #F5FBFB; } .rj-now9282 i { flex: none; width: 22px; height: 22px; border: 2.5px solid #CFE7E7; border-top-color: var(--teal-text); border-radius: 50%; animation: spin9281 0.9s linear infinite; }
+.rj-now9282 p { min-width: 0; margin: 0; } .rj-now9282 b { display: block; font: 800 14px/1.35 var(--f-body); color: var(--ink); } .rj-now9282 span { display: block; margin-top: 2px; font: 600 12px/1.4 var(--f-body); color: var(--ink-3); overflow-wrap: anywhere; }
+.bx-ft .btn-brutal:disabled { background: #DCE4EB; color: #6B7A8A; box-shadow: none; }
+.do9282 { margin: 12px 0 0; } .do9282 .date-row .btn-brutal { height: 44px; padding: 0 18px; }
+@media (prefers-reduced-motion: reduce) { .rj-now9282 i { animation: none; } .is-air.is-moving.lux9281 .vh-mover svg, .is-air.is-moving.lux9281 .vc-mover svg { animation: none; transform: rotate(-2.7deg); } }
+
+/* ---------- the phone ---------- */
+.isl-hk b, .isl-hk i { display: none; }
+@media (max-width: 759px) {
+  .voyage-page .crumbs { flex-wrap: wrap; row-gap: 9px; } .voyage-page .crumbs .vh-idrow { order: 4; flex: 1 0 100%; font-family: var(--f-body); letter-spacing: 0; } .voyage-page .crumbs .vh-job { color: var(--ink); } .v9281 .vh-r2 { margin-top: -4px; }
+  .sr9281 .rm9281, .sr9281 .rm9281.vh-remarks { grid-column: 1 / -1; order: 9; margin: 0 14px; } .rj-ts { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .nb-name { white-space: normal; }
+  /* flags and alerts: a bottom sheet over the dimmed page */
+  body:has(> .gi926.is-open) .view, .view:has(.isl926.is-open) { overflow: hidden; }
+  body:has(> .gi926.is-open)::after, .crumbs:has(.isl926.is-open)::after { content: ''; position: fixed; z-index: 53; inset: 0; background: rgba(11, 27, 43, 0.42); touch-action: none; animation: dim9282 0.3s ease both; } @keyframes dim9282 { from { opacity: 0; } }
+  .crumbs:has(.isl926.is-open) { z-index: 60; } .crumbs .fl9281:has(.isl926.is-open) { min-height: 42px; }
+  .crumbs .fl9281 .isl926.is-open, .gi926.is-open, .gi926.is-dock.is-open, .sheet9282 > .is-open { position: fixed; z-index: 54; top: auto; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; margin: 0; transform: none; border: 1px solid #FFFFFF; border-radius: 30px; background: #F7FAFC; box-shadow: 0 24px 60px rgba(11, 27, 43, 0.34); color: var(--ink); overflow: hidden; }
+  .sheet9282 { position: fixed; z-index: 53; inset: 0; pointer-events: none; }
+  .isl926.is-open > .isl-box, .gi926.is-open > .isl-box { max-height: min(76vh, 640px); padding: 0 12px 14px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: none; }
+  .is-open > .isl-box > .isl-hd { position: sticky; z-index: 3; top: 0; height: auto; margin: 0 -12px 4px; padding: 24px 14px 12px 20px; background: linear-gradient(#F7FAFC 86%, rgba(247, 250, 252, 0)); touch-action: none; cursor: grab; }
+  .is-open > .isl-box > .isl-hd::before { content: ''; position: absolute; top: 9px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 9px; background: #C6D0DA; }
+  .is-open .isl-hd > .isl-ic, .is-open .isl-hk span { display: none; } .is-open .isl-hk { font-family: var(--f-body); letter-spacing: 0; opacity: 1; }
+  .is-open .isl-hk b { display: block; font: 800 20px/1.2 var(--f-body); color: var(--ink); } .is-open .isl-hk i { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; font: 600 13px/1.4 var(--f-body); color: var(--ink-2); } .is-open .isl-hk em { padding: 2px 9px; border-radius: 99px; background: #FEE4E2; font: 700 12px/1.4 var(--f-body); color: #B42318; }
+  .is-open .isl-x { width: 38px; height: 38px; background: #E9EEF3; color: var(--ink-2); } .is-open .isl-x svg { width: 15px; height: 15px; transform: rotate(180deg); }
+  .is-open .isl-sec { margin: 12px 8px 7px; font-size: 10.5px; color: var(--ink-3); } .is-open .isl-ro { color: var(--ink-3); }
+  .is-open .isl-r, .is-open .gi-r { margin: 0; min-height: 60px; border: 1px solid #E4EAF0; border-radius: 18px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(11, 27, 43, 0.04); } .is-open .isl-r + .isl-r { margin-top: 8px; }
+  .is-open .isl-r.is-folding { min-height: 0; }
+  .is-open .isl-rt { font-family: var(--f-body); font-size: 14px; color: var(--ink); } .is-open .isl-rm { font-size: 11px; color: var(--ink-2); }
+  .is-open .gi-r { width: 100%; min-height: 56px; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 12px 9px 13px; } .is-open .gi-r + .gi-r { margin-top: 7px; }
+  .is-open .gi-r .gi-no { grid-row: 1 / 3; grid-column: 1; align-self: center; font-size: 11.5px; } .is-open .gi-r .isl-rt { grid-row: 1; grid-column: 2; font-size: 13.5px; line-height: 1.3; } .is-open .gi-r .isl-rm { grid-row: 2; grid-column: 2; } .is-open .gi-r .gi-go { grid-row: 1 / 3; grid-column: 3; align-self: center; color: #98A6B5; }
+  .is-open .gi-r.is-late, .is-open .isl-r.is-late { border-color: #FBD0CB; background: linear-gradient(90deg, #FFF1EF, #FFFFFF 62%); box-shadow: inset 3px 0 0 #F04438; } .is-open .is-late .isl-rm { color: #B42318; }
+  .is-open .isl-add { width: 100%; height: 48px; margin: 10px 0 0; border: 1.5px dashed var(--teal-dash); border-radius: 16px; background: #FFFFFF; color: var(--teal-text); font-size: 14px; }
+}
