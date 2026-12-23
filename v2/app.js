@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island — v2.9.26)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island, speed, delivery note — v2.9.27)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -787,6 +787,7 @@
   // Server rows are kept as they came from the sheet; edits waiting to be
   // confirmed are laid on top, so the screen updates the moment you tap.
   function applyBoot(boot) {
+    boot = bootKeep927(boot);   // v2.9.27: kept on this device
     const rows = Array.isArray(boot.jobs) ? boot.jobs : [];
     state.header = rows[0] || [];
     state.ix = mapHeaders(state.header);
@@ -816,6 +817,7 @@
     if (boot.rate) state.rate = boot.rate;
     state.followHist = {};
     state.syncedAt = Date.now();
+    applyBoot927(boot);   // v2.9.27: delivery notes; a save newer than this reload stays
     rebuildJobs();
   }
   function toSheetDisplay(key, v) {
@@ -862,6 +864,7 @@
     render(true);
     startTimers();
     $('#view').focus({ preventScroll: true });
+    after927();   // v2.9.27: the notes for Search
   }
 
   // ---------------------------------------------------------------- router
@@ -1355,8 +1358,9 @@
     const st = state.stories.get(k);
     if (st && (st.loading || (!force && Date.now() - st.at < 60000))) return;
     state.stories.set(k, Object.assign({ data: null, at: 0 }, st || {}, { loading: true }));
+    const asked927 = Date.now();
     api.call('ethixJobStory', [no]).then((data) => {
-      state.stories.set(k, { data, at: Date.now(), loading: false });
+      state.stories.set(k, { data: storyMix927(k, data, asked927), at: Date.now(), loading: false }); storyKeep927();   // v2.9.27
       if (state.route && state.route.name === 'job' && state.route.jobNo.toUpperCase() === k) rerender();
     }).catch((e) => {
       state.stories.set(k, { data: (st && st.data) || { notes: [], events: [] }, at: Date.now(), loading: false });
@@ -1406,7 +1410,7 @@
       '<header class="vhead' + anim + '" style="--d:30ms">' +
         '<div class="vh-titles"><div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
         custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + island926(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + '</div>' +
-        (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
+        (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word or print)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
           : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') +
       '</header>' +
       '<div class="ft-top">' + freeCard(j, t0) + '</div>' +
@@ -1432,9 +1436,10 @@
     if (key === 'lineFree' || key === 'portFree') { if (/^\d+$/.test(raw) || !raw) return raw; const d = parseDate(raw); return d ? iso(d) : raw; }
     return raw;
   }
-  function setSaving(delta) {
+  function setSaving(delta, now) {   // v2.9.27: now = shown as saved at once (true, or { text, action }), sent in the background
     const was = state.savingCount;
     state.savingCount = Math.max(0, state.savingCount + delta);
+    if (now) { state.now927 = Math.max(0, (state.now927 || 0) + delta); if (savedNow927(delta, now)) return; }
     savePill98(was);   // v2.9.8: the glass pill — "Saving…", then "Saved"
   }
   function clearPending(k, changes) {
@@ -1452,35 +1457,36 @@
     { let n = state.header.length; ['dgpc', 'switchBl', 'blNo', 'invoice'].forEach((k) => { if (k in changes && !(state.ix[k] > -1)) state.ix[k] = n++; }); }   // v2.9.8: + BL numbers, invoice   // v2.9.2 / v2.9.3: new columns land after the last one
     state.pending.set(k, Object.assign({}, state.pending.get(k) || {}, changes));
     rebuildJob(k); rerender(); refreshOverlay();
-    setSaving(1);
+    failDrop927(k, changes);
+    setSaving(1, opts.toast ? { text: opts.toast, action: opts.undo === false ? null : { label: 'Undo', fn: () => saveJob(no, prev, { toast: 'Change undone', undo: false }) } } : true);   // v2.9.27: at once
     const run = () => {
       const server = state.rowMap.get(k) || [];
       const base = {};
       Object.keys(changes).forEach((f) => { const c = state.ix[f]; base[f] = c > -1 && server[c] != null ? String(server[c]) : ''; });
-      const withStory = state.stories.has(k);   // v2.9.8: the notes and history come back with the save (one trip)
+      const withStory = false;   // v2.9.27: only the new history lines come back
       return api.call('ethixUpdateJob', [before.jobNo, changes, base, '', withStory]).then((res) => {
         if (res && res.ok) {
-          if (Array.isArray(res.row)) state.rowMap.set(k, res.row);
+          if (Array.isArray(res.row)) { state.rowMap.set(k, res.row); state.fresh927[k] = { at: Date.now(), row: res.row }; }
           if (Array.isArray(res.disch925)) state.disch923[k] = res.disch925;   // v2.9.25: discharge list YES → DISCHARGED ON
           if (res.dischOff926) delete state.disch923[k];   // v2.9.26: no longer YES → the automatic date goes
           if (Array.isArray(res.header) && res.header.length) { state.header = res.header; state.ix = mapHeaders(res.header); clearPending(k, changes); rebuildJobs(); }   // v2.9.2
           clearPending(k, changes); rebuildJob(k); rerender(); refreshOverlay();
           if (res.story) state.stories.set(k, { data: res.story, at: Date.now(), loading: false });
+          else if (Array.isArray(res.ev927)) evAdd927(k, res.ev927);
           else if (state.stories.has(k)) loadStory(no, true);
-          if (res.story && state.route && state.route.name === 'job' && state.route.jobNo.toUpperCase() === k) rerender();
-          if (opts.toast) toast(opts.toast, opts.undo === false ? {} : { action: { label: 'Undo', fn: () => saveJob(no, prev, { toast: 'Change undone', undo: false }) } });
+          if (state.route && state.route.name === 'job' && state.route.jobNo.toUpperCase() === k) rerender();
           state.syncedAt = Date.now();
           return true;
         }
         if (res && res.conflict && Array.isArray(res.row)) state.rowMap.set(k, res.row);
         clearPending(k, changes); rebuildJob(k); rerender(); refreshOverlay();
-        toast((res && res.error) || 'Could not save. Please try again.', { error: true });
+        pillOut99(true); toast((res && res.error) || 'Could not save. Please try again.', { error: true });
         return false;
       }).catch((e) => {
         clearPending(k, changes); rebuildJob(k); rerender(); refreshOverlay();
-        if (e.kind !== 'auth') toast(/not available/i.test(e.message) ? 'Saving needs the Phase 2 Code.gs update.' : 'Not saved: ' + e.message, { error: true, action: /not available/i.test(e.message) ? null : { label: 'Retry', fn: () => saveJob(no, changes, opts) } });
+        if (e.kind !== 'auth') failAdd927({ k, changes, text: k + ' · ' + failWhat927(changes), why: e.message, fn: () => saveJob(no, changes, opts) });   // v2.9.27: a red pill with Retry
         return false;
-      }).finally(() => setSaving(-1));
+      }).finally(() => setSaving(-1, true));
     };
     const chain = (state.saving.get(k) || Promise.resolve()).then(run, run);
     state.saving.set(k, chain);
@@ -2323,7 +2329,7 @@
     state.followBusy.add(K);
     if (!had) state.justChecked = K;
     rerender(); state.justChecked = null; refreshOverlay(); updateNav();
-    setSaving(1);
+    setSaving(1, true);
     try {
       const res = await again922(() => api.call('ethixFollowCheck', [j.jobNo, text]));   // v2.9.22: busy → asked once more
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
@@ -2333,7 +2339,7 @@
     } catch (e) {
       state.follow.checks[K] = prev;
       if (e.kind !== 'auth') toast(/not available/i.test(e.message) ? 'Follow-ups need the Phase 4 Code.gs update.' : 'Not saved: ' + e.message, { error: true });
-    } finally { state.followBusy.delete(K); setSaving(-1); rerender(); refreshOverlay(); updateNav(); }
+    } finally { state.followBusy.delete(K); setSaving(-1, true); rerender(); refreshOverlay(); updateNav(); }
   }
   async function followUndo(no) {
     const j = findJob(no); if (!j) return;
@@ -2351,10 +2357,10 @@
     const K = keyOf(j), prev = state.follow.plan[K];
     state.follow.plan[K] = every;
     closeOverlays(); rerender(); updateNav();
-    setSaving(1);
-    try { const res = await api.call('ethixFollowPlan', [j.jobNo, every]); if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.'); toast(j.jobNo + ': ' + everyLabel93(every).toLowerCase()); }
+    setSaving(1, { text: j.jobNo + ': ' + everyLabel93(every).toLowerCase() });
+    try { const res = await api.call('ethixFollowPlan', [j.jobNo, every]); if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.'); }
     catch (e) { if (prev === undefined) delete state.follow.plan[K]; else state.follow.plan[K] = prev; rerender(); updateNav(); if (e.kind !== 'auth') toast(/not available/i.test(e.message) ? 'Follow-ups need the Phase 4 Code.gs update.' : e.message, { error: true }); }
-    finally { setSaving(-1); }
+    finally { setSaving(-1, true); }
   }
   const checkedMenu = (no) => () => {
     const j = findJob(no); if (!j) return '';
@@ -2439,7 +2445,7 @@
     return '<li class="rr' + (f.today ? ' is-done' : '') + (f.mineToday ? ' is-mine' : '') + (f.due ? ' is-due' : '') + (rmk95(j) ? ' has-rmk' : '') + '">' +
       '<button type="button" class="rr-main" data-job="' + esc(j.jobNo) + '"><span class="rr-job">' + changedDot(j) + copyNo93(j.jobNo) + '<span class="badge">' + esc(j.type) + '</span>' + ownTag98(j) + '</span>' +
         '<span class="rr-cust">' + esc(j.customer || '—') + '</span>' + rrRoute99(j, t0) + rrDates922(j, t0) + '</button>' +   // v2.9.9: both ports' times · v2.9.22: ETD / ETA
-      '<span class="rr-next">' + flagTag923(j) + (clockRow923(j, t0) || toneChip(rrNext95(j)) + cutChips(j)) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
+      '<span class="rr-next">' + flagTag923(j) + ((c9) => (clockRow923(j, t0) ? clockRow923(j, t0) + c9 : (c9 && COSTCHIP927.test(toneChip(rrNext95(j))) ? c9 : toneChip(rrNext95(j)) + c9) + cutChips(j)))(costTag927(j, t0)) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
       '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + '</span>' +
       '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
       '<span class="rr-every"><button type="button" class="every-pill" data-every="' + esc(j.jobNo) + '">' + esc(f.label) + icon('chevron', 13) + '</button></span>' +
@@ -3069,9 +3075,11 @@
   function loadArchive() {
     const A = state.archive, seq = ++A.seq, q = state.jobsUi.q.trim();
     A.loading = true;
+    if (!A.jobs && !q) archHit927(A);   // v2.9.27: this device's copy first
     if (state.route && state.route.name === 'jobs') rerender();
     api.call('ethixArchiveSearch', [q]).then((res) => {
       if (seq !== A.seq) return;
+      if (!q) cachePut927('arch', { head: res.head, rows: res.rows, closed: res.closed, total: res.total });
       const ix = mapHeaders(res.head || []);
       A.jobs = (res.rows || []).map((row, i) => { const j = buildClosed(ix, row, res.closed[i]); const K = keyOf(j); state.closedJobs.set(K, j); state.closedTry[K] = 'done'; return j; });
       A.total = res.total || 0; A.loading = false;
@@ -3215,13 +3223,14 @@
   // It still ends after 4 hours unused or 16 hours in all, on Log out, or when the password changes.
   const SESSION = 'ethix.v2.session';
   function keepSession(user, role) { if (api.token) store.set(SESSION, { t: api.token, u: user, r: role || '' }); }
-  function dropSession() { rd915Clear(); try { localStorage.removeItem(SESSION); } catch (e) { /* private mode */ } }
+  function dropSession() { rd915Clear(); cacheWipe927(); try { localStorage.removeItem(SESSION); } catch (e) { /* private mode */ } }
   function savedSession() { const s = store.get(SESSION, null); return s && typeof s.t === 'string' && /^[a-f0-9]{64}$/.test(s.t) && s.u ? s : null; }
   async function resumeSession() {
     const s = savedSession();
     if (!s || !api.connected) { document.body.classList.remove('is-resuming'); return false; }
     state.resuming = true;
     api.token = s.t;
+    if (await cacheOpen927(s)) return true;   // v2.9.27: the last screen from this device, then a quiet reload
     try {
       const boot = await api.call('ethixBootstrap', [], { timeout: 40000 });
       state.resuming = false;
@@ -3314,11 +3323,11 @@
     let C = costFor(K);
     if (C && (C.loading || (C.data && !force))) return C;
     if (!C) C = state.cost = { no: K, data: null, draft: null, dirty: false, loading: false, err: '', busy: '', showLog: false };
-    C.loading = true;
+    C.loading = true; costHit927(C, K);   // v2.9.27: this device's copy first
     costFetch98(K, no).then((res) => {   // v2.9.8: fetched ahead from the job page when it can be
       if (state.cost !== C) return;
       C.loading = false;
-      if (res && res.ok) { if (!C.dirty) setCostData(C, res.costing); else C.data = Object.assign({}, res.costing); }
+      if (res && res.ok) { costKeep927(K, res.costing); C.err = ''; if (C.flight927) { /* its own save answers */ } else if (!C.dirty) setCostData(C, res.costing); else if (!C.data || C.data.version === res.costing.version) C.data = Object.assign({}, res.costing); }   // v2.9.27: typed over an older copy → the save asks first
       else C.err = (res && res.error) || 'Could not open the costing.';
       if (onCostPage(K)) rerender();
     }).catch((e) => {
@@ -3585,39 +3594,7 @@
     }
     return { lines: out };
   }
-  async function saveCost(j, opts = {}) {
-    const C = costFor(j.jobNo); if (!C || !C.data || C.busy) return false;
-    const read = readLines(C);
-    if (read.bad) {
-      toast(read.msg, { error: true });
-      const el = document.getElementById('cl_' + read.bad + '_' + read.f); if (el) { el.focus(); el.classList.add('is-bad'); setTimeout(() => el.classList.remove('is-bad'), 2400); }
-      return false;
-    }
-    const payload = { lines: read.lines, addNotes: C.draft.notes.slice(), mode: 'ALLIN' };
-    C.busy = 'save'; costPaint(j);
-    setSaving(1);
-    try {
-      const res = await api.call('ethixCostingSave', [j.jobNo, payload, opts.base !== undefined ? opts.base : C.data.version]);
-      C.busy = '';
-      if (res && res.ok) {
-        setCostData(C, res.costing);
-        applyRow6(res.row);
-        learnLocal('charges', read.lines.map((l) => l.charge)); learnLocal('vendors', read.lines.map((l) => l.vendor));
-        rerender(); updateNav();
-        if (!opts.quiet) toast(res.same ? 'No changes to save' : 'Costing saved · version ' + res.costing.version);
-        return true;
-      }
-      if (res && res.conflict && res.costing) return costConflict(j, C, res.costing);
-      if (res && res.locked && res.costing) { setCostData(C, res.costing); rerender(); }
-      toast((res && res.error) || 'The costing was not saved.', { error: true });
-      costPaint(j);
-      return false;
-    } catch (e) {
-      C.busy = ''; costPaint(j);
-      if (e.kind !== 'auth') toast(/not available/i.test(e.message) ? 'Saving the costing needs the v2.6 Code.gs update.' : 'Not saved: ' + e.message, { error: true, action: /not available/i.test(e.message) ? null : { label: 'Retry', fn: () => saveCost(j, opts) } });
-      return false;
-    } finally { setSaving(-1); }
-  }
+  // saveCost — v2.9.27 version at the end of the file (in the background)
   async function costConflict(j, C, theirs) {
     const keep = await ask({ title: 'Someone saved first', text: nice(theirs.by || 'Someone') + ' saved version ' + theirs.version + ' while you were editing. Keep your changes and save over it, or load their version?', yes: 'Keep mine & save', no: 'Load theirs' });
     if (keep) { C.data = Object.assign({}, C.data, { version: theirs.version, rate: C.data.rate }); return saveCost(j, { base: theirs.version }); }
@@ -3627,6 +3604,7 @@
   }
   async function costDone(j) {
     const C = costFor(j.jobNo); if (!C || !C.data || C.busy) return;
+    if (C.flight927) await C.flight927;   // v2.9.27
     if (C.dirty || C.data.status === 'NEW') { const ok = await saveCost(j, { quiet: true }); if (!ok) return; }
     const D = C.data;
     if (!D.lines.length) { toast('Add the charges first.', { error: true }); return; }
@@ -5539,10 +5517,10 @@
   }
 
   // ---------- delivery note (sea / air imports, clearance): a one-page Word file, the rest filled in by hand
-  const DN_TYPES93 = ['SFIF', 'SFIL', 'AFI', 'CND'];
-  async function deliveryNote93(j) {
-    if (!j) return;
-    const X = XL.X, t0 = today0(), air = j.mode === 'air';
+  const DN_TYPES93 = ['SFIF', 'SFIL', 'AFI', 'CND', 'CRR'];   // v2.9.27: + courier
+  async function deliveryNote93(j, M) {   // v2.9.27: M = what the sheet holds for this truck
+    if (!j || !M) return;
+    const X = XL.X, t0 = today0(), air = j.mode === 'air' || j.mode === 'courier';
     const logo = await costLogo(), sz = logo ? XL.pngSize(logo) : null;
     const day = (d) => (d ? d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear() : '');
     const NAVY = '1C5179', INK = '0B1B2B', INK2 = '3E4C5E', MUTE = '6B7A8A', HAIR = 'C5CFD9', FOG = 'F1F4F8', TEAL = '0E7C7B';
@@ -5561,40 +5539,37 @@
     const tr = (cells, h) => '<w:tr><w:trPr><w:cantSplit/>' + (h ? '<w:trHeight w:val="' + h + '" w:hRule="atLeast"/>' : '') + '</w:trPr>' + cells.join('') + '</w:tr>';
     const K = (t, o) => para(run(t, Object.assign({ b: true, c: INK2, sz: 14, sp: 12 }, o || {})));
     const V = (t, o) => para(t ? run(t, Object.assign({ b: true, sz: 19 }, o || {})) : '');
-    const box = j.c20 || j.c40 ? [j.c20 ? j.c20 + ' × 20′' : '', j.c40 ? j.c40 + ' × 40′' : ''].filter(Boolean).join(' · ') : j.type === 'SFIL' ? 'LCL' : '';
+    const box = air ? M.pkg : M.boxTxt;
     const route = (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
     // 1 · the job (filled in from the workspace) and what you fill in by hand
     const C4 = [1750, 3353, 1750, 3353];
     const info = tbl(C4, [
-      tr([tc(C4[0], K('DEL-ADV NO.'), { fill: FOG }), tc(C4[1], V(j.jobNo)), tc(C4[2], K('DATE'), { fill: FOG }), tc(C4[3], V(day(t0)))], 400),
+      tr([tc(C4[0], K('DEL-ADV NO.'), { fill: FOG }), tc(C4[1], V(j.jobNo)), tc(C4[2], K('DATE'), { fill: FOG }), tc(C4[3], V(day(M.date || t0)))], 400),
       tr([tc(C4[0], K('JOB NO.'), { fill: FOG }), tc(C4[1], V(j.jobNo)), tc(C4[2], K('ETA'), { fill: FOG }), tc(C4[3], V(day(j.eta)))], 400),
-      tr([tc(C4[0], K(air ? 'AWB NO.' : 'B/L NO.'), { fill: FOG }), tc(C4[1], V('')), tc(C4[2], K('B/E DEC NO.'), { fill: FOG }), tc(C4[3], V(''))], 400),
-      tr([tc(C4[0], K(air ? 'AIRLINE' : 'LINE'), { fill: FOG }), tc(C4[1], V(j.vendor || '')), tc(C4[2], K('LOT NO.'), { fill: FOG }), tc(C4[3], V(''))], 400),
+      tr([tc(C4[0], K(air ? 'AWB NO.' : 'B/L NO.'), { fill: FOG }), tc(C4[1], V(M.bl)), tc(C4[2], K('B/E DEC NO.'), { fill: FOG }), tc(C4[3], V(M.be))], 400),
+      tr([tc(C4[0], K(j.mode === 'courier' ? 'COURIER' : air ? 'AIRLINE' : 'LINE'), { fill: FOG }), tc(C4[1], V(j.vendor || '')), tc(C4[2], K('DO NO.'), { fill: FOG }), tc(C4[3], V(M.dn))], 400),
       tr([tc(C4[0], K('POL → POD'), { fill: FOG }), tc(C4[1], V(route)), tc(C4[2], K(air ? 'PACKAGES' : 'CONTAINERS'), { fill: FOG }), tc(C4[3], V(box))], 400),
-      tr([tc(C4[0], K('CONSIGNEE'), { fill: FOG }), tc(C4[1] + C4[2] + C4[3], V(j.customer || ''), { span: 3 })], 400),
-      tr([tc(C4[0], K('ADDRESS'), { fill: FOG, v: 'top' }), tc(C4[1] + C4[2] + C4[3], V(''), { span: 3 })], 760)
-    ]);
+      tr([tc(C4[0], K('CONSIGNEE'), { fill: FOG }), tc(C4[1] + C4[2] + C4[3], V(j.customer || ''), { span: 3 })], 400)
+    ].concat(M.addr ? [tr([tc(C4[0], K('ADDRESS'), { fill: FOG }), tc(C4[1] + C4[2] + C4[3], M.addr.split('\n').map((x) => V(x)).join(''), { span: 3 })], 400)] : []));
     // 2 · the cargo, by hand
-    const C6 = [700, 4306, 1100, 1100, 1500, 1500];
+    const C6 = M.vol ? [700, 4306, 1100, 1100, 1500, 1500] : [700, 5006, 1300, 1300, 1900];   // v2.9.27: CBM only for LCL, air, courier and clearance
+    const cv = (t) => para(t ? run(t, { b: true, sz: 18 }) : '', { jc: 'center' });
     const ch = (t, jc) => para(run(t, { b: true, c: INK2, sz: 14, sp: 10 }), { jc: jc || 'left' });
     const cargo = tbl(C6, [
-      tr(['NO.', 'DESCRIPTION & MARKS', 'QTY', 'UNIT', 'WEIGHT (KGS)', 'VOLUME (CBM)'].map((h, i) => tc(C6[i], ch(h, i === 0 || i > 1 ? 'center' : 'left'), { fill: FOG, under: true })), 380)
-    ].concat([1, 2, 3, 4, 5].map((n) => tr(C6.map((w, i) => tc(w, i === 0 ? para(run(String(n), { c: MUTE, sz: 17 }), { jc: 'center' }) : para(''))), 430)),
-      [tr([tc(C6[0] + C6[1], para(run('TOTAL', { b: true, sz: 17, sp: 12 }), { jc: 'right' }), { span: 2, fill: FOG }), tc(C6[2], para(''), { fill: FOG }), tc(C6[3], para(''), { fill: FOG }), tc(C6[4], para(''), { fill: FOG }), tc(C6[5], para(''), { fill: FOG })], 430)]));
+      tr(['NO.', 'DESCRIPTION & MARKS', 'QTY', 'UNIT', 'WEIGHT (KGS)', 'VOLUME (CBM)'].slice(0, C6.length).map((h, i) => tc(C6[i], ch(h, i === 0 || i > 1 ? 'center' : 'left'), { fill: FOG, under: true })), 380)
+    ].concat(M.rows.map((c, n) => tr([tc(C6[0], para(run(String(n + 1), { c: MUTE, sz: 17 }), { jc: 'center' })), tc(C6[1], para(c.d ? run(c.d, { b: true, sz: 18 }) : '')), tc(C6[2], cv(c.q)), tc(C6[3], cv(c.u)), tc(C6[4], cv(c.w))].concat(M.vol ? [tc(C6[5], cv(c.v))] : []), 430)),
+      [tr([tc(C6[0] + C6[1], para(run('TOTAL', { b: true, sz: 17, sp: 12 }), { jc: 'right' }), { span: 2, fill: FOG }), tc(C6[2], cv(M.sum.q), { fill: FOG }), tc(C6[3], cv(M.sum.u), { fill: FOG }), tc(C6[4], cv(M.sum.w), { fill: FOG })].concat(M.vol ? [tc(C6[5], cv(M.sum.v), { fill: FOG })] : []), 430)]));
     // 3 · delivery details (containers one by one) and who received it
-    const n20 = Math.min(j.c20 || 0, 20), n40 = Math.min(j.c40 || 0, 20);
-    const boxes = [].concat(Array.from({ length: n20 }, () => '20′'), Array.from({ length: n40 }, () => '40′')).slice(0, 12);
-    const crows = boxes.length ? boxes : [air ? '' : j.type === 'SFIL' ? 'LCL' : '', '', ''];
     const L2 = [1900, 3003], R2 = [1800, 3103];
     const left = tbl(L2, [
       tr([tc(L2[0] + L2[1], para(run('DELIVERY DETAILS', { b: true, c: NAVY, sz: 16, sp: 20 })), { span: 2, fill: FOG, under: true })], 380),
-      tr([tc(L2[0], K('DELIVERY AT')), tc(L2[1], V(j.pod ? portName91(j.pod) : ''))], 400)
-    ].concat(crows.map((b, i) => tr([tc(L2[0], K(air ? 'PACKAGES' : 'CONTAINER ' + (i + 1)) + (b && !air ? para(run(b, { c: MUTE, sz: 14 })) : '')), tc(L2[1], para(''))], 420))));
+      tr([tc(L2[0], K('DELIVERY AT')), tc(L2[1], V(M.at))], 400)
+    ].concat(M.boxes.map((b, i) => tr([tc(L2[0], K('CONTAINER' + (M.boxes.length > 1 ? ' ' + (i + 1) : '')) + (b.s ? para(run(b.s, { c: MUTE, sz: 14 })) : '')), tc(L2[1], V(b.n))], 420))));   // v2.9.27: only this truck's containers
     const right = tbl(R2, [
       tr([tc(R2[0] + R2[1], para(run('RECEIVED BY', { b: true, c: NAVY, sz: 16, sp: 20 })), { span: 2, fill: FOG, under: true })], 380),
-      tr([tc(R2[0], K('VEHICLE NO.')), tc(R2[1], para(''))], 420),
-      tr([tc(R2[0], K('DRIVER NAME')), tc(R2[1], para(''))], 420),
-      tr([tc(R2[0], K('TEL. NO.')), tc(R2[1], para(''))], 420),
+      tr([tc(R2[0], K('VEHICLE NO.')), tc(R2[1], V(M.veh))], 420),
+      tr([tc(R2[0], K('DRIVER NAME')), tc(R2[1], V(M.drv))], 420),
+      tr([tc(R2[0], K('TEL. NO.')), tc(R2[1], V(M.tel))], 420),
       tr([tc(R2[0], K('DATE & TIME')), tc(R2[1], para(''))], 420),
       tr([tc(R2[0], K('SIGN & STAMP'), { v: 'top' }), tc(R2[1], para(''))], 1300)
     ]);
@@ -5644,7 +5619,7 @@
     if (sz) { files.push({ name: 'word/_rels/header1.xml.rels', data: RELS(rel('rIdLogo', 'image', 'media/logo.png')) }); files.push({ name: 'word/media/logo.png', data: logo }); }
     try {
       const blob = XL.zip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      const name = 'ETHIX_Delivery_note_' + String(j.jobNo).replace(/[^A-Za-z0-9-]+/g, '-') + '.docx';
+      const name = 'ETHIX_Delivery_note_' + String(j.jobNo).replace(/[^A-Za-z0-9-]+/g, '-') + (M.of > 1 ? '_truck_' + M.no : '') + '.docx';
       const url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = name; document.body.appendChild(a); a.click();
       setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
@@ -5666,7 +5641,7 @@
       if (!state.signedIn) return;
       const pg = e.target.closest('[data-po-page]'); if (pg) { state.poHold93 = Date.now() + 15000; showPorts93(+pg.dataset.poPage, true); return; }
       const mb = e.target.closest('.more-bar[data-more-scroll]'); if (mb) { const b = mb.previousElementSibling; if (b) b.scrollBy({ top: b.clientHeight * 0.8, behavior: 'smooth' }); return; }
-      if (e.target.closest('[data-act="dnote"]')) { const j = state.route && findJob(state.route.jobNo); if (j) deliveryNote93(j); return; }
+      if (e.target.closest('[data-act="dnote"]')) { const j = state.route && findJob(state.route.jobNo); if (j) dnOpen927(j, e.target.closest('[data-act="dnote"]')); return; }   // v2.9.27: the sheet first
       if (e.target.closest('[data-act="remarks93"]')) { const j = state.route && findJob(state.route.jobNo); if (j) openPop(e.target.closest('[data-act="remarks93"]'), 'REMARKS', remarksPop93(j.jobNo)); return; }
       if (e.target.closest('[data-act="remarks-more"]')) { const p = $('#vhRemarks'); if (p) { p.classList.toggle('is-open'); remarksFit93(); } return; }
       const rc = e.target.closest('[data-remarks-clear]'); if (rc) { saveRemarks93(rc.dataset.remarksClear, ''); return; }
@@ -5770,7 +5745,8 @@
     const btn = $('#refreshBtn'), sync = $('#sync');
     if (btn) btn.classList.add('is-busy'); if (sync) sync.classList.add('is-busy');
     try {
-      const boot = await api.call('ethixBootstrap', spdArgs922());   // v2.9.22: + the times since the last reload
+      const boot = await bootCall927(manual);   // v2.9.27: anything changed? then only what changed · v2.9.22: + the times since the last reload
+      if (boot.same927) { state.syncedAt = Date.now(); const st = $('#syncText'); if (st) st.textContent = syncText(); if (manual) toast('Up to date'); return; }
       const before = notifUnread(), newest = state.notif && state.notif.items[0] ? state.notif.items[0].t : 0;
       applyBoot(boot);
       if (['form', 'pop', 'sheet', 'admin', 'delay', 'enqform', 'close'].includes(state.overlay)) state.dirty = true;
@@ -5942,10 +5918,10 @@
   // ---------- the saving pill: frosted glass — "Saving…", then a tick and "Saved" that fades
   function savePill98(was) {   // v2.9.9: the capsule says what was saved (with Undo), or "Saved"
     const pill = $('#savePill'); if (!pill) return;
-    const n = state.savingCount;
+    const n = state.savingCount - (state.now927 || 0);   // v2.9.27: only what waits for its answer
     clearTimeout(state.pillT98);
     if (n > 0) {
-      if (was === 0) { state.saveFail98 = false; state.pillMsg99 = null; }
+      if (n === 1 && was <= state.savingCount) { state.saveFail98 = false; state.pillMsg99 = null; }
       pill99('saving', n > 1 ? 'Saving ' + n + ' changes…' : 'Saving…');
       return;
     }
@@ -6387,7 +6363,7 @@
   }
   function note99(text, opts) {
     const m = { text: String(text || ''), action: opts.action || null, news: !!opts.news };
-    if (state.savingCount > 0) { state.pillMsg99 = m; return; }   // shown when the save lands
+    if (state.savingCount - (state.now927 || 0) > 0) { state.pillMsg99 = m; return; }   // shown when the save lands
     clearTimeout(state.pillT98);
     if (!pill99(m.news ? 'news' : 'done', m.text, m.action)) return;
     pillTimer99(m.action ? 6000 : 2400);
@@ -6964,6 +6940,7 @@
   function viewOnly911(j) {
     const o = nice(j.cs);
     return '<div class="vh-actions is-ro is-view911"><span class="ro-chip" title="' + esc('Only ' + o + ' — or the colleague covering ' + o + ' — changes this job. You can add notes.') + '">' + icon('lock', 14) + '<span>' + esc(j.cs) + '’S JOB · VIEW ONLY</span></span>' +
+      (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word or print)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') +
       '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button>' +
       '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button></div>';
   }
@@ -7142,7 +7119,7 @@
   }
   // the job's own REMARKS here and now; notes and follow-up remarks from the server (asked once per word)
   function textHits911(q) {
-    const C = state.srch911 || {}, got = C[q];
+    const C = state.srch911 || {}, got = textLocal927(q) || C[q];   // v2.9.27: from this device
     const list = state.jobs.filter((j) => j.active && String(j.remarks || '').toUpperCase().includes(q)).slice(0, 8).map((j) => ({ no: j.jobNo, kind: 'remarks', text: String(j.remarks), t: 0 }));
     (got || []).forEach((h) => { if (findJob(h.no)) list.push(h); });
     return { list, loading: !got };
@@ -10604,7 +10581,7 @@
     const allLabel = RD.tab === 'bl' ? 'Copy message' : RD.tab === 'boe' ? 'Copy all boxes' : RD.tab === 'text' ? 'Copy all text' : 'Copy all for the SI';
     const can = RD.tab === 'bl' ? rdDone915().some((p) => blKind919(p) === 'bill of lading') : RD.tab === 'boe' ? M.any : RD.tab === 'text' ? M.text.length > 0 : RD_SI915.some((k) => M.F[k].v);
     $('#view').innerHTML = '<div class="rd915-pg">' +
-      '<header class="rd915-head' + anim + '"><div class="rd915-kick">TOOLS · SI, BOE AND BL CHECK</div><h1>Document reader</h1>' +
+      '<header class="rd915-head' + anim + '"><div class="rd915-kick">TOOLS · SI, BOE AND BL CHECK</div><h1>Document reader<span class="beta927">BETA</span></h1>' +
         '<p class="rd915-sub">Drop the invoice and packing list — even scanned — and EWS lays the details out ready to copy. Add the BL draft, EIRs and SI to check the BL.</p></header>' +
       '<div class="rd915-g' + anim + '">' + rdLeftCard915() +
         '<div class="rd915-r"><div class="rd915-tabs"><div class="rd915-tl" role="tablist" aria-label="Document reader">' + tab('si', 'FOR THE SI') + tab('boe', 'FOR DUBAI TRADE') + tab('bl', 'BL CHECK') + tab('text', 'ALL TEXT') + '</div>' +
@@ -10802,17 +10779,17 @@
     initV2913();
     initV2914();
     initV2915();
-    if (savedSession()) resumeSession();
+    if (savedSession()) resumeSession(); else cacheWipe927();   // v2.9.27: nothing stays after sign-out
   }
 
   // =====================================================================================================================
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.26.1';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.27';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
-    ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixSaveCosting: 'Save costing', ethixJobStory: 'Open a job',
+    ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobStory: 'Open a job',
     ethixAddNote: 'Add a note', ethixSearchText: 'Search notes', ethixArchiveSearch: 'Search closed jobs' };
   const act922 = (fn) => ACT922[fn] || String(fn || '').replace(/^ethix/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
   const p2_922 = (n) => String(n).padStart(2, '0');
@@ -10936,7 +10913,7 @@
   function closedGroup922(q) {
     if (q.length < 4) return '';
     const got = CS922.hits[q];
-    if (got === undefined) { clearTimeout(CS922.t); CS922.t = setTimeout(() => closedAsk922(q), 400); return '<div class="sr-group911 sr-c922"><div class="sr-k911">CLOSED · VIEW ONLY<span class="sr-wait911"><i></i>Looking in closed jobs…</span></div></div>'; }
+    if (got === undefined) { clearTimeout(CS922.t); CS922.t = setTimeout(() => closedAsk922(q), 400); const lc927 = closedLocal927(q); return lc927 || '<div class="sr-group911 sr-c922"><div class="sr-k911">CLOSED · VIEW ONLY<span class="sr-wait911"><i></i>Looking in closed jobs…</span></div></div>'; }
     const list = got.filter((no) => !state.jobIndex.has(String(no).toUpperCase())).map((no) => findJob(no)).filter(Boolean).slice(0, 6);
     if (!list.length) return '';
     return '<div class="sr-group911 sr-c922" role="group" aria-label="Closed jobs, view only"><div class="sr-k911">CLOSED · VIEW ONLY</div>' + list.map((j) =>
@@ -11169,12 +11146,11 @@
     if (!/[A-Za-z0-9]/.test(text)) { toast('Type what needs doing.', { error: true }); return; }
     const K = keyOf(j), prev = flagsOf923(j).slice(), tmp = ['T' + Date.now(), text, state.user, Date.now(), /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due.split('-').reverse().join('-') : '', 0, ''];
     state.flags923[K] = prev.concat([tmp]); state.fPend923[K] = (state.fPend923[K] || 0) + 1;
-    closeOverlays(); rerender(); setSaving(1);
+    closeOverlays(); rerender(); setSaving(1, { text: 'Flag added · ' + j.jobNo });
     try {
       const res = await api.call('ethixFlagAdd', [j.jobNo, text, /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due : '']);
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
       state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => f !== tmp && /^T/.test(f[0])));   // + any other still on its way
-      state.pillMsg99 = { text: 'Flag added · ' + j.jobNo };
       if (res.story) state.stories.set(K, { data: res.story, at: Date.now(), loading: false });   // v2.9.26.1: the note
     } catch (e) {
       state.flags923[K] = (state.flags923[K] || []).filter((f) => f !== tmp);
@@ -11182,7 +11158,7 @@
     } finally {
       state.fPend923[K] = Math.max(0, (state.fPend923[K] || 1) - 1);
       if (!state.flags923[K] || !state.flags923[K].length) delete state.flags923[K];
-      setSaving(-1); rerender(); refreshOverlay();
+      setSaving(-1, true); rerender(); refreshOverlay();
     }
   }
   async function flagClear923(no, id) {
@@ -11190,12 +11166,11 @@
     const K = keyOf(j), prev = flagsOf923(j).slice(), gone = prev.find((f) => f[0] === id); if (!gone) return;
     state.flags923[K] = prev.filter((f) => f !== gone); if (!state.flags923[K].length) delete state.flags923[K];
     state.fPend923[K] = (state.fPend923[K] || 0) + 1;
-    rerender(); refreshOverlay(); setSaving(1);
+    rerender(); refreshOverlay(); setSaving(1, { text: 'Flag cleared · ' + j.jobNo });
     try {
       const res = await api.call('ethixFlagClear', [j.jobNo, id]);
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not cleared.');
       state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => /^T/.test(f[0])));
-      state.pillMsg99 = { text: 'Flag cleared · ' + j.jobNo };
       if (res.story) state.stories.set(K, { data: res.story, at: Date.now(), loading: false });   // v2.9.26.1: the note
     } catch (e) {
       state.flags923[K] = prev;
@@ -11203,7 +11178,7 @@
     } finally {
       state.fPend923[K] = Math.max(0, (state.fPend923[K] || 1) - 1);
       if (!state.flags923[K] || !state.flags923[K].length) delete state.flags923[K];
-      setSaving(-1); rerender(); refreshOverlay();
+      setSaving(-1, true); rerender(); refreshOverlay();
     }
   }
   // NOTES: what is on the job right now, in one place — flags, waiting on, the job's remarks
@@ -11264,16 +11239,15 @@
     if (m && m[1] + m[2] + m[3] > iso(today0()).replace(/-/g, '')) { toast('Discharged on cannot be after today.', { error: true }); return; }
     if (m) state.disch923[K] = [m[3] + '-' + m[2] + '-' + m[1], state.user, Date.now()]; else delete state.disch923[K];
     state.dPend923[K] = (state.dPend923[K] || 0) + 1;
-    closeOverlays(); rerender(); setSaving(1);
+    closeOverlays(); rerender(); setSaving(1, { text: (m ? 'Discharged on saved · ' : 'Discharged on cleared · ') + j.jobNo });
     try {
       const res = await api.call('ethixDischSet', [j.jobNo, v || '']);
       if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
       if (res.disch) state.disch923[K] = res.disch; else delete state.disch923[K];
-      state.pillMsg99 = { text: (m ? 'Discharged on saved · ' : 'Discharged on cleared · ') + j.jobNo };
     } catch (e) {
       if (prev) state.disch923[K] = prev; else delete state.disch923[K];
       if (e.kind !== 'auth') toast(needs923(e, 'Discharged on'), { error: true });
-    } finally { state.dPend923[K] = Math.max(0, (state.dPend923[K] || 1) - 1); setSaving(-1); rerender(); refreshOverlay(); }
+    } finally { state.dPend923[K] = Math.max(0, (state.dPend923[K] || 1) - 1); setSaving(-1, true); rerender(); refreshOverlay(); }
   }
 
   // ---------- 3 · HOME — TODAY'S WATCH: to act on today or tomorrow, one line per job, the rest behind "N more" ----------
@@ -12185,7 +12159,7 @@
         else if (d <= 7) A.push({ k: 'free', t: a, sub: dD926(dt) + (j.pod ? ' · ' + portName91(j.pod).toUpperCase() : ''), d, when: when926(d), red: false });
       });
     }
-    return A.sort((a, b) => (b.red - a.red) || a.d - b.d);
+    return A.sort((a, b) => (b.red - a.red) || a.d - b.d).concat(costAlert927(j, t0));   // v2.9.27: costing pending after arrival / sailing, last
   }
   function flagItems926(j, t0) {   // [{f, d (days to due or null), red, old, snoozed}]
     const now = Date.now();
@@ -12208,8 +12182,8 @@
     const glow = ISL926.glow[K] && ISL926.glow[K].until > now ? vis.find((x) => x.f[0] === ISL926.glow[K].id) : null;
     if (!A.length && !FI.length) return can ? '<button type="button" class="vh-rm-add fc-add925 is-solo925" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it (F)">' + icon('plus', 11) + '<span>Flag</span></button>' : '';
     // the pill: a new flag from a colleague, else the most urgent (overdue first, then the nearest), else the newest flag
-    const pool = A.map((a) => ({ a, d: a.d, red: a.red })).concat(vis.filter((x) => x.d !== null && x.d <= 7).map((x) => ({ x, d: x.d, red: x.red })));
-    pool.sort((p, q) => (q.red - p.red) || p.d - q.d);
+    const pool = A.map((a) => ({ a, d: a.d, red: a.red, c: a.cost || 0 })).concat(vis.filter((x) => x.d !== null && x.d <= 7).map((x) => ({ x, d: x.d, red: x.red })));
+    pool.sort((p, q) => ((p.c || 0) - (q.c || 0)) || (q.red - p.red) || p.d - q.d);   // v2.9.27: a cut-off, free time or a due flag before the costing
     const top = glow ? { x: glow, red: glow.red } : pool[0] || (vis.length ? { x: vis.slice().sort((p, q) => q.f[3] - p.f[3])[0], red: false } : { a: null, red: false });
     const total = A.length + vis.length, more = Math.max(0, total - (top.a || top.x ? 1 : 0));
     let pill;
@@ -12309,19 +12283,18 @@
     if ('snooze' in patch) { const d = dxb(Date.now() + DAYMS926); nf[5] = patch.snooze ? Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 5) : 0; }
     if ('for' in patch) nf[6] = patch.for || '';
     state.flags923[K] = prev.map((x) => (x === f ? nf : x)); state.fPend923[K] = (state.fPend923[K] || 0) + 1;
-    closeOverlays(); rerender(); setSaving(1);
+    closeOverlays(); rerender(); setSaving(1, { text: done + ' · ' + j.jobNo });
     try {
       const res = await api.call('ethixFlagEdit', [j.jobNo, id, patch]);
       if (!res || !res.ok) { if (res && res.flags) state.flags923[K] = res.flags; throw new Error((res && res.error) || 'Not saved.'); }
       state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((x) => /^T/.test(x[0])));
-      state.pillMsg99 = { text: done + ' · ' + j.jobNo };
     } catch (e) {
       if (!(e && /cleared already/.test(e.message))) state.flags923[K] = prev;
       if (e.kind !== 'auth') toast(/not available|unknown/i.test(e.message || '') ? 'This needs the v2.9.26 Code.gs update.' : e.message || 'Not saved.', { error: true });
     } finally {
       state.fPend923[K] = Math.max(0, (state.fPend923[K] || 1) - 1);
       if (!state.flags923[K] || !state.flags923[K].length) delete state.flags923[K];
-      setSaving(-1); rerender(); refreshOverlay();
+      setSaving(-1, true); rerender(); refreshOverlay();
     }
   }
   async function islCopy926(text) {
@@ -12495,6 +12468,472 @@
     if (costOpen) return { lead: 'COSTING PENDING', tone: 'red', rest: [arrW + ' ' + d1(j.eta)].concat(pend) };
     return pend.length ? { lead: arrW.toUpperCase() + ' ' + D(j.eta), tone: 'navy', rest: pend } : { lead: 'COMPLETED · ' + arrW.toUpperCase() + ' ' + D(j.eta), tone: 'teal', rest: [] };
   }
+
+  // =================================================================================================================
+  // v2.9.27 (Amal, 23 Dec 2026 — Chambikko) — SPEED · the DELIVERY NOTE sheet · costing pending raises its own flag
+  // 1 THIS DEVICE'S COPY (IndexedDB "ewsCache927"): the last reload, the notes and history of the jobs opened, costings, the
+  //   notes for Search, the closed jobs. Belongs to one person and one version; wiped on sign-out, on another person and on a
+  //   new version; not used once it is 4 hours old. View passes and admins keep nothing. What may be seen or changed is still
+  //   decided by the server on every call.
+  // 2 RELOAD: "anything changed?" (the change stamp) → a one-line answer, else only what differs. Everything again every 15 minutes,
+  //   on a new Dubai day and on the reload button.
+  // 3 SAVED AT ONCE: the capsule says it, the save goes on behind it. A save that did not arrive stays as a red pill with Retry.
+  // 4 DELIVERY NOTE: one sheet per truck, kept on the job (DELIVERY_NOTES) → Word or print.
+  // 5 COSTING PENDING after the arrival / sailing: an alert on the job's island and a flag on its Follow-ups row, by itself.
+  // =================================================================================================================
+  I.print927 = '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>';
+  state.fresh927 = {}; state.dns927 = {}; state.dnBusy927 = {};
+
+  // ---------- 1 · this device's copy ----------
+  const CACHE927 = { db: null, t: {}, max: 4 * 3600e3 };
+  const canCache927 = () => !!(state.user && (state.role === 'CS' || state.role === 'SALES') && !state.view920 && api.token);
+  function cacheDb927() {
+    if (CACHE927.db) return CACHE927.db;
+    return (CACHE927.db = new Promise((ok) => {
+      try {
+        const q = indexedDB.open('ewsCache927', 1);
+        q.onupgradeneeded = () => { q.result.createObjectStore('kv'); };
+        q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => ok(null);
+      } catch (e) { ok(null); }   // private mode: EWS works without it
+    }));
+  }
+  async function cacheDo927(mode, fn) {
+    const db = await cacheDb927(); if (!db) return undefined;
+    return new Promise((ok) => {
+      try { const tx = db.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => ok(r && r.result); tx.onerror = tx.onabort = () => ok(undefined); }
+      catch (e) { ok(undefined); }
+    });
+  }
+  function cachePut927(k, v) {
+    if (!canCache927()) return;
+    const rec = { u: state.user, v: V922, at: Date.now(), d: v }, tok = api.token;
+    clearTimeout(CACHE927.t[k]);
+    CACHE927.t[k] = setTimeout(() => { if (api.token === tok) cacheDo927('readwrite', (s) => s.put(rec, k)); }, 250);
+  }
+  async function cacheGet927(k, user) {
+    const r = await cacheDo927('readonly', (s) => s.get(k));
+    return r && r.u === user && r.v === V922 ? r : null;
+  }
+  function cacheWipe927() {
+    Object.keys(CACHE927.t).forEach((k) => clearTimeout(CACHE927.t[k])); CACHE927.t = {};
+    state.raw927 = null; state.txt927 = null; state.arch927 = null; state.costMem927 = null;
+    return cacheDo927('readwrite', (s) => s.clear());
+  }
+  async function cacheOpen927(s) {   // a refresh of the page: the last screen at once
+    let c = null;
+    try { c = await Promise.race([cacheGet927('boot', s.u), new Promise((ok) => setTimeout(() => ok(null), 700))]); } catch (e) { c = null; }
+    const at = c && c.d && c.d.at;
+    if (!c || !c.d.raw || !c.d.raw.me || c.d.raw.me.user !== s.u || !(Date.now() - at < CACHE927.max) || Date.now() < at - 60000) { if (c === null) cacheOld927(s.u); return false; }
+    try {
+      const [st, co, tx, ar] = await Promise.all(['stories', 'costs', 'texts', 'arch'].map((k) => cacheGet927(k, s.u)));
+      ((st && st.d) || []).forEach((x) => state.stories.set(x[0], { data: x[1], at: 0, loading: false }));
+      state.costMem927 = new Map((co && co.d) || []); state.txt927 = (tx && tx.d) || null; state.arch927 = (ar && ar.d) || null;
+      state.resuming = false; document.body.classList.remove('is-resuming');
+      state.resumedNow = true; state.fromCache927 = true;
+      try { enterApp(c.d.raw, s.u, s.r); } finally { state.resumedNow = false; state.fromCache927 = false; }
+      state.syncedAt = at; state.fullAt927 = c.d.full || 0;
+      const el = $('#syncText'); if (el) el.textContent = syncText();
+      refresh(false);
+      return true;
+    } catch (e) { console.warn('This device\'s copy was not used', e); state.resuming = true; return false; }
+  }
+  async function cacheOld927(user) { const r = await cacheDo927('readonly', (s) => s.get('boot')); if (r && (r.u !== user || r.v !== V922)) cacheWipe927(); }   // another person's or an older version's
+  function bootSave927() { if (state.raw927 && state.raw927.h927 && !state.fromCache927) cachePut927('boot', { raw: state.raw927, at: Date.now(), full: state.fullAt927 || 0 }); }
+  const copy927 = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
+  function bootKeep927(boot) {   // the reply as it came is kept; the screens work on a copy
+    if (!boot || !boot.h927) { state.raw927 = null; return boot; }
+    state.raw927 = boot;
+    setTimeout(bootSave927, 0);
+    return copy927(boot);
+  }
+  function applyBoot927(boot) {
+    if (boot.dn927 && typeof boot.dn927 === 'object') {
+      const keep = {}; Object.keys(state.dnBusy927).forEach((K) => { if (state.dnBusy927[K] > 0 && state.dns927[K]) keep[K] = state.dns927[K]; });
+      state.dns927 = Object.assign({}, boot.dn927, keep);
+    }
+    const since = state.bootAsk922 || 0;   // a job saved while this reload was on its way: the saved row stays
+    Object.keys(state.fresh927).forEach((K) => { const f = state.fresh927[K]; if (f.at >= since && state.rowMap.has(K)) state.rowMap.set(K, f.row); else if (f.at < since) delete state.fresh927[K]; });
+  }
+
+  // ---------- 2 · the reload ----------
+  const FULL927 = 15 * 60000;
+  async function bootCall927(manual) {
+    const sp = spdArgs922(), raw = state.raw927, h = raw && raw.h927;
+    if (!h || state.role === 'VIEW' || state.role === 'ADMIN') { const b = await api.call('ethixBootstrap', sp); if (b && b.h927) state.fullAt927 = Date.now(); return b; }
+    const full = !!manual || Date.now() - (state.fullAt927 || 0) >= FULL927;
+    const r = await api.call('ethixBootstrap', [sp[0] || [], { rev: h.rev, secs: h.secs, head: h.head, ord: h.ord, rows: h.rows, full }]);
+    if (r && r.same927) { bootSave927(); return r; }
+    if (full) state.fullAt927 = Date.now();
+    if (!r || !r.d927) return r;
+    const b = bootMix927(raw, r);
+    if (b) return b;
+    state.fullAt927 = Date.now();
+    return api.call('ethixBootstrap', []);   // the copy here did not fit: everything
+  }
+  function bootMix927(raw, r) {   // the copy here + what changed = the full reply
+    try {
+      const b = { me: r.me, serverTime: r.serverTime, h927: r.h927 };
+      for (const k of r.same) { if (!(k in raw)) return null; b[k] = raw[k]; }
+      Object.assign(b, r.b);
+      if (r.jobs) { b.jobs = r.jobs; return b; }
+      const c = mapHeaders(raw.jobs[0]).jobNo, key = (row) => String(row[c] || '').trim().toUpperCase();
+      const M = new Map(raw.jobs.slice(1).map((row) => [key(row), row])); M.delete('');
+      r.up.forEach((row) => M.set(key(row), row));
+      const ord = r.ord || raw.jobs.slice(1).map(key).filter(Boolean);
+      if (ord.some((k) => !M.has(k))) return null;
+      b.jobs = [raw.jobs[0]].concat(ord.map((k) => M.get(k)));
+      return b;
+    } catch (e) { return null; }
+  }
+  // the job's notes and history: a save sends only its new lines
+  function evAdd927(K, evs) {
+    const st = state.stories.get(K); if (!st || !st.data || !evs.length) return;
+    st.new927 = (st.new927 || []).concat(evs).slice(-40);
+    st.data = evMix927(st.data, evs); storyKeep927();
+  }
+  function evMix927(data, evs) {
+    const E = (data.events || []).slice(); let seq = E.reduce((m, e) => Math.max(m, Number(e[5]) || 0), 0);
+    evs.forEach((e) => { if (!E.some((x) => x[4] === e[4] && x[2] === e[2])) E.unshift([e[0], e[1], e[2], e[3], e[4], ++seq]); });
+    return Object.assign({}, data, { events: E });
+  }
+  function storyMix927(K, data, asked) {   // asked before a save landed: that save's lines stay
+    const st = state.stories.get(K), late = ((st && st.new927) || []).filter((e) => e[4] >= asked - 60000);
+    return data && late.length ? evMix927(data, late) : data;
+  }
+  function storyKeep927() { const L = []; state.stories.forEach((v, k) => { if (v && v.data) L.push([k, v.data]); }); cachePut927('stories', L.slice(-80)); }
+
+  // costings already opened on this device
+  function costKeep927(K, costing) {
+    const M = state.costMem927 = state.costMem927 || new Map();
+    M.delete(K); M.set(K, copy927(costing)); while (M.size > 60) M.delete(M.keys().next().value);
+    cachePut927('costs', [...M]);
+  }
+  function costHit927(C, K) {
+    if (C.data) return;
+    const D = state.costMem927 && state.costMem927.get(K); if (!D) return;
+    const now = state.costing[K];
+    if (now && Number(now[4]) !== Number(D.version)) return;   // a newer version is known: wait for it
+    setCostData(C, copy927(D));
+    if (now) state.costing[K] = now; else delete state.costing[K];
+  }
+
+  // Search: every note of your jobs is here, so words are found at once
+  function after927() {
+    if (!state.resumedNow) cacheDo927('readwrite', (s) => s.clear()).then(bootSave927);   // a sign-in: nothing of anyone before stays here
+    if (canCache927()) setTimeout(textLoad927, 3500);
+  }
+  async function textLoad927() {
+    if (!canCache927() || state.txtBusy927 || Date.now() - (state.txtAt927 || 0) < 60000) return;
+    state.txtBusy927 = true;
+    try {
+      const r = await api.call('ethixTextAll', [state.txt927 ? state.txt927.rev : '']);
+      if (r && r.ok) { state.txtAt927 = Date.now(); if (!r.same) { state.txt927 = { rev: r.rev, all: r.all, hits: r.hits }; cachePut927('texts', state.txt927);
+        const inp = $('#searchInput'), box = $('#searchResults'); if (inp && box && !box.hidden && inp.value.trim().length > 2) runSearch(inp.value); } }
+    } catch (e) { /* Search asks the server as before */ }
+    state.txtBusy927 = false;
+  }
+  function textLocal927(q) {
+    const T = state.txt927; if (!T || !T.all) return null;
+    const out = [];
+    for (const h of T.hits) { if (h[2].toUpperCase().includes(q)) { out.push({ no: h[0], kind: h[1], text: h[2].slice(0, 300), by: h[3], t: h[4] }); if (out.length >= 25) break; } }
+    return out;
+  }
+  document.addEventListener('focusin', (e) => { if (e.target && e.target.id === 'searchInput' && state.signedIn) textLoad927(); });
+  function archJobs927() {
+    const R = state.arch927; if (!R || !Array.isArray(R.rows)) return [];
+    const ix = mapHeaders(R.head || []);
+    return R.rows.map((row, i) => buildClosed(ix, row, R.closed[i]));
+  }
+  function archHit927(A) {
+    const L = archJobs927(); if (!L.length) return;
+    L.forEach((j) => { const K = keyOf(j); if (!state.jobIndex.has(K) && !state.closedJobs.has(K)) state.closedJobs.set(K, j); });
+    A.jobs = L; A.total = state.arch927.total || L.length;
+  }
+  function closedLocal927(q) {   // while the server looks through every closed job, the ones on this device show already
+    const words = q.split(/\s+/), L = archJobs927().filter((j) => { const h = (j.jobNo + ' ' + j.customer + ' ' + j.vendor + ' ' + j.pol + ' ' + j.pod + ' ' + j.cs + ' ' + j.sales + ' ' + j.type + ' ' + j.remarks + ' ' + j.against + ' ' + j.blNo).toUpperCase(); return !state.jobIndex.has(keyOf(j)) && words.every((w) => h.includes(w)); }).slice(0, 6);
+    if (!L.length) return '';
+    L.forEach((j) => { if (!state.closedJobs.has(keyOf(j))) state.closedJobs.set(keyOf(j), j); });
+    return '<div class="sr-group911 sr-c922" role="group" aria-label="Closed jobs, view only"><div class="sr-k911">CLOSED · VIEW ONLY<span class="sr-wait911"><i></i>Looking…</span></div>' + L.map((j) =>
+      '<button type="button" class="result is-c922" data-job="' + esc(j.jobNo) + '"><span class="result-job">' + esc(j.jobNo) + '</span><span class="result-cust">' + esc(j.customer || '—') + '</span><span class="result-route">' + esc(j.route || '') + '</span><span class="c922-tag">' + icon('lock', 11) + 'CLOSED</span></button>').join('') + '</div>';
+  }
+
+  // ---------- 3 · saved at once; what did not arrive ----------
+  function savedNow927(delta, m) {   // true: nothing more to draw
+    const slow = state.savingCount - (state.now927 || 0);
+    if (slow > 0) { if (delta > 0 && m && m.text) state.pillMsg99 = { text: m.text, action: m.action || null }; return true; }   // something else is waiting for its answer
+    if (delta < 0) return true;
+    clearTimeout(state.pillT98); state.pillMsg99 = null;
+    pill99('done', (m && m.text) || 'Saved', m && m.action);
+    pillTimer99(m && m.action ? 6000 : m && m.text ? 2400 : 1100);
+    return true;
+  }
+  const FAIL927 = [];
+  const failWhat927 = (ch) => { const f = Object.keys(ch); return f.length === 1 ? ({ etd: 'ETD', eta: 'ETA', siCut: 'SI cut-off', edCut: 'ED cut-off', dgCut: 'DG cut-off', bl: 'BL status', blNo: 'BL number', sido: 'SI / DO', ed: 'ED', remarks: 'Remarks', delivery: 'Delivery date', invoice: 'Invoice', loadlist: 'Load / discharge list', costing: 'Costing', docs: 'Original documents' }[f[0]] || 'a change') : f.length + ' details'; };
+  function failAdd927(x) { FAIL927.push(x); pillOut99(true); failDraw927(); }
+  function failDrop927(k, ch) {   // the same field saved again: the older one is no longer missing
+    for (let i = FAIL927.length - 1; i >= 0; i--) { const x = FAIL927[i]; if (x.k === k && x.changes && Object.keys(x.changes).every((f) => f in ch)) FAIL927.splice(i, 1); }
+    failDraw927();
+  }
+  function failDraw927() {
+    let el = $('#failPill927');
+    if (!FAIL927.length) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'failPill927'; el.className = 'fail927'; el.setAttribute('role', 'alert'); document.body.appendChild(el); }
+    const one = FAIL927.length === 1 ? FAIL927[0] : null;
+    el.innerHTML = '<span class="f9-i" aria-hidden="true">!</span><span class="f9-t"><b>' + (one ? 'Not saved' : FAIL927.length + ' changes not saved') + '</b><span>' + esc(one ? one.text : FAIL927.map((x) => x.text).join(' · ')) + '</span></span>' +
+      '<button type="button" class="f9-r" data-f9="retry">' + esc((one && one.label) || 'Retry') + '</button><button type="button" class="f9-x" data-f9="x" aria-label="Dismiss — the change stays unsaved">' + icon('close', 12) + '</button>';
+    el.title = one ? one.why || '' : '';
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-f9]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const L = FAIL927.splice(0); failDraw927();
+    if (b.dataset.f9 === 'retry') L.forEach((x) => x.fn());
+  }, true);
+  window.addEventListener('beforeunload', (e) => { if (FAIL927.length) { e.preventDefault(); e.returnValue = 'A change is not saved yet.'; } });
+
+  // the costing: saved behind the page; what you type meanwhile stays
+  async function saveCost(j, opts = {}) {
+    const C = costFor(j.jobNo); if (!C || !C.data || C.busy) return false;
+    if (C.flight927) { await C.flight927; if (!C.dirty) return true; return saveCost(j, opts); }
+    const read = readLines(C);
+    if (read.bad) {
+      toast(read.msg, { error: true });
+      const el = document.getElementById('cl_' + read.bad + '_' + read.f); if (el) { el.focus(); el.classList.add('is-bad'); setTimeout(() => el.classList.remove('is-bad'), 2400); }
+      return false;
+    }
+    const K = C.no, base = opts.base !== undefined ? opts.base : C.data.version, sent = C.draft.notes.length;
+    const payload = { lines: read.lines, addNotes: C.draft.notes.slice(), mode: 'ALLIN', slim927: true };
+    if (opts.quiet) C.busy = 'save';   // Costing done waits for it
+    C.dirty = false; costPaint(j);
+    if (opts.quiet) setSaving(1); else setSaving(1, { text: 'Costing saved · version ' + (Number(base) + 1) });
+    const sent927 = (async () => {
+      try {
+        const res = await api.call('ethixCostingSave', [j.jobNo, payload, base]);
+        C.busy = '';
+        if (res && res.ok) {
+          const D = res.costing; if (res.logAdd927) D.log = (D.log || []).concat(C.data.log || []);
+          if (C.dirty) { C.data = D; C.draft.notes = C.draft.notes.slice(sent); costSum927(K, D); } else setCostData(C, D);
+          costKeep927(K, D); applyRow6(res.row); if (Array.isArray(res.ev927)) evAdd927(K, res.ev927);
+          learnLocal('charges', read.lines.map((l) => l.charge)); learnLocal('vendors', read.lines.map((l) => l.vendor));
+          rerender(); updateNav();
+          return true;
+        }
+        C.dirty = true; pillOut99(true);
+        if (res && res.conflict && res.costing) {
+          if (state.cost === C && onCostPage(K)) { setTimeout(() => costConflict(j, C, res.costing), 0); return false; }
+          failAdd927({ k: K, text: 'Costing of ' + j.jobNo + ' · ' + nice(res.costing.by || 'someone') + ' saved it first', label: 'Open', fn: () => { state.cost = C; go('#/costing/' + encodeURIComponent(j.jobNo)); } });
+          return false;
+        }
+        if (res && res.locked && res.costing) { setCostData(C, res.costing); rerender(); }
+        toast((res && res.error) || 'The costing was not saved.', { error: true });
+        costPaint(j);
+        return false;
+      } catch (e) {
+        C.busy = ''; C.dirty = true; if (state.cost === C) costPaint(j);
+        if (e.kind !== 'auth') failAdd927({ k: K, text: 'Costing of ' + j.jobNo, why: e.message, fn: () => { if (state.cost !== C) state.cost = C; saveCost(j); } });
+        return false;
+      } finally { C.flight927 = null; setSaving(-1, !opts.quiet); }
+    })();
+    C.flight927 = sent927;
+    return sent927;
+  }
+  function costSum927(K, D) { state.costing[K] = [D.status, D.sell, D.buy, D.profit, D.version, D.at, D.by, D.lockedBy, D.lockedAt || 0]; }
+
+  // ---------- 5 · costing pending after the arrival / sailing ----------
+  function costLate927(j, t0) {   // { n days, st, when } — or null
+    if (!j || !j.active || j.closed || j.mode === 'misc' || !costDue91(j, t0)) return null;
+    const st = costState(j); if (st !== 'pending' && st !== 'draft') return null;
+    const arr = costByArrival91(j) || !j.etd, d = arr ? j.eta : j.etd; if (!d || d > t0) return null;
+    return { n: days(d, t0), st, d, word: arr ? 'ARRIVED' : j.mode === 'air' ? 'DEPARTED' : j.mode === 'courier' ? 'PICKED UP' : 'SAILED' };
+  }
+  const COSTCHIP927 = />Costing( is)? (pending|to do|not done|draft)[^<]*</i;
+  const costN927 = (n) => (n === 0 ? 'Today' : n === 1 ? '1 day' : n + ' days');
+  function costAlert927(j, t0) {
+    const L = costLate927(j, t0); if (!L) return [];
+    return [{ k: 'cost', cost: 1, t: L.st === 'draft' ? 'Costing not done' : 'Costing pending', sub: L.word + ' ' + dD926(L.d), d: 9, when: costN927(L.n), red: L.n > 7 }];
+  }
+  function costTag927(j, t0) {   // the Follow-ups row: in place of the plain "Costing pending"
+    const L = costLate927(j, t0); if (!L) return '';
+    return '<button type="button" class="ftag923 ctag927' + (L.n > 7 ? ' is-late' : '') + '" data-cost927="' + esc(j.jobNo) + '" title="' + esc((L.st === 'draft' ? 'The costing is a draft' : 'No costing yet') + ' · ' + L.word.toLowerCase() + ' ' + fmt(L.d, true) + '. Clears by itself when the costing is done.') + '">' +
+      icon('flag923', 11) + '<span>' + (L.st === 'draft' ? 'Costing not done' : 'Costing pending') + '</span><b>' + costN927(L.n).toLowerCase() + '</b></button>';
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-cost927]'); if (!b || !state.signedIn) return;
+    e.preventDefault(); e.stopPropagation(); go('#/costing/' + encodeURIComponent(b.dataset.cost927));
+  }, true);
+
+  // ---------- 4 · DELIVERY NOTE ----------
+  const DN927 = { o: null };
+  const dnNoBox927 = (j) => j.mode === 'air' || j.mode === 'courier';
+  const dnVol927 = (j) => ['SFIL', 'AFI', 'CRR', 'CND'].includes(j.type);   // CBM: LCL, air, courier, clearance only
+  const dnLine927 = () => ({ d: '', q: '', u: '', w: '', v: '' });
+  function dnBoxes927(j, have) {   // one per container on the job; numbers already typed stay
+    const L = (have || []).map((b) => ({ n: b.n || '', s: b.s || '' }));
+    if (dnNoBox927(j)) return L;
+    [['20′', Math.min(j.c20 || 0, 20)], ['40′', Math.min(j.c40 || 0, 20)]].forEach(([s, n]) => { for (let k = L.filter((b) => b.s === s).length; k < n; k++) L.push({ n: '', s }); });
+    return L;
+  }
+  function dnTruck927(j, D) {   // a new truck: the next container; the place and the cargo from the truck before
+    const last = D.trucks[D.trucks.length - 1], used = new Set(D.trucks.flatMap((t) => t.box)), next = D.boxes.findIndex((b, i) => !used.has(i));
+    return { at: last ? last.at : j.pod ? portName91(j.pod) : '', addr: last ? last.addr : '', veh: '', drv: '', tel: '', date: iso(today0()), box: next > -1 ? [next] : [], cargo: last ? copy927(last.cargo) : [dnLine927()] };
+  }
+  function dnOpen927(j, from) {
+    closeOverlays(true); if (DN927.o) dnClose927(true);
+    const K = keyOf(j), rec = state.dns927[K], D = rec ? copy927(rec[1]) : { dn: '', be: '', boxes: [], trucks: [] };
+    D.boxes = dnBoxes927(j, D.boxes);
+    if (!D.trucks.length) D.trucks.push(dnTruck927(j, D));
+    D.trucks.forEach((t) => { if (!t.cargo.length) t.cargo.push(dnLine927()); });
+    const o = DN927.o = { K, no: j.jobNo, D, i: D.trucks.length - 1, bl: j.blNo || '', can: canEditJob(j), from, was: '', el: null };
+    o.was = dnText927(o);
+    const w = document.createElement('div'); w.className = 'dn927w'; w.id = 'dn927';
+    w.innerHTML = '<div class="dn927s" data-dn9="close"></div><section class="dn927" role="dialog" aria-modal="true" aria-labelledby="dn9T"></section>';
+    document.body.appendChild(w); o.el = w; dnDraw927(); document.body.classList.add('is-dn927');
+    const p = $('.dn927', w), r0 = from && from.getBoundingClientRect(), r1 = p.getBoundingClientRect();
+    if (r0 && p.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {   // it grows out of its button, like the island
+      p.animate([{ transform: 'translate(' + (r0.left + r0.width / 2 - r1.left - r1.width / 2) + 'px,' + (r0.top + r0.height / 2 - r1.top - r1.height / 2) + 'px) scale(' + Math.max(0.12, r0.width / r1.width) + ',' + Math.max(0.05, r0.height / r1.height) + ')', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.28,1.2,.4,1)' });
+      $('.dn927s', w).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+    }
+    const f = $('#dn9_dn', w); if (f && !isTouch()) f.focus({ preventScroll: true }); else p.focus();
+  }
+  const dnText927 = (o) => JSON.stringify([o.D.dn, o.D.be, o.D.boxes, o.D.trucks]);
+  function dnDraw927() {
+    const o = DN927.o; if (!o) return;
+    const j = findJob(o.no) || { jobNo: o.no }, D = o.D, T = D.trucks[o.i], vol = dnVol927(j), sec = $('.dn927', o.el), y = $('.dn9-b', sec) ? $('.dn9-b', sec).scrollTop : 0;
+    const f = (id, label, val, x) => '<label class="dn9-f' + ((x && x.cls) || '') + '"><span>' + esc(label) + '</span>' + (x && x.area ? '<textarea id="dn9_' + id + '" data-dn9-f="' + id + '" rows="2" maxlength="300">' + esc(val) + '</textarea>' : '<input id="dn9_' + id + '" data-dn9-f="' + id + '" type="' + ((x && x.type) || 'text') + '"' + (x && x.mode ? ' inputmode="' + x.mode + '"' : '') + ' maxlength="' + ((x && x.max) || 120) + '" value="' + esc(val) + '" autocomplete="off">') + '</label>';
+    const on = {}; D.trucks.forEach((t, i) => { if (i !== o.i) t.box.forEach((b) => { on[b] = i + 1; }); });
+    const boxRow = (b, i) => { const c = T.box.includes(i);
+      return '<div class="dn9-box' + (c ? ' is-on' : '') + '"><button type="button" class="dn9-ck" role="checkbox" aria-checked="' + c + '" data-dn9="box" data-i="' + i + '" aria-label="' + esc('Container ' + (i + 1) + (b.n ? ' ' + b.n : '') + ' on this truck') + '">' + IOK926 + '</button>' +
+        '<input id="dn9_box' + i + '" data-dn9-box="' + i + '" value="' + esc(b.n) + '" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Container no." aria-label="' + esc('Container ' + (i + 1) + ' number') + '">' +
+        '<span class="dn9-sz">' + esc(b.s || '') + '</span>' + (on[i] ? '<span class="dn9-on">TRUCK ' + on[i] + '</span>' : '') + '</div>'; };
+    const cg = (c, n) => { const inp = (k, l, x) => '<input id="dn9_c' + n + k + '" data-dn9-c="' + n + '" data-k="' + k + '" class="is-' + k + '" value="' + esc(c[k]) + '" maxlength="' + (k === 'd' ? 200 : 20) + '" autocomplete="off" placeholder="' + l + '" aria-label="' + esc(l + ', line ' + (n + 1)) + '"' + (x ? ' inputmode="decimal"' : '') + '>';
+      return '<div class="dn9-c' + (vol ? ' is-vol' : '') + '">' + inp('d', 'Description & marks') + inp('q', 'Qty', 1) + inp('u', 'Unit') + inp('w', 'Weight kg', 1) + (vol ? inp('v', 'CBM', 1) : '') +
+        '<button type="button" class="dn9-del" data-dn9="line-x" data-i="' + n + '" aria-label="Remove line ' + (n + 1) + '"' + (T.cargo.length < 2 ? ' disabled' : '') + '>' + icon('close', 12) + '</button></div>'; };
+    sec.tabIndex = -1;
+    sec.innerHTML = '<header class="dn9-h"><span class="isl-ic">' + icon('truck', 15) + '</span><div><h2 id="dn9T">Delivery note</h2><p>' + esc(o.no + (j.customer ? ' · ' + j.customer : '')) + '</p></div><button type="button" class="isl-x" data-dn9="close" aria-label="Close">' + icon('close', 13) + '</button></header>' +
+      '<div class="dn9-b"><div class="dn9-tr" role="tablist" aria-label="Trucks">' + D.trucks.map((t, i) => '<button type="button" role="tab" aria-selected="' + (i === o.i) + '" class="' + (i === o.i ? 'is-on' : '') + '" data-dn9="truck" data-i="' + i + '">Truck ' + (i + 1) + '</button>').join('') +
+        '<button type="button" class="is-add" data-dn9="truck-add">' + icon('plus', 11) + 'Truck</button>' + (D.trucks.length > 1 ? '<button type="button" class="is-rm" data-dn9="truck-x">Remove truck ' + (o.i + 1) + '</button>' : '') + '</div>' +
+      '<div class="dn9-g is-4">' + f('dn', 'DO NO.', D.dn, { max: 60 }) + f('bl', dnNoBox927(j) ? 'AWB NO.' : 'B/L NO.', o.bl) + f('be', 'B/E DEC NO.', D.be, { max: 60 }) + f('date', 'DATE', T.date, { type: 'date' }) + '</div>' +
+      '<div class="dn9-g is-2">' + f('at', 'DELIVERY AT', T.at) + f('addr', 'ADDRESS', T.addr, { area: 1 }) + '</div>' +
+      (dnNoBox927(j) ? '' : '<div class="isl-sec">CONTAINERS ON THIS TRUCK</div><div class="dn9-bx">' + D.boxes.map(boxRow).join('') + '</div>' + (j.c20 || j.c40 ? '' : '<button type="button" class="dn9-add" data-dn9="box-add">' + icon('plus', 11) + 'Container</button>')) +
+      '<div class="isl-sec">CARGO</div><div class="dn9-cs">' + T.cargo.map(cg).join('') + '</div>' + (T.cargo.length < 12 ? '<button type="button" class="dn9-add" data-dn9="line-add">' + icon('plus', 11) + 'Add line</button>' : '') +
+      '<div class="isl-sec">TRUCK</div><div class="dn9-g is-3">' + f('veh', 'VEHICLE NO.', T.veh, { max: 40 }) + f('drv', 'DRIVER NAME', T.drv, { max: 60 }) + f('tel', 'TEL. NO.', T.tel, { max: 40, mode: 'tel' }) + '</div></div>' +
+      '<footer class="dn9-ft"><span>' + (o.can ? 'KEPT ON THE JOB · EMPTY BOXES PRINT BLANK' : esc('NOT KEPT · ' + (j.cs || '') + '’S JOB')) + '</span><button type="button" class="btn-ghost" data-dn9="print">' + icon('print927', 16) + 'Print</button><button type="button" class="btn-brutal" data-dn9="word">DOWNLOAD WORD</button></footer>';
+    $('.dn9-b', sec).scrollTop = y;
+  }
+  function dnClose927(now) {
+    const o = DN927.o; if (!o) return;
+    dnKeep927(); DN927.o = null; document.body.classList.remove('is-dn927');
+    const w = o.el, p = $('.dn927', w), back = o.from && document.contains(o.from) ? o.from : $('#view [data-act="dnote"]');
+    if (!now && p.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) { w.classList.add('is-out'); const a = p.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(14px) scale(.96)', opacity: 0 }], { duration: 190, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }); a.onfinish = a.oncancel = () => w.remove(); } else w.remove();
+    if (back) back.focus({ preventScroll: true });
+  }
+  // kept on the job: only when something was typed, only by its owner or their cover
+  function dnKeep927() {
+    const o = DN927.o; if (!o || !o.can) return;
+    const j = findJob(o.no); if (!j) return;
+    const bl = o.bl.replace(/\s+/g, ' ').trim().toUpperCase();
+    if (bl !== String(j.blNo || '').trim().toUpperCase()) saveJob(j.jobNo, { blNo: bl });   // the job's own number — one place
+    const now = dnText927(o); if (now === o.was) return;
+    o.was = now; dnSave927(j, copy927({ dn: o.D.dn, be: o.D.be, boxes: o.D.boxes, trucks: o.D.trucks }));
+  }
+  const dnQ927 = {};
+  function dnSave927(j, data) {
+    const K = keyOf(j), ver = state.dns927[K] ? state.dns927[K][0] : 0;
+    state.dns927[K] = [ver, data, state.user, Date.now()]; state.dnBusy927[K] = (state.dnBusy927[K] || 0) + 1;
+    setSaving(1, { text: 'Delivery note saved · ' + j.jobNo });
+    const fail = (text, why) => failAdd927({ k: 'DN' + K, text, why, fn: () => dnSave927(j, (state.dns927[K] || [0, data])[1] === data ? data : copy927(data)) });
+    const run = async () => {
+      try {
+        const res = await api.call('ethixDnSave', [j.jobNo, data, (state.dns927[K] || [0])[0]]);
+        const cur = state.dns927[K];
+        if (res && res.ok) { state.dns927[K] = cur && cur[1] !== data ? [res.dn[0], cur[1], cur[2], cur[3]] : res.dn; if (Array.isArray(res.ev927)) { evAdd927(K, res.ev927); rerender(); } }
+        else if (res && res.conflict) { state.dns927[K] = res.dn || [0, data, '', 0]; fail('Delivery note of ' + j.jobNo + ' · ' + nice((res.dn && res.dn[2]) || 'someone') + ' saved it first', 'Retry keeps yours'); }
+        else { pillOut99(true); toast((res && res.error) || 'The delivery note was not saved.', { error: true }); }
+      } catch (e) {
+        if (e.kind !== 'auth') { if (/not available/i.test(e.message)) toast('The delivery note is kept with the v2.9.27 Code.gs update.', { error: true }); else fail('Delivery note of ' + j.jobNo, e.message); }
+      } finally { state.dnBusy927[K] = Math.max(0, (state.dnBusy927[K] || 1) - 1); setSaving(-1, true); }
+    };
+    return (dnQ927[K] = (dnQ927[K] || Promise.resolve()).then(run, run));
+  }
+  // what is printed for the truck on screen
+  function dnModel927(o, j) {
+    const D = o.D, T = D.trucks[o.i], c = (s) => String(s || '').replace(/[ \t]+/g, ' ').trim(), num = (s) => { const n = Number(String(s).replace(/,/g, '')); return String(s).trim() && isFinite(n) ? n : null; };
+    let rows = T.cargo.map((x) => ({ d: c(x.d), q: c(x.q), u: c(x.u).toUpperCase(), w: c(x.w), v: c(x.v) })).filter((x) => x.d || x.q || x.u || x.w || x.v);
+    const sum = (k) => { const L = rows.map((x) => x[k]).filter(Boolean).map(num); return L.length && L.every((n) => n !== null) ? (Math.round(L.reduce((a, b) => a + b, 0) * 1000) / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }) : ''; };
+    const units = [...new Set(rows.map((x) => x.u).filter(Boolean))], S = { q: sum('q'), w: sum('w'), v: sum('v'), u: units.length === 1 ? units[0] : '' };
+    if (units.length > 1) S.q = '';   // bags and pallets are not added together
+    if (!rows.length) rows = [1, 2, 3, 4, 5].map(dnLine927);
+    const boxes = dnNoBox927(j) ? [] : T.box.slice().sort((a, b) => a - b).map((i) => ({ n: c(D.boxes[i] && D.boxes[i].n).toUpperCase(), s: (D.boxes[i] && D.boxes[i].s) || '' }));
+    const cnt = {}; boxes.forEach((b) => { if (b.s) cnt[b.s] = (cnt[b.s] || 0) + 1; });
+    return { dn: c(D.dn).toUpperCase(), be: c(D.be).toUpperCase(), bl: c(o.bl).toUpperCase(), date: parseDate(T.date) || today0(), at: c(T.at), addr: String(T.addr || '').split('\n').map(c).filter(Boolean).join('\n'), veh: c(T.veh).toUpperCase(), drv: c(T.drv), tel: c(T.tel),
+      boxes, boxTxt: Object.keys(cnt).map((s) => cnt[s] + ' × ' + s).join(' · ') || (j.type === 'SFIL' ? 'LCL' : ''), rows, sum: S, vol: dnVol927(j), pkg: S.q ? S.q + (S.u ? ' ' + S.u : '') : '', no: o.i + 1, of: D.trucks.length };
+  }
+  async function dnPrint927(j, M) {   // the Word page, as a page of its own
+    const old = $('#dnp927'); if (old) old.remove();
+    const day = (d) => (d ? d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear() : ''), air = dnNoBox927(j), logo = await costLogo();
+    let src = ''; if (logo) { let b = ''; for (let i = 0; i < logo.length; i += 8192) b += String.fromCharCode.apply(null, logo.subarray(i, i + 8192)); src = 'data:image/png;base64,' + btoa(b); }
+    const k = (t) => '<th>' + esc(t) + '</th>', v = (t, x) => '<td' + (x || '') + '>' + esc(t || '') + '</td>', two = (a, b, c, d) => '<tr>' + k(a) + v(b) + k(c) + v(d) + '</tr>';
+    const route = (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
+    const el = document.createElement('div'); el.id = 'dnp927'; el.className = 'dnp927'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<header>' + (src ? '<img alt="" src="' + src + '">' : '<b>ETHIX SHIPPING</b>') + '<div><h1>DELIVERY NOTE</h1><p>DEL-ADV NO. ' + esc(j.jobNo) + '</p></div></header>' +
+      '<table class="p-i"><colgroup><col style="width:17.1%"><col style="width:32.9%"><col style="width:17.1%"><col></colgroup>' + two('DEL-ADV NO.', j.jobNo, 'DATE', day(M.date)) + two('JOB NO.', j.jobNo, 'ETA', day(j.eta)) + two(air ? 'AWB NO.' : 'B/L NO.', M.bl, 'B/E DEC NO.', M.be) +
+        two(j.mode === 'courier' ? 'COURIER' : air ? 'AIRLINE' : 'LINE', j.vendor, 'DO NO.', M.dn) + two('POL → POD', route, air ? 'PACKAGES' : 'CONTAINERS', air ? M.pkg : M.boxTxt) + '<tr>' + k('CONSIGNEE') + v(j.customer, ' colspan="3"') + '</tr>' + (M.addr ? '<tr>' + k('ADDRESS') + '<td colspan="3">' + M.addr.split('\n').map(esc).join('<br>') + '</td></tr>' : '') + '</table>' +
+      '<h2>CARGO</h2><table class="p-c"><thead><tr>' + ['NO.', 'DESCRIPTION & MARKS', 'QTY', 'UNIT', 'WEIGHT (KGS)'].concat(M.vol ? ['VOLUME (CBM)'] : []).map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+        M.rows.map((c, i) => '<tr><td>' + (i + 1) + '</td>' + v(c.d) + v(c.q) + v(c.u) + v(c.w) + (M.vol ? v(c.v) : '') + '</tr>').join('') + '</tbody><tfoot><tr><td colspan="2">TOTAL</td>' + v(M.sum.q) + v(M.sum.u) + v(M.sum.w) + (M.vol ? v(M.sum.v) : '') + '</tr></tfoot></table>' +
+      '<p class="p-a">We hereby acknowledge that we have received the above said cargo in good condition.</p>' +
+      '<div class="p-2"><table><tr><th class="h" colspan="2">DELIVERY DETAILS</th></tr><tr>' + k('DELIVERY AT') + v(M.at) + '</tr>' + M.boxes.map((b, i) => '<tr><th>CONTAINER' + (M.boxes.length > 1 ? ' ' + (i + 1) : '') + (b.s ? '<i>' + esc(b.s) + '</i>' : '') + '</th>' + v(b.n) + '</tr>').join('') + '</table>' +
+        '<table><tr><th class="h" colspan="2">RECEIVED BY</th></tr>' + [['VEHICLE NO.', M.veh], ['DRIVER NAME', M.drv], ['TEL. NO.', M.tel], ['DATE & TIME', '']].map((x) => '<tr>' + k(x[0]) + v(x[1]) + '</tr>').join('') + '<tr class="sg">' + k('SIGN & STAMP') + v('') + '</tr></table></div>' +
+      '<h2>NOTE</h2><div class="p-n"></div><div class="p-n"></div><div class="p-n"></div><footer><span>' + esc('ETHIX Shipping · Delivery note · ' + j.jobNo) + '</span><span>' + esc('Issued ' + day(today0()) + ' · ' + nice(state.user)) + '</span></footer>';
+    document.body.appendChild(el);
+    let pg = $('#dnpPage927'); if (!pg) { pg = document.createElement('style'); pg.id = 'dnpPage927'; document.head.appendChild(pg); }
+    pg.textContent = '@page { size: A4 portrait; margin: 12mm 15mm 12mm; }';
+    const im = $('img', el); if (im && im.decode) await im.decode().catch(() => {});
+    const title = document.title; document.title = 'ETHIX_Delivery_note_' + j.jobNo + (M.of > 1 ? '_truck_' + M.no : '');
+    document.body.classList.add('is-dnp927');
+    const end = () => { document.body.classList.remove('is-dnp927'); document.title = title; pg.textContent = ''; el.remove(); window.removeEventListener('afterprint', end); };
+    window.addEventListener('afterprint', end);
+    window.print();
+  }
+  document.addEventListener('input', (e) => {
+    const o = DN927.o, t = e.target; if (!o || !t.closest || !t.closest('#dn927')) return;
+    const T = o.D.trucks[o.i], k = t.dataset.dn9F;
+    if (k === 'dn' || k === 'be') o.D[k] = t.value; else if (k === 'bl') o.bl = t.value; else if (k) T[k] = t.value;
+    else if (t.dataset.dn9Box !== undefined) o.D.boxes[+t.dataset.dn9Box].n = t.value.toUpperCase();
+    else if (t.dataset.dn9C !== undefined) T.cargo[+t.dataset.dn9C][t.dataset.k] = t.value;
+  });
+  document.addEventListener('click', (e) => {
+    const o = DN927.o, b = o && e.target.closest && e.target.closest('#dn927 [data-dn9]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const a = b.dataset.dn9, i = +b.dataset.i, D = o.D, T = D.trucks[o.i];
+    if (a === 'close') { dnClose927(); return; }
+    if (a === 'word' || a === 'print') {
+      const j = findJob(o.no); if (!j) return;
+      const M = dnModel927(o, j); dnKeep927();
+      if (a === 'word') { deliveryNote93(j, M); dnClose927(); } else dnPrint927(j, M);
+      return;
+    }
+    if (a === 'truck') o.i = i;
+    if (a === 'truck-add') { D.trucks.push(dnTruck927(findJob(o.no) || {}, D)); o.i = D.trucks.length - 1; }
+    if (a === 'truck-x' && D.trucks.length > 1) { D.trucks.splice(o.i, 1); o.i = Math.min(o.i, D.trucks.length - 1); }
+    if (a === 'box') T.box = T.box.includes(i) ? T.box.filter((x) => x !== i) : T.box.concat(i);
+    if (a === 'box-add') { D.boxes.push({ n: '', s: '' }); T.box.push(D.boxes.length - 1); }
+    if (a === 'line-add') T.cargo.push(dnLine927());
+    if (a === 'line-x' && T.cargo.length > 1) T.cargo.splice(i, 1);
+    dnDraw927();
+    const n = a === 'line-add' ? '#dn9_c' + (T.cargo.length - 1) + 'd' : a === 'box-add' ? '#dn9_box' + (D.boxes.length - 1) : a === 'box' ? '[data-dn9="box"][data-i="' + i + '"]' : a === 'truck' || a === 'truck-add' ? '.dn9-tr .is-on' : '';
+    const f = n && $(n, o.el); if (f) f.focus({ preventScroll: a === 'box' });
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    const o = DN927.o; if (!o) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); dnClose927(); return; }
+    if (e.key === 'Tab') {   // the keyboard stays in the sheet
+      const L = $$('button:not([disabled]), input, textarea', $('.dn927', o.el)).filter((x) => x.offsetParent !== null), a = document.activeElement, inn = o.el.contains(a);
+      if (e.shiftKey && (!inn || a === L[0])) { e.preventDefault(); L[L.length - 1].focus(); } else if (!e.shiftKey && (!inn || a === L[L.length - 1])) { e.preventDefault(); L[0].focus(); }
+      return;
+    }
+    e.stopPropagation();   // F, / and the page's other keys stay out of it
+  }, true);
+  window.addEventListener('hashchange', () => { if (DN927.o) dnClose927(true); });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
