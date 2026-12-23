@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island, speed, delivery note — v2.9.27)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island, speed, delivery note, inland haulage — v2.9.28)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -114,7 +114,8 @@
     ['portFree', (h) => h.startsWith('PORT FREE'), 28], ['against', (h) => h.startsWith('AGAINST'), 29], ['freight', (h) => h.startsWith('LINE FREIGHT'), 30],
     ['dgpc', (h) => h.startsWith('DGPC'), -1],   // v2.9.2: added at the end of the tracker on first use
     ['switchBl', (h) => h.startsWith('SWITCH BL'), -1],   // v2.9.3: the same
-    ['blNo', (h) => /^BL \/ AWB NO\b/.test(h), -1], ['invoice', (h) => h.startsWith('INVOICE'), -1]   // v2.9.8: the same
+    ['blNo', (h) => /^BL \/ AWB NO\b/.test(h), -1], ['invoice', (h) => h.startsWith('INVOICE'), -1],   // v2.9.8: the same
+    ['fpod', (h) => h === 'FPOD', -1], ['haulDays', (h) => h === 'TRANSIT DAYS', -1], ['surr', (h) => h === 'SURRENDER BL', -1], ['doValid', (h) => h.startsWith('DO VALID'), -1]   // v2.9.28
   ];
   const EXPORT = ['SFEF', 'SFEL', 'AFE'], IMPORT = ['SFIF', 'SFIL', 'AFI', 'CND'], CROSS = ['SFC', 'AFC', 'CRR'], AIR = ['AFE', 'AFI', 'AFC'];
   const TYPE_NAMES = { SFEF: 'Sea export · FCL', SFEL: 'Sea export · LCL', AFE: 'Air export', SFIF: 'Sea import · FCL', SFIL: 'Sea import · LCL', AFI: 'Air import', CND: 'Clearance & delivery', SFC: 'Sea cross-trade', AFC: 'Air cross-trade', CRR: 'Courier', MIS: 'Miscellaneous' };
@@ -149,7 +150,8 @@
       docs: g('docs').toUpperCase(), costing: g('costing').toUpperCase(), blNo: g('blNo').toUpperCase(), invoice: g('invoice').toUpperCase(),
       opened: parseDate(g('opened')), etd: parseDate(g('etd')), eta: parseDate(g('eta')),
       siCut: parseDate(g('siCut')), edCut: parseDate(g('edCut')), dgCut: parseDate(g('dgCut')), delivery: parseDate(g('delivery')),
-      lineFreeRaw: g('lineFree'), portFreeRaw: g('portFree'), sl: g('sl'), raw: {}
+      lineFreeRaw: g('lineFree'), portFreeRaw: g('portFree'), sl: g('sl'), raw: {},
+      fpod: g('fpod').toUpperCase(), haulDays: g('haulDays'), surr: g('surr').toUpperCase(), doValid: parseDate(g('doValid'))   // v2.9.28
     };
     RULES.forEach(([k]) => { j.raw[k] = g(k); });
     j.active = !!j.jobNo && !['COMPLETED', 'CANCELLED', 'CLOSED'].includes(status);
@@ -162,6 +164,7 @@
     // where is it now?
     j.atSea = !!(j.active && !j.hold && j.mode !== 'misc' && j.etd && j.eta && t0 >= j.etd && t0 < j.eta);
     j.arrived = !!(j.eta && t0 >= j.eta);
+    haul928(j, t0);   // v2.9.28: the FPOD and the line free time from there
     if (j.atSea) {
       const total = Math.max(1, days(j.etd, j.eta)), done = days(j.etd, t0);
       j.dayN = done; j.dayT = total; j.pct = Math.min(0.97, Math.max(0.03, done / total));
@@ -370,7 +373,7 @@
     const cut24 = sied.filter((j) => [j.siCut, j.edCut].some((c) => c && days(t0, c) <= 1 && days(t0, c) >= 0)).length;
     const freeJobs = Array.from(new Set(watch.filter((w) => w.free).map((w) => w.j)));
     const week = addDays(t0, 6);
-    const arriving = active.filter((j) => j.eta && j.eta >= t0 && j.eta <= week).sort((a, b) => a.eta - b.eta);
+    const arriving = active.filter((j) => (j.eta && j.eta >= t0 && j.eta <= week) || (j.inHaul && j.fpAt <= week)).sort((a, b) => (a.inHaul ? a.fpAt : a.eta) - (b.inHaul ? b.fpAt : b.eta));   // v2.9.28: + on the way to the FPOD
     const departing = active.filter((j) => j.etd && j.etd >= t0 && j.etd <= week).sort((a, b) => a.etd - b.etd);
     const hold = active.filter((j) => j.hold);
     return {
@@ -822,8 +825,8 @@
   }
   function toSheetDisplay(key, v) {
     const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (m && ['opened', 'etd', 'siCut', 'eta', 'edCut', 'dgCut', 'delivery', 'lineFree', 'portFree'].includes(key)) return m[3] + '-' + m[2] + '-' + m[1];
-    if (['customer', 'vendor', 'pod', 'pol', 'cs', 'sales', 'against'].includes(key)) return String(v || '').toUpperCase().trim();
+    if (m && ['opened', 'etd', 'siCut', 'eta', 'edCut', 'dgCut', 'delivery', 'lineFree', 'portFree', 'doValid'].includes(key)) return m[3] + '-' + m[2] + '-' + m[1];
+    if (['customer', 'vendor', 'pod', 'pol', 'cs', 'sales', 'against', 'fpod'].includes(key)) return String(v || '').toUpperCase().trim();
     return String(v == null ? '' : v).trim();
   }
   function rowFor(k) {
@@ -956,7 +959,7 @@
   function renderChrome() {
     $('#navList').innerHTML = navItems().map((n) =>
       '<button type="button" class="nav-item" data-nav="' + n.id + '"' + (n.soon ? ' disabled title="Coming soon"' : n.act ? ' data-act="' + n.act + '"' : ' data-href="' + n.href + '"') + ' aria-label="' + esc(n.label) + '">' +
-      '<span class="nav-ic">' + icon(n.icon) + (n.act === 'notif' ? '<span class="badge-dot" hidden></span>' : '') + '</span><span class="nav-label">' + esc(n.label) + '</span>' +
+      '<span class="nav-ic">' + icon(n.icon) + (n.act === 'notif' ? '<span class="badge-dot" hidden></span>' : '') + '</span><span class="nav-label">' + esc(n.label) + '</span>' + (n.id === 'reader' ? '<span class="beta927 is-nav">BETA</span>' : '') +
       (n.soon ? '<span class="soon">SOON</span>' : n.count !== undefined ? '<span class="count' + (['round', 'enquiries', 'cover'].includes(n.id) ? ' is-pill' : '')   /* v2.9.9: Costing is a plain count */ + '"' + (n.count ? '' : ' hidden') + '>' + n.count + '</span>' : '') + '</button>'
     ).join('');
     $('#sideAvatar').textContent = initials(state.user);
@@ -1224,7 +1227,7 @@
       '<div class="vh-sky">' +
         '<div class="vh-port vh-pol"><div class="kicker">ORIGIN · POL</div><div class="vh-name">' + esc(j.pol || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'o') || '\u00a0') + '</div>' + portClock(j.pol, 'hero') + dg + '</div>' +
         '<div class="vh-mid"><div class="kicker">' + esc(vt.kicker) + '</div><div class="vh-name">' + esc(vt.title) + '</div><div class="vh-date">' + esc(vt.sub) + '</div></div>' +
-        '<div class="vh-port vh-pod"><div class="kicker">DESTINATION · POD</div><div class="vh-name">' + esc(j.pod || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'd')) + '</div>' + portClock(j.pod, 'hero') + '</div>' +
+        '<div class="vh-port vh-pod"><div class="kicker">DESTINATION · POD</div><div class="vh-name">' + esc(j.pod || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'd')) + '</div>' + portClock(j.pod, 'hero') + fpodBlock928(j) + '</div>' +
         '<span class="crane crane-o" aria-hidden="true"><i></i><b></b></span><span class="crane crane-d" aria-hidden="true"><i></i><b></b></span>' +
         (vt.bubble ? '<div class="vh-bubble" style="left:' + centre + '">' + esc(vt.bubble) + '</div>' : '') +
         '<div class="vh-mover is-' + mode + '" style="left:' + pos + '">' + (mode === 'air' ? PLANE_BIG : mode === 'road' ? VAN_BIG : SHIP_BIG) + '</div>' +
@@ -1253,7 +1256,7 @@
         (jr.transit.length ? '<div class="vchips">' + jr.transit.map((s) => stopBtn(s, 'vchip')).join('') + '</div>' : '') +
         '<div class="vc-mover is-' + mode + '">' + (mode === 'air' ? PLANE_BIG : mode === 'road' ? VAN_BIG : SHIP_BIG) + '</div>' +
       '</div>' +
-      '<div class="vc-port is-dest"><div class="kicker">DESTINATION · POD</div><div class="vc-row"><span class="vc-name">' + esc(j.pod || '—') + '</span><span class="vc-date">' + esc(portLine(j, 'd')) + '</span></div>' + portClock(j.pod, 'card') + '</div>' +
+      '<div class="vc-port is-dest"><div class="kicker">DESTINATION · POD</div><div class="vc-row"><span class="vc-name">' + esc(j.pod || '—') + '</span><span class="vc-date">' + esc(portLine(j, 'd')) + '</span></div>' + portClock(j.pod, 'card') + fpodBlock928(j, true) + '</div>' +
       rail(jr.dest) +
     '</section>';
   }
@@ -1267,24 +1270,24 @@
 
   function freeCard(j, t0) {
     if (j.cat !== 'IMPORT' || j.mode === 'air' && !j.lineFreeRaw) return '';
-    const lineDays = /^\d+$/.test(j.lineFreeRaw) ? +j.lineFreeRaw : j.eta && j.lineFreeEnd ? days(j.eta, j.lineFreeEnd) + 1 : null;
+    const lineDays = /^\d+$/.test(j.lineFreeRaw) ? +j.lineFreeRaw : j.eta && j.lineFreeEnd ? days(arrAt928(j), j.lineFreeEnd) + 1 : null;
     const portDays = /^\d+$/.test(j.portFreeRaw) ? +j.portFreeRaw : j.eta && j.portFreeEnd ? days(j.eta, j.portFreeEnd) + 1 : null;
     if (lineDays === null && portDays === null) return '';
     if (j.delivery || j.status === 'COMPLETED') return '';
     const bars = (total, used, cls) => total ? '<div class="ft-bars ' + cls + '" style="--n:' + Math.min(total, 30) + '">' + Array.from({ length: Math.min(total, 30) }, (_, i) => '<i class="' + (i < used ? 'used' : '') + '"></i>').join('') + '</div>' : '';
     if (!j.arrived || !j.eta) {
-      return '<section class="ftcard is-calm"><h2 class="tile-title">FREE TIME</h2><div class="ft-big">' + (lineDays !== null ? lineDays + ' days' : '—') + '</div><div class="ft-note">Line free time starts at arrival' + (j.eta ? ' (ETA ' + fmt(j.eta) + ')' : '') + (portDays !== null ? '. Port: ' + portDays + ' days.' : '.') + '</div></section>';
+      return '<section class="ftcard is-calm"><h2 class="tile-title">FREE TIME</h2><div class="ft-big">' + (lineDays !== null ? lineDays + ' days' : '—') + '</div><div class="ft-note">Line free time starts ' + (j.fpAt ? 'at the FPOD, ' + esc(j.fpod) + ' (' + fmt(j.fpAt) + ')' : 'at arrival' + (j.eta ? ' (ETA ' + fmt(j.eta) + ')' : '')) + (portDays !== null ? '. Port: ' + portDays + ' days.' : '.') + '</div></section>';
     }
     const left = j.lineFreeEnd ? days(t0, j.lineFreeEnd) : null;
     const urgent = left !== null && left <= 2;
-    const used = lineDays !== null ? Math.max(0, Math.min(lineDays, days(j.eta, t0) + 1)) : 0;   // today is a used day
+    const used = lineDays !== null ? Math.max(0, Math.min(lineDays, days(arrAt928(j), t0) + 1)) : 0;   // today is a used day
     const pLeft = j.portFreeEnd ? days(t0, j.portFreeEnd) : null;
     const pUsed = portDays !== null ? Math.max(0, Math.min(portDays, days(j.eta, t0) + 1)) : 0;
     return '<section class="ftcard ' + (urgent ? 'is-urgent' : 'is-calm') + '" aria-labelledby="ftTitle">' +
-      '<div class="ft-head"><h2 class="tile-title" id="ftTitle">' + (urgent ? icon('alert', 14) : '') + 'LINE FREE TIME</h2><span class="ft-from">' + (lineDays !== null ? lineDays + ' DAYS FROM ARRIVAL' : '') + '</span></div>' +
-      (left === null ? '<div class="ft-big">—</div>' : '<div class="ft-big">' + (left < 0 ? 'Over by ' + (-left) + (left === -1 ? ' day' : ' days') : left === 0 ? 'Ends today' : left + (left === 1 ? ' day' : ' days') + ' <small>left</small>') + '</div>') +
+      '<div class="ft-head"><h2 class="tile-title" id="ftTitle">' + (urgent ? icon('alert', 14) : '') + 'LINE FREE TIME</h2><span class="ft-from">' + (lineDays !== null ? lineDays + (j.fpAt ? ' DAYS FROM ' + esc(j.fpod) : ' DAYS FROM ARRIVAL') : '') + '</span></div>' +   // v2.9.28: the FPOD
+      (j.inHaul && lineDays !== null ? '<div class="ft-big">' + lineDays + ' days</div>' : left === null ? '<div class="ft-big">—</div>' : '<div class="ft-big">' + (left < 0 ? 'Over by ' + (-left) + (left === -1 ? ' day' : ' days') : left === 0 ? 'Ends today' : left + (left === 1 ? ' day' : ' days') + ' <small>left</small>') + '</div>') +
       bars(lineDays, used, 'is-line') +
-      (j.lineFreeEnd ? '<div class="ft-note">' + (left < 0 ? 'Ended ' : 'Ends ') + '<strong>' + DOW[j.lineFreeEnd.getDay()] + ' ' + fmt(j.lineFreeEnd) + '</strong>. ' + (left < 0 ? 'Demurrage is running.' : 'Demurrage starts after that.') + '</div>' : '') +
+      (j.inHaul ? '<div class="ft-note">Starts on the arrival at ' + esc(j.fpod) + ', <strong>' + DOW[j.fpAt.getDay()] + ' ' + fmt(j.fpAt) + '</strong>' + (j.lineFreeEnd ? '. Ends ' + DOW[j.lineFreeEnd.getDay()] + ' ' + fmt(j.lineFreeEnd) : '') + '.</div>' : j.lineFreeEnd ? '<div class="ft-note">' + (left < 0 ? 'Ended ' : 'Ends ') + '<strong>' + DOW[j.lineFreeEnd.getDay()] + ' ' + fmt(j.lineFreeEnd) + '</strong>. ' + (left < 0 ? 'Demurrage is running.' : 'Demurrage starts after that.') + '</div>' : '') +
       (portDays !== null ? '<div class="ft-port"><div class="ft-k">PORT FREE TIME</div><div class="ft-v">' + (pLeft === null ? portDays + ' days' : pLeft < 0 ? 'Over by ' + (-pLeft) + ' days' : pLeft + (pLeft === 1 ? ' day' : ' days') + ' left · ends ' + DOW[j.portFreeEnd.getDay()] + ' ' + fmt(j.portFreeEnd)) + '</div>' + bars(portDays, pUsed, 'is-port') + '</div>' : '') +
     '</section>';
   }
@@ -1372,9 +1375,9 @@
   function allDetails(j) {
     const groups = [
       ['JOB', [['Job no.', j.jobNo], ['Type', j.type + ' · ' + j.typeName], ['Status', j.status || '—'], ['SL.', j.sl || '—'], ['Customer', j.customer], ['Line / vendor', j.vendor], ['Customer Service', j.cs], ['Sales', j.sales], ['Job opened', fmt(j.opened, true)]]],
-      ['ROUTE & DATES', [['POL', j.pol], ['POD', j.pod], ['ETD', fmt(j.etd, true)], ['ETA', fmt(j.eta, true)], ['SI cutoff', fmt(j.siCut, true)], ['ED cutoff', fmt(j.edCut, true)], ['DG cutoff', fmt(j.dgCut, true)], ['Delivery date', j.raw.delivery || '—'], ['Line free time', j.lineFreeRaw || '—'], ['Port free time', j.portFreeRaw || '—']]],
+      ['ROUTE & DATES', [['POL', j.pol], ['POD', j.pod]].concat(canHaul928(j) ? [['FPOD', j.fpod || '—'], ['Transit days', j.haulDays || '—'], ['Arrival at FPOD', j.fpAt ? fmt(j.fpAt, true) : '—']] : [], [['ETD', fmt(j.etd, true)], ['ETA', fmt(j.eta, true)], ['SI cutoff', fmt(j.siCut, true)], ['ED cutoff', fmt(j.edCut, true)], ['DG cutoff', fmt(j.dgCut, true)], ['Delivery date', j.raw.delivery || '—'], ['Line free time', j.lineFreeRaw || '—'], ['Port free time', j.portFreeRaw || '—']])],
       ['CARGO', [['20′', j.c20 || '—'], ['40′', j.c40 || '—'], ['DG / non-DG', j.dg || '—'], ['Line freight USD', j.freight || '—'], ['Against job no.', j.against || '—']]],
-      ['DOCUMENTS', [[j.cat === 'IMPORT' ? 'DO status' : 'SI status', j.sido || '—'], [j.cat === 'IMPORT' ? 'Customs (ED)' : 'ED status', j.ed || '—'], [j.mode === 'air' ? 'AWB status' : 'BL status', j.bl || '—'], [blWord98(j) + ' numbers', blList98(j.blNo).join(', ') || '—'], [j.cat === 'IMPORT' ? 'Discharge list' : 'Loadlist', j.loadlist || '—'], ['Original docs', j.docs || '—'], ['Costing', j.costing || '—'], ['Invoice', invOf98(j).na ? '—' : invOf98(j).label]]]
+      ['DOCUMENTS', [[j.cat === 'IMPORT' ? 'DO status' : 'SI status', j.sido || '—'], [j.cat === 'IMPORT' ? 'Customs (ED)' : 'ED status', j.ed || '—'], [j.mode === 'air' ? 'AWB status' : 'BL status', j.bl || '—'], [blWord98(j) + ' numbers', blList98(j.blNo).join(', ') || '—']].concat(j.mode === 'sea' && j.surr ? [['Surrender BL', j.surr]] : [], j.cat === 'IMPORT' ? [['DO valid till', j.doValid ? fmt(j.doValid, true) : '—']] : [], [[j.cat === 'IMPORT' ? 'Discharge list' : 'Loadlist', j.loadlist || '—'], ['Original docs', j.docs || '—'], ['Costing', j.costing || '—'], ['Invoice', invOf98(j).na ? '—' : invOf98(j).label]])]
     ];
     return '<div class="details-grid">' + groups.map((g) => '<section class="tile"><div class="tile-head"><h2 class="tile-title">' + g[0] + '</h2></div>' +
       g[1].map((r) => '<div class="kv"><span class="kv-k">' + esc(r[0]) + '</span><span class="kv-v">' + esc(r[1] || '—') + '</span></div>').join('') + '</section>').join('') +
@@ -1409,7 +1412,7 @@
         (canEditJob(j) ? '<button type="button" class="status-pill tone-' + tone + '" data-act="status" aria-label="Job status: ' + sw + '. Change">' + esc(sw) + icon('chevron', 14) + '</button>' : '<span class="status-pill tone-' + tone + '">' + esc(sw) + '</span>') + '</div>' +
       '<header class="vhead' + anim + '" style="--d:30ms">' +
         '<div class="vh-titles"><div class="vh-idrow"><h1 class="vh-job">' + copyNo93(j.jobNo) + '</h1><span class="badge badge-lg">' + esc(j.type + ' · ' + j.typeName.toUpperCase()) + '</span>' + (j.cargo ? '<span class="vh-cargo">' + esc(j.cargo) + '</span>' : '') + delayChip(j) + readyChip(j) + ownChip98(j) + '</div>' +
-        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + island926(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + '</div>' +
+        custBtn910(j) + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + island926(j) + remarksLine93(j) + blLine98(j) + invLine922(j) + dischLine923(j) + more928(j) + '</div>' +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions"><button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>' + (DN_TYPES93.includes(j.type) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word or print)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
           : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') +
       '</header>' +
@@ -1428,7 +1431,7 @@
   // ================================================================ SAVING
   // Your change shows at once; the save goes to Google in the background.
   // If someone else changed the same field first, nothing is overwritten.
-  const DATE_KEYS = ['opened', 'etd', 'siCut', 'eta', 'edCut', 'dgCut', 'delivery'];
+  const DATE_KEYS = ['opened', 'etd', 'siCut', 'eta', 'edCut', 'dgCut', 'delivery', 'doValid'];
   const iso = (d) => d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '';
   function asInput(key, raw) {
     raw = String(raw == null ? '' : raw).trim();
@@ -1454,7 +1457,7 @@
     if (!opts.datesOk) { const g8 = saveDateGate8(before, changes); if (g8) return g8.then((ok) => (ok === true ? saveJob(no, changes, Object.assign({}, opts, { datesOk: true })) : false)); }   // v2.8
     const prev = {};
     Object.keys(changes).forEach((f) => { prev[f] = asInput(f, before.raw[f]); });
-    { let n = state.header.length; ['dgpc', 'switchBl', 'blNo', 'invoice'].forEach((k) => { if (k in changes && !(state.ix[k] > -1)) state.ix[k] = n++; }); }   // v2.9.8: + BL numbers, invoice   // v2.9.2 / v2.9.3: new columns land after the last one
+    { let n = state.header.length; ['dgpc', 'switchBl', 'blNo', 'invoice', 'fpod', 'haulDays', 'surr', 'doValid'].forEach((k) => { if (k in changes && !(state.ix[k] > -1)) state.ix[k] = n++; }); }   // v2.9.8: + BL numbers, invoice   // v2.9.2 / v2.9.3: new columns land after the last one
     state.pending.set(k, Object.assign({}, state.pending.get(k) || {}, changes));
     rebuildJob(k); rerender(); refreshOverlay();
     failDrop927(k, changes);
@@ -1742,10 +1745,10 @@
     SFEF: ['c20', 'c40', 'dg', 'pol', 'pod', 'etd', 'eta', 'siCut', 'edCut', 'dgCut', 'freight'],
     SFEL: ['dg', 'pol', 'pod', 'etd', 'eta', 'siCut', 'edCut', 'dgCut'],
     AFE: ['dg', 'pol', 'pod', 'etd', 'eta', 'siCut', 'edCut'],
-    SFIF: ['c20', 'c40', 'dg', 'pol', 'pod', 'etd', 'eta', 'lineFree', 'portFree', 'freight'],
-    SFIL: ['dg', 'pol', 'pod', 'etd', 'eta', 'lineFree', 'portFree'],
+    SFIF: ['c20', 'c40', 'dg', 'pol', 'pod', 'fpod', 'haulDays', 'etd', 'eta', 'lineFree', 'portFree', 'freight'],
+    SFIL: ['dg', 'pol', 'pod', 'fpod', 'haulDays', 'etd', 'eta', 'lineFree', 'portFree'],
     AFI: ['dg', 'pol', 'pod', 'etd', 'eta'],
-    CND: ['c20', 'c40', 'dg', 'pol', 'pod', 'eta', 'lineFree', 'portFree'],
+    CND: ['c20', 'c40', 'dg', 'pol', 'pod', 'fpod', 'haulDays', 'eta', 'lineFree', 'portFree'],
     SFC: ['c20', 'c40', 'pol', 'pod', 'etd', 'eta', 'siCut'],
     AFC: ['pol', 'pod', 'etd', 'eta', 'siCut'],
     CRR: ['pol', 'pod', 'etd', 'eta'],
@@ -1787,6 +1790,7 @@
       dg: { label: 'Cargo', kind: 'select', opts: ['NON DG', 'DG'] },
       pol: { label: crr ? 'From' : 'POL — origin', kind: 'text', upper: true, list: 'dlPorts' },
       pod: { label: crr ? 'To' : 'POD — destination', kind: 'text', upper: true, list: 'dlPorts' },
+      fpod: { label: 'FPOD — inland haulage to', kind: 'text', upper: true, list: 'dlPorts' }, haulDays: { label: 'Transit days (POD → FPOD)', kind: 'free' }, doValid: { label: 'DO valid till', kind: 'date' },   // v2.9.28
       etd: { label: crr ? 'Pick-up date' : air ? 'ETD (flight)' : 'ETD', kind: 'date' },
       eta: { label: crr ? 'Delivery date' : 'ETA', kind: 'date' },
       siCut: { label: 'SI cutoff', kind: 'date' }, edCut: { label: 'ED cutoff', kind: 'date' }, dgCut: { label: 'DG cutoff', kind: 'date', dgOnly: true },
@@ -1905,6 +1909,7 @@
     if (!/^[A-Z0-9][A-Z0-9\-\/]{2,29}$/.test(v.jobNo || '')) { fieldError('jobNo', 'Enter the job number (3–30 letters or numbers).'); bad = true; }
     else if (findJob(v.jobNo)) { fieldError('jobNo', 'Job ' + v.jobNo + ' already exists.'); bad = true; }
     if (!v.customer) { fieldError('customer', 'Customer is required.'); bad = true; }
+    if (haulBad928(v)) bad = true;   // v2.9.28
     if (['SFEF', 'SFIF'].includes(t) && !(+v.c20 > 0) && !(+v.c40 > 0)) { fieldError('c20', 'Enter 20′ or 40′ containers.'); bad = true; }
     if (!bad) { const fd8 = formDateCheck8((k) => v[k], DATE_RULE_KEYS.filter((k) => v[k]), t === 'CRR' ? 'courier' : 'sea', state.newJob); if (fd8 === 'bad') bad = true; else if (fd8 === 'ask') return; }   // v2.8: strict dates
     if (bad) { const first = $('.field.has-error input, .field.has-error select', form); if (first) first.focus(); return; }
@@ -1915,11 +1920,12 @@
       const enqId = state.newJob.enq;
       const res = enqId ? await api.call('ethixEnquiryBook', [enqId, payload]) : await api.call('ethixAddJob', [payload, '']);
       if (res && res.ok && Array.isArray(res.row)) {
+        if (Array.isArray(res.header) && res.header.length) { state.header = res.header; state.ix = mapHeaders(res.header); rebuildJobs(); }   // v2.9.28: new columns
         const k = String(res.row[state.ix.jobNo] || v.jobNo).toUpperCase();
         state.rowMap.set(k, res.row);
         rebuildJob(k);
         if (res.enquiry) putEnq(res.enquiry);
-        learnLocal('customers', [v.customer]); learnLocal('vendors', [v.vendor]); learnLocal('ports', [v.pol, v.pod]);
+        learnLocal('customers', [v.customer]); learnLocal('vendors', [v.vendor]); learnLocal('ports', [v.pol, v.pod, v.fpod]);
         closeOverlays();
         toast(enqId ? 'Booked as job ' + v.jobNo + ' — ' + nice(res.enquiry ? res.enquiry.sales : 'sales') + ' was told' : 'Job ' + v.jobNo + ' created');
         openJob(v.jobNo);
@@ -1942,7 +1948,7 @@
     const t = j.type;
     const keys = ['customer', 'vendor', 'sales', 'opened'];   // v2.8: Customer Service moves by Transfer (People card)
     const route = TYPE_FIELDS[t] || [];
-    const docs = (FORM_STATUS[t] || ['sido', 'ed', 'bl']).concat(t === 'MIS' ? [] : ['blNo'], invOf98(j).open ? ['invoice'] : []);   // v2.9.8
+    const docs = (FORM_STATUS[t] || ['sido', 'ed', 'bl']).concat(t === 'MIS' ? [] : ['blNo'], j.cat === 'IMPORT' ? ['doValid'] : [], invOf98(j).open ? ['invoice'] : []);   // v2.9.8
     const val = (k) => (k === 'invoice' ? invOf98(j).value : k === 'blNo' ? blList98(j.raw.blNo).join(', ') : asInput(k, j.raw[k]));
     state.editing = { no: j.jobNo, initial: {} };
     const norm = (k, v) => (fieldMeta(k, t) && fieldMeta(k, t).upper ? String(v).toUpperCase().replace(/\s+/g, ' ') : v);
@@ -1970,13 +1976,14 @@
     const v = readForm(form);
     $$('.field-err', form).forEach((e) => { e.textContent = ''; });
     if (!v.customer) { fieldError('customer', 'Customer is required.'); return; }
+    if (haulBad928(v)) return;   // v2.9.28
     { const j8 = findJob(ed.no), touched = DATE_RULE_KEYS.filter((k) => k in v && String(v[k]) !== String(ed.initial[k] == null ? '' : ed.initial[k]));
       if (formDateCheck8((k) => (k in v ? v[k] : j8 ? j8.raw[k] : ''), touched, j8 ? j8.mode : 'sea', ed) !== 'ok') return; }   // v2.8: strict dates
     const changes = {};
     Object.keys(v).forEach((k) => { if (k in ed.initial && String(v[k]) !== String(ed.initial[k])) changes[k] = v[k]; });
     closeOverlays();
     if (!Object.keys(changes).length) { toast('No changes to save'); return; }
-    learnLocal('customers', [changes.customer]); learnLocal('vendors', [changes.vendor]); learnLocal('ports', [changes.pol, changes.pod]);
+    learnLocal('customers', [changes.customer]); learnLocal('vendors', [changes.vendor]); learnLocal('ports', [changes.pol, changes.pod, changes.fpod]);
     saveJob(ed.no, changes, { datesOk: true, toast: Object.keys(changes).length === 1 ? fieldMeta(Object.keys(changes)[0], findJob(ed.no).type).label + ' saved' : Object.keys(changes).length + ' changes saved' });
   }
 
@@ -2043,7 +2050,7 @@
   function accountPanel() {
     if (isView()) return vwAcct920();   // v2.9.20
     const go2 = (href, ic, label, n) => '<button type="button" class="acct-go" data-href="' + href + '">' + icon(ic, 18) + '<span>' + label + '</span>' + (n ? '<b>' + n + '</b>' : '') + '</button>';
-    const shortcuts = canEdit() ? go2('#/follow-ups', 'check', 'Follow-ups', roundRows(today0()).due.length + remDueCount()) + go2('#/enquiries', 'enq', 'Enquiries', enqNew().length) + go2('#/costing', 'costing', 'Costing', costRows().open) + go2('#/cover', 'swap', 'Cover', covIncoming98().length) + go2('#/reader', 'reader915', 'Document reader') + arrGo914()   // v2.9.14: Arrange Home (phone) · v2.9.15: Document reader
+    const shortcuts = canEdit() ? go2('#/follow-ups', 'check', 'Follow-ups', roundRows(today0()).due.length + remDueCount()) + go2('#/enquiries', 'enq', 'Enquiries', enqNew().length) + go2('#/costing', 'costing', 'Costing', costRows().open) + go2('#/cover', 'swap', 'Cover', covIncoming98().length) + go2('#/reader', 'reader915', 'Document reader').replace(/Document reader(?=<)/, 'Document reader<span class="beta927 is-nav">BETA</span>') + arrGo914()   // v2.9.14: Arrange Home (phone) · v2.9.15: Document reader
       : isSales() ? go2('#/enquiries', 'enq', 'My enquiries', enqOpen().length) + go2('#/costing', 'costing', 'Costing', costRows().open) + arrGo914()
       : isAdmin() ? go2('#/health', 'health913', 'System health') + go2('#/names', 'names913', 'Customer names') : '';   // v2.9.13
     return (shortcuts ? '<div class="acct-shortcuts">' + shortcuts + '</div>' : '') + '<div class="acct"><span class="avatar">' + esc(initials(state.user)) + '</span><div><div class="acct-name" id="drawerTitle">' + esc(state.user === 'MASTER' ? 'ADMIN' : state.user) + '</div><div class="mono small">' + esc(ROLE_NAMES[state.role] || state.role) + '</div></div></div>' +
@@ -2445,7 +2452,7 @@
     return '<li class="rr' + (f.today ? ' is-done' : '') + (f.mineToday ? ' is-mine' : '') + (f.due ? ' is-due' : '') + (rmk95(j) ? ' has-rmk' : '') + '">' +
       '<button type="button" class="rr-main" data-job="' + esc(j.jobNo) + '"><span class="rr-job">' + changedDot(j) + copyNo93(j.jobNo) + '<span class="badge">' + esc(j.type) + '</span>' + ownTag98(j) + '</span>' +
         '<span class="rr-cust">' + esc(j.customer || '—') + '</span>' + rrRoute99(j, t0) + rrDates922(j, t0) + '</button>' +   // v2.9.9: both ports' times · v2.9.22: ETD / ETA
-      '<span class="rr-next">' + flagTag923(j) + ((c9) => (clockRow923(j, t0) ? clockRow923(j, t0) + c9 : (c9 && COSTCHIP927.test(toneChip(rrNext95(j))) ? c9 : toneChip(rrNext95(j)) + c9) + cutChips(j)))(costTag927(j, t0)) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
+      '<span class="rr-next">' + flagTag923(j) + tags928(j, t0) + ((c9) => (clockRow923(j, t0) ? clockRow923(j, t0) + c9 : (c9 && COSTCHIP927.test(toneChip(rrNext95(j))) ? c9 : toneChip(rrNext95(j)) + c9) + cutChips(j)))(costTag927(j, t0)) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
       '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + '</span>' +
       '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
       '<span class="rr-every"><button type="button" class="every-pill" data-every="' + esc(j.jobNo) + '">' + esc(f.label) + icon('chevron', 13) + '</button></span>' +
@@ -3294,6 +3301,7 @@
   function duplicateJob(no) {
     const j = findJob(no); if (!j || !canEdit() || j.closed) return;   // v2.9.11: anyone in Customer Service may copy any job
     const p = { customer: j.customer, vendor: j.vendor, pol: j.pol, pod: j.pod, sales: j.sales, dg: j.dg };
+    if (canHaul928(j) && j.fpod) { p.fpod = j.fpod; p.haulDays = j.haulDays; }   // v2.9.28: the route
     if (j.c20) p.c20 = String(j.c20);
     if (j.c40) p.c40 = String(j.c40);
     openNewJob(j.type, { prefill: p, dup: j.jobNo });
@@ -4279,6 +4287,7 @@
       rows.push([(j.mode === 'courier' ? 'Pick-up' : 'ETD') + (j.pol ? ' ' + nice(j.pol) : ''), { v: fmt(j.etd, true) }]);
       rows.push([(j.mode === 'courier' ? 'Delivery' : 'ETA') + (j.pod ? ' ' + nice(j.pod) : ''), { v: fmt(j.eta, true) }]);
     }
+    if (j.fpod && canHaul928(j)) rows.push(['FPOD ' + nice(j.fpod), { v: j.fpAt ? fmt(j.fpAt, true) : '—' }]);   // v2.9.28
     if (j.cat === 'IMPORT') {
       rows.push(['Delivered', { v: j.raw.delivery === NA ? 'NOT NEEDED' : fmt(j.delivery, true) }]);
       if (j.lineFreeRaw) rows.push(['Line free time', { v: /^\d+$/.test(j.lineFreeRaw) ? j.lineFreeRaw + ' DAYS' : j.lineFreeRaw }]);
@@ -5195,6 +5204,7 @@
     const tm = (d) => (d ? +d : 9e15);
     const when = (j) => {
       const st = j.mode === 'misc' ? 'nodate' : stageOf91(j, t0);
+      if (j.inHaul) return side('AT FPOD', j.fpAt, rel91(j.fpAt, t0));   // v2.9.28
       return st === 'before' ? side(j.mode === 'courier' ? 'PICK-UP' : 'ETD', j.etd, j.etd ? rel91(j.etd, t0) : 'to confirm')
         : st === 'sea' ? side('ETA', j.eta, rel91(j.eta, t0)) : st === 'arrived' ? side('ARRIVED', j.eta, rel91(j.eta, t0)) : side('DATES', null, j.mode === 'misc' ? 'costing only' : 'to confirm');
     };
@@ -5293,7 +5303,7 @@
     const jobRow = (j, n) => {
       const st = jobStatus91(j, t0);
       const status = (st.hold ? run('On hold', { b: true, c: RED }) + run(' · ', { c: MUTE }) : '') + run(st.where, { b: true, c: NAVY }) + (st.eta ? run(' · ', { c: MUTE }) + run(st.eta, { b: true, c: NAVY }) : '') + st.rest.map((x) => run(' · ', { c: MUTE }) + run(x, { c: INK2 })).join('');
-      const route = j.mode === 'misc' ? 'Costing only' : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
+      const route = j.mode === 'misc' ? 'Costing only' : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—') + (j.fpod && canHaul928(j) ? ' → ' + portName91(j.fpod) : '');
       return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
         cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
         cell(COLS[2], para(run(j.customer || '—'))) + cell(COLS[3], para(run(j.cargo || (j.mode === 'air' ? 'Air' : j.mode === 'courier' ? 'Courier' : '—'), { c: INK2 }))) +
@@ -7221,7 +7231,7 @@
     const a = tm(j.pol), b = tm(j.pod);
     if (/is-none/.test(a) && /is-none/.test(b)) return plain;
     const ha = holChip911(j.pol, 1), hb = holChip911(j.pod, 3);
-    return '<span class="rr-route r99' + (ha || hb ? ' has-hol911' : '') + '"><span class="rp-n">' + esc(j.pol) + '</span><span class="rp-ar">→</span><span class="rp-n">' + esc(j.pod) + '</span>' + a + '<span></span>' + b + ha + hb + '</span>';
+    return '<span class="rr-route r99' + (ha || hb ? ' has-hol911' : '') + '"><span class="rp-n">' + esc(j.pol) + '</span><span class="rp-ar">→</span><span class="rp-n">' + esc(j.pod) + '</span>' + a + '<span></span>' + b + ha + hb + '</span>' + (j.fpod && canHaul928(j) ? '<span class="rr-fp928">' + icon('truck', 11) + 'FPOD ' + esc(j.fpod) + (j.fpAt ? '<b>' + fmt(j.fpAt) + '</b>' : '') + '</span>' : '');
   }
   // The Friday rule, wider: the days off right after a working day (Saturday, Sunday, UAE holidays) count as today's.
   const offMemo911 = new Map();
@@ -7463,7 +7473,7 @@
       const fu = (last ? para(run('“' + last[2] + '”', { i: true, c: INK })) + para(run((last[1] === state.user && me ? nice(owner) : nice(last[1])) + ' · ' + dayTxt911(last[0]), { c: MUTE, sz: 15 }), { before: 20 }) : para(run(lastCheckText(f, t0), { c: MUTE })))
         + (w ? para(run('WAITING ON ' + upq(w[0]), { b: true, c: NAVY, sz: 15, sp: 6 }) + run((waitDays911(w) ? ' · ' + waitDays911(w) + (waitDays911(w) === 1 ? ' DAY' : ' DAYS') : ' · TODAY'), { c: NAVY, sz: 15 }), { before: 40 }) : '')
         + para(run('Follow-up ' + f.label.toLowerCase(), { c: MUTE, sz: 15 }), { before: 20 });
-      const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
+      const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—') + (j.fpod && canHaul928(j) ? ' → ' + portName91(j.fpod) : '');
       return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
         cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
         cell(COLS[2], para(run(j.customer || '—')) + (briefOf911(j.customer) ? para(run('BRIEFING AT THE END', { b: true, c: '0E7C7B', sz: 13, sp: 6 }), { before: 30 }) : '')) +
@@ -10786,7 +10796,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.27';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.28';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobStory: 'Open a job',
@@ -11194,7 +11204,7 @@
 
   // ---------- 2 · IMPORT ARRIVAL CLOCK ----------
   const clockJob923 = (j, t0) => !!j && j.active && !j.hold && CLOCK_TYPES923.includes(j.type) && !!j.eta && j.eta <= (t0 || today0()) && !j.delivery;
-  const dischOf923 = (j) => { const d = state.disch923[keyOf(j)]; return d ? Object.assign({ at: parseDate(d[0]) }, { raw: d[0], by: d[1], t: d[2] }) : null; };
+  const dischOf923 = (j) => { const d = state.disch923[keyOf(j)]; return d ? Object.assign({ at: parseDate(d[0]) }, { raw: d[0], by: d[1], t: d[2], auto: d[3] === 'AUTO' }) : null; };
   function freeChip923(end, port, t0) {
     const P = port ? 'PORT' : 'LINE';
     if (!end) return '';
@@ -11203,9 +11213,10 @@
     if (d <= 2) return '<span class="ck923 is-soon923">' + P + ' FREE ' + (d === 0 ? 'ENDS TODAY' : d === 1 ? 'ENDS TOMORROW' : 'ENDS ' + DOW[end.getDay()].toUpperCase()) + '</span>';
     return '<span class="ck923">' + P + ' FREE TILL ' + fmt(end) + '</span>';
   }
+  const lineChip928 = (j, t0) => (j.inHaul ? '<span class="ck923 is-way928">' + icon('truck', 11) + 'AT ' + esc(j.fpod) + ' ' + fmt(j.fpAt) + '</span>' : freeChip923(j.lineFreeEnd, false, t0));   // v2.9.28: on the way to the FPOD
   function clockChips923(j, t0) {
     const D = dischOf923(j);
-    const free = freeChip923(j.lineFreeEnd, false, t0) + freeChip923(j.portFreeEnd, true, t0);
+    const free = lineChip928(j, t0) + freeChip923(j.portFreeEnd, true, t0);
     return (D && D.at ? '<span class="ck923 is-dis923">' + icon('ship923', 11) + 'DISCHARGED ' + fmt(D.at) + '</span>' : '') +
       (free || '<span class="ck923 is-quiet923">FREE TIME NOT SET</span>');
   }
@@ -11221,8 +11232,8 @@
     const D = dischOf923(j), can = canFlag923(j), t0 = today0();
     const val = D && D.at ? fmt(D.at, true) : 'Add date';
     return '<div class="vh-bl vh-dis923"><span class="vh-rm-k">DISCHARGED ON</span>' +
-      (can ? '<button type="button" class="dis-btn923' + (D ? '' : ' is-empty923') + '" data-dis923="' + esc(j.jobNo) + '" aria-label="' + esc('Discharged on: ' + (D && D.at ? fmt(D.at, true) : 'not set') + '. Change') + '">' + (D ? '' : icon('plus', 12)) + esc(val) + (D ? icon('chevron', 13) : '') + '</button>' : '<span class="dis-ro923">' + esc(D && D.at ? val : '—') + '</span>') +
-      (clockJob923(j, t0) ? '<span class="ck-row923">' + freeChip923(j.lineFreeEnd, false, t0) + freeChip923(j.portFreeEnd, true, t0) + '</span>' : '') + '</div>';
+      (can ? '<button type="button" class="dis-btn923' + (D ? '' : ' is-empty923') + '" data-dis923="' + esc(j.jobNo) + '" aria-label="' + esc('Discharged on: ' + (D && D.at ? fmt(D.at, true) : 'not set') + '. Change') + '">' + (D ? '' : icon('plus', 12)) + esc(val) + (D ? icon('chevron', 13) : '') + '</button>' : '<span class="dis-ro923">' + esc(D && D.at ? val : '—') + '</span>') + dischConfirm928(j, D) +
+      (clockJob923(j, t0) ? '<span class="ck-row923">' + lineChip928(j, t0) + freeChip923(j.portFreeEnd, true, t0) + '</span>' : '') + '</div>';
   }
   const dischPop923 = (no) => () => {
     const j = findJob(no); if (!j) return '';
@@ -11239,6 +11250,7 @@
     if (m && m[1] + m[2] + m[3] > iso(today0()).replace(/-/g, '')) { toast('Discharged on cannot be after today.', { error: true }); return; }
     if (m) state.disch923[K] = [m[3] + '-' + m[2] + '-' + m[1], state.user, Date.now()]; else delete state.disch923[K];
     state.dPend923[K] = (state.dPend923[K] || 0) + 1;
+    if (!j.closed) rebuildJob(K);   // v2.9.28: the FPOD follows
     closeOverlays(); rerender(); setSaving(1, { text: (m ? 'Discharged on saved · ' : 'Discharged on cleared · ') + j.jobNo });
     try {
       const res = await api.call('ethixDischSet', [j.jobNo, v || '']);
@@ -11247,7 +11259,7 @@
     } catch (e) {
       if (prev) state.disch923[K] = prev; else delete state.disch923[K];
       if (e.kind !== 'auth') toast(needs923(e, 'Discharged on'), { error: true });
-    } finally { state.dPend923[K] = Math.max(0, (state.dPend923[K] || 1) - 1); setSaving(-1, true); rerender(); refreshOverlay(); }
+    } finally { state.dPend923[K] = Math.max(0, (state.dPend923[K] || 1) - 1); setSaving(-1, true); if (!j.closed) rebuildJob(K); rerender(); refreshOverlay(); }
   }
 
   // ---------- 3 · HOME — TODAY'S WATCH: to act on today or tomorrow, one line per job, the rest behind "N more" ----------
@@ -12082,7 +12094,7 @@
       const rmk = String(j.remarks || '').trim() ? para(run('REMARKS   ', { b: true, c: MUTE, sz: 14, sp: 10 }) + run(String(j.remarks).replace(/\s+/g, ' ').trim(), { c: INK2 }), { before: 40 }) : '';
       const flags = flagsOf923(j).filter((f) => !/^T/.test(f[0])).map((f) => para(run('FLAG · ' + String(f[1]).toUpperCase(), { b: true, c: AMBER }) + run(' · ' + nice(f[2]) + (f[3] ? ' ' + day925(dxb(f[3])) : ''), { c: MUTE }), { before: 30 })).join('');
       const iv = invDue925(j, t0), inv = iv ? para(run(iv.t, { b: true, c: iv.c }) + (iv.after ? run(iv.after, { c: MUTE }) : ''), { before: 30 }) : '';
-      const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
+      const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—') + (j.fpod && canHaul928(j) ? ' → ' + portName91(j.fpod) : '');
       return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
         cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
         cell(COLS[2], para(run(j.customer || '—'))) + cell(COLS[3], para(run(j.cargo || (j.mode === 'air' ? 'Air' : j.mode === 'courier' ? 'Courier' : '—'), { c: INK2 }))) +
@@ -12152,13 +12164,14 @@
       if (d <= 7) A.push({ k: 'etd', t: j.mode === 'air' ? 'Departs' : j.mode === 'courier' ? 'Pick-up' : 'Sails', sub: dD926(j.etd) + (j.pol ? ' · ' + portName91(j.pol).toUpperCase() : ''), d, when: when926(d), red: false });
     }
     if (j.cat === 'IMPORT' && j.arrived && !j.delivery) {
-      [[j.lineFreeEnd, 'Free time ends', 'Demurrage'], [j.portFreeEnd, 'Port free ends', 'Port storage']].forEach(([dt, a, b]) => {
+      [[j.inHaul ? null : j.lineFreeEnd, 'Free time ends', 'Demurrage'], [j.portFreeEnd, 'Port free ends', 'Port storage']].forEach(([dt, a, b]) => {
         if (!dt) return;
         const d = days(t0, dt);
         if (d < 0) A.push({ k: 'free', t: b, sub: 'FREE ENDED ' + dD926(dt), d, when: 'Day ' + (-d), red: true });
-        else if (d <= 7) A.push({ k: 'free', t: a, sub: dD926(dt) + (j.pod ? ' · ' + portName91(j.pod).toUpperCase() : ''), d, when: when926(d), red: false });
+        else if (d <= 7) A.push({ k: 'free', t: a, sub: dD926(dt) + (b === 'Demurrage' && j.fpAt ? ' · ' + portName91(j.fpod).toUpperCase() : j.pod ? ' · ' + portName91(j.pod).toUpperCase() : ''), d, when: when926(d), red: false });
       });
     }
+    alerts928(j, t0).forEach((a) => A.push(a));   // v2.9.28: the FPOD, DO validity, surrender BL
     return A.sort((a, b) => (b.red - a.red) || a.d - b.d).concat(costAlert927(j, t0));   // v2.9.27: costing pending after arrival / sailing, last
   }
   function flagItems926(j, t0) {   // [{f, d (days to due or null), red, old, snoozed}]
@@ -12206,7 +12219,7 @@
         (saving ? '' : '<span class="isl-acts"><button type="button" class="isl-more" data-isl-more="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="More for this flag">' + IMO926 + '</button>' +
           (can ? '<button type="button" class="isl-ok" data-isl-ok="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '" title="Done">' + IOK926 + '</button>' : '') + '</span>') + '</div>';
     };
-    const alertRow = (a) => '<div class="isl-r is-alert' + (a.red ? ' is-late' : '') + '"><span class="isl-ai">' + ICL926 + '</span><span class="isl-rt">' + esc(a.t) + '</span><span class="isl-rm">' + esc(a.sub) + '</span><span class="isl-when">' + esc(a.when) + '</span></div>';
+    const alertRow = (a) => '<div class="isl-r is-alert' + (a.red ? ' is-late' : '') + '"><span class="isl-ai">' + ICL926 + '</span><span class="isl-rt">' + esc(a.t) + '</span><span class="isl-rm">' + esc(a.sub) + '</span><span class="isl-when">' + esc(a.when) + (a.act || '') + '</span></div>';
     const head = [A.length ? A.length + (A.length === 1 ? ' ALERT' : ' ALERTS') : '', vis.length ? vis.length + (vis.length === 1 ? ' FLAG' : ' FLAGS') : '', snz.length ? snz.length + ' SNOOZED' : ''].filter(Boolean).join(' · ');
     const box = '<div class="isl-box" role="region" aria-label="Alerts and flags on this job"><div class="isl-hd"><span class="isl-ic">' + IFL926 + '</span><span class="isl-hk">THIS JOB · ' + esc(head) + '</span>' +
         '<button type="button" class="isl-x" data-isl-close aria-label="Close">' + IUP926 + '</button></div>' +
@@ -12307,7 +12320,7 @@
     if (!canEdit()) return [];
     const t0 = today0(), out = [];
     scoped().filter((j) => j.active && !j.closed && canEditJob(j)).forEach((j) => {
-      alerts926(j, t0).filter((a) => a.d <= 1).forEach((a) => out.push({ j, t: a.t, m: a.sub, w: a.when, red: a.red, d: a.d, al: true }));
+      alerts926(j, t0).filter((a) => a.d <= 1 || a.g928).forEach((a) => out.push({ j, t: a.t, m: a.sub, w: a.when, red: a.red, d: a.d, al: true }));
       flagItems926(j, t0).filter((x) => !x.snoozed && !/^T/.test(x.f[0])).forEach((x) => out.push({ j, t: x.f[1], m: [by923(x.f[2]).toUpperCase(), x.old ? Math.floor((Date.now() - x.f[3]) / DAYMS926) + ' DAYS' : at923(x.f[3])].concat(x.d !== null ? ['DUE ' + (x.d < 0 ? when926(x.d) : when926(x.d)).toUpperCase()] : [], x.f[6] ? [forTxt926(x.f[6])] : []).join(' · '), red: x.red || x.old, d: x.d === null ? 99 : x.d, at: x.f[3] }));
     });
     return out.sort((a, b) => (b.red - a.red) || a.d - b.d || (b.at || 0) - (a.at || 0));
@@ -12418,15 +12431,15 @@
   // ---------- 3 · HOME: ARRIVED (FREE TIME's place) ----------
   function arrived926(m) {
     const t0 = today0();
-    return (m.active || []).filter((j) => j.mode !== 'misc' && costByArrival91(j) && j.eta && j.eta <= t0 && !j.delivery)
-      .sort((a, b) => a.eta - b.eta || String(a.jobNo).localeCompare(String(b.jobNo), 'en', { numeric: true }));
+    return (m.active || []).filter((j) => j.mode !== 'misc' && costByArrival91(j) && j.eta && j.eta <= t0 && !j.inHaul && !j.delivery)   // v2.9.28: at the FPOD
+      .sort((a, b) => arrAt928(a) - arrAt928(b) || String(a.jobNo).localeCompare(String(b.jobNo), 'en', { numeric: true }));
   }
   function arrPanel926(list, t0, row) {
     return list.map((j) => {
-      const d = Math.max(0, days(j.eta, t0)), A = alerts926(j, t0).filter((a) => a.k === 'free'), top = A[0];
+      const d = Math.max(0, days(arrAt928(j), t0)), A = alerts926(j, t0).filter((a) => a.k === 'free'), top = A[0];
       const dl = j.loadlist === 'YES' ? 'Discharge list YES' : j.loadlist === 'NO' ? 'Discharge list NO' : j.loadlist ? 'Discharge list N.A.' : 'Discharge list not set';
       const ds = state.disch923 && state.disch923[keyOf(j)];
-      const below = (j.mode === 'courier' ? 'Arrived ' : 'Arrived ') + fmt(j.eta) + ' · ' + dl + (ds ? ' · discharged ' + ds[0].replace(/-/g, '.') : '') + (top ? ' · ' + top.t.toLowerCase() + ' ' + top.when.toLowerCase() : '');
+      const below = (j.fpAt ? 'At ' + portName91(j.fpod) + ' ' + fmt(j.fpAt) : 'Arrived ' + fmt(j.eta)) + ' · ' + dl + (ds ? ' · discharged ' + ds[0].replace(/-/g, '.') : '') + (top ? ' · ' + top.t.toLowerCase() + ' ' + top.when.toLowerCase() : '');
       const tone = top && top.red ? 'red' : top && top.d <= 2 ? 'amber' : 'teal';
       return row(j, '<span class="dr-note">' + esc(below) + '</span>',
         '<span class="dr-side is-' + tone + '"><span class="dr-k">WAITING</span><b>' + (d === 0 ? 'today' : d + (d === 1 ? ' day' : ' days')) + '</b><span class="dr-s">' + esc(top ? top.t + ' · ' + top.when : 'not delivered') + '</span></span>');
@@ -12668,7 +12681,7 @@
     return true;
   }
   const FAIL927 = [];
-  const failWhat927 = (ch) => { const f = Object.keys(ch); return f.length === 1 ? ({ etd: 'ETD', eta: 'ETA', siCut: 'SI cut-off', edCut: 'ED cut-off', dgCut: 'DG cut-off', bl: 'BL status', blNo: 'BL number', sido: 'SI / DO', ed: 'ED', remarks: 'Remarks', delivery: 'Delivery date', invoice: 'Invoice', loadlist: 'Load / discharge list', costing: 'Costing', docs: 'Original documents' }[f[0]] || 'a change') : f.length + ' details'; };
+  const failWhat927 = (ch) => { const f = Object.keys(ch); return f.length === 1 ? ({ etd: 'ETD', eta: 'ETA', siCut: 'SI cut-off', edCut: 'ED cut-off', dgCut: 'DG cut-off', bl: 'BL status', blNo: 'BL number', sido: 'SI / DO', ed: 'ED', remarks: 'Remarks', delivery: 'Delivery date', invoice: 'Invoice', loadlist: 'Load / discharge list', costing: 'Costing', docs: 'Original documents', fpod: 'FPOD', haulDays: 'Transit days', surr: 'Surrender BL', doValid: 'DO validity' }[f[0]] || 'a change') : f.length + ' details'; };
   function failAdd927(x) { FAIL927.push(x); pillOut99(true); failDraw927(); }
   function failDrop927(k, ch) {   // the same field saved again: the older one is no longer missing
     for (let i = FAIL927.length - 1; i >= 0; i--) { const x = FAIL927[i]; if (x.k === k && x.changes && Object.keys(x.changes).every((f) => f in ch)) FAIL927.splice(i, 1); }
@@ -12775,7 +12788,7 @@
   }
   function dnTruck927(j, D) {   // a new truck: the next container; the place and the cargo from the truck before
     const last = D.trucks[D.trucks.length - 1], used = new Set(D.trucks.flatMap((t) => t.box)), next = D.boxes.findIndex((b, i) => !used.has(i));
-    return { at: last ? last.at : j.pod ? portName91(j.pod) : '', addr: last ? last.addr : '', veh: '', drv: '', tel: '', date: iso(today0()), box: next > -1 ? [next] : [], cargo: last ? copy927(last.cargo) : [dnLine927()] };
+    return { at: last ? last.at : j.fpod && canHaul928(j) ? portName91(j.fpod) : j.pod ? portName91(j.pod) : '', addr: last ? last.addr : '', veh: '', drv: '', tel: '', date: iso(today0()), box: next > -1 ? [next] : [], cargo: last ? copy927(last.cargo) : [dnLine927()] };
   }
   function dnOpen927(j, from) {
     closeOverlays(true); if (DN927.o) dnClose927(true);
@@ -12934,6 +12947,401 @@
     e.stopPropagation();   // F, / and the page's other keys stay out of it
   }, true);
   window.addEventListener('hashchange', () => { if (DN927.o) dnClose927(true); });
+
+  // =================================================================================================================
+  // v2.9.28 (Amal, 23 Dec 2026 — Chambikko)
+  // 1 INLAND HAULAGE — sea imports and clearances: FPOD + transit days. Arrival there = DISCHARGED ON (typed or confirmed by a
+  //   person; a date EWS wrote by itself waits for a confirmation) or else the ETA, + the days. LINE free time starts there;
+  //   PORT free time and the costing stay with the port.
+  // 2 SURRENDER BL LATER — on an OBL issued job: a flag by itself until it is marked surrendered; red 7 days before the ETA.
+  // 3 DO VALIDITY — a flag from the day it is entered until the delivery; red on the last day and after it.
+  // 4 READ A DOCUMENT (BETA) — BL · DO · ED / BOE on the job page: the PDF's own text, else Google, else Groq too; nothing is
+  //   saved before "Correct".
+  // =================================================================================================================
+  I.key928 = '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M13.5 9.5l2 2"/>';
+  I.scan928 = '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/>';
+  const HAUL_TYPES928 = ['SFIF', 'SFIL', 'CND'], OBL928 = ['OBL ISSUED', 'OBL SHARED TO CUSTOMER'];
+  const GULF_POD928 = /KHOR ?FAKKAN|FUJAIRAH|SOHAR/i;
+  const canHaul928 = (j) => HAUL_TYPES928.includes(j.type);
+  const NEEDS928 = (e, what) => (/not available|unknown/i.test((e && e.message) || '') ? what + ' needs the v2.9.28 Code.gs update.' : (e && e.message) || 'Not saved.');
+
+  // ---------- 1 · the arrival at the FPOD (called for every job as it is built) ----------
+  function haul928(j, t0) {
+    j.fpAt = null; j.inHaul = false;
+    if (!canHaul928(j) || !j.fpod) return;
+    j.route += ' → ' + j.fpod;
+    if (!/^\d{1,2}$/.test(j.haulDays) || !j.eta) return;
+    const D = (state.disch923 || {})[keyOf(j)], at = D && D[3] !== 'AUTO' ? parseDate(D[0]) : null;
+    j.fpFrom = at ? 'disch' : 'eta'; j.fpAt = addDays(at || j.eta, +j.haulDays);
+    if (/^\d{1,3}$/.test(j.lineFreeRaw)) j.lineFreeEnd = freeEnd(j.fpAt, j.lineFreeRaw);   // an end date typed by hand stays as it is
+    j.inHaul = !!(j.arrived && !j.delivery && t0 < j.fpAt);
+  }
+  const arrAt928 = (j) => j.fpAt || j.eta;
+  const haulDays928 = (j) => (+j.haulDays === 1 ? '1 DAY' : +j.haulDays + ' DAYS');
+  function fpodBlock928(j, card) {   // under the POD on the voyage
+    if (!canHaul928(j) || !j.fpod) return '';
+    const t0 = today0(), there = j.fpAt && t0 >= j.fpAt, can = canEditJob(j) && !j.closed;
+    const when = j.fpAt ? (there ? 'ARRIVED ' : j.inHaul ? 'ON THE WAY · ' : 'EXPECTED ') + fmt(j.fpAt) + ' · ' + haulDays928(j) : j.haulDays ? 'ETA TO CONFIRM · ' + haulDays928(j) : '';
+    return '<div class="fp928' + (card ? ' is-card' : '') + (there ? ' is-there' : j.inHaul ? ' is-way' : '') + '"' + (j.fpAt ? ' title="' + esc(j.fpFrom === 'disch' ? 'Counted from DISCHARGED ON' : 'Counted from the ETA') + '"' : '') + '><span class="fp-ic">' + icon('truck', 13) + '</span><span class="fp-t"><b><i>FPOD</i> ' + esc(j.fpod) + '</b>' +
+      (when ? '<small>' + esc(when) + '</small>' : can ? '<button type="button" data-haul928="' + esc(j.jobNo) + '">Add transit days</button>' : '<small>TRANSIT DAYS NOT SET</small>') + '</span></div>';
+  }
+  const haulPop928 = (no) => () => {
+    const j = findJob(no); if (!j) return '';
+    return '<div class="pop-title">Inland haulage</div><form class="pop-form" data-haul-form928="' + esc(j.jobNo) + '"><p class="pop-text">' + esc((j.pod || 'POD') + ' → ' + (j.fpod || 'FPOD')) + '</p>' +
+      '<label class="pop-label" for="hl928d">Transit days</label><input type="number" id="hl928d" min="0" max="60" step="1" inputmode="numeric" value="' + esc(j.haulDays) + '" required>' +
+      '<button type="submit" class="btn-brutal pop-main" data-primary>SAVE</button></form><div class="pop-note">LINE FREE TIME STARTS ON THE ARRIVAL AT THE FPOD</div>';
+  };
+  // a new POD on the form: Khorfakkan / Fujairah / Sohar → the FPOD is usually Jebel Ali (always editable)
+  function fpodAuto928(form) {
+    const pod = form && form.querySelector('[name="pod"]'), fp = form && form.querySelector('[name="fpod"]'); if (!pod || !fp) return;
+    if (GULF_POD928.test(pod.value)) { if (!fp.value.trim()) { fp.value = 'JEBEL ALI'; fp.dataset.auto928 = '1'; } }
+    else if (fp.dataset.auto928 && fp.value === 'JEBEL ALI') { fp.value = ''; delete fp.dataset.auto928; }
+  }
+  document.addEventListener('input', (e) => {
+    const t = e.target, f = t && t.form; if (!f || !/^(jobForm|editForm)$/.test(f.id)) return;
+    if (t.name === 'pod') fpodAuto928(f); else if (t.name === 'fpod') delete t.dataset.auto928;
+  });
+  function haulBad928(v) {   // the form: days without a place
+    if (!('fpod' in v)) return false;
+    if (v.haulDays && !/^\d{1,2}$/.test(v.haulDays)) { fieldError('haulDays', 'Enter the days, 0 to 60.'); return true; }
+    if (v.haulDays && !v.fpod) { fieldError('fpod', 'Enter the FPOD for these transit days.'); return true; }
+    return false;
+  }
+  function dischConfirm928(j, D) {   // an automatic date waits: free time still counts from the ETA
+    if (!D || D.auto !== true || !canHaul928(j) || !j.fpod || !/^\d{1,2}$/.test(j.haulDays) || j.delivery) return '';
+    return canFlag923(j) ? '<button type="button" class="cf928" data-dis-ok928="' + esc(j.jobNo) + '" title="' + esc('Set by EWS from the discharge list. Until it is confirmed, the FPOD arrival is counted from the ETA.') + '">' + IOK926 + 'Confirm date</button>' : '<span class="ck923 is-quiet923">NOT CONFIRMED</span>';
+  }
+
+  // ---------- 2 · surrender BL later ----------
+  const surrOn928 = (j) => j.mode === 'sea' && OBL928.includes(j.bl);
+  const surrLater928 = (j) => surrOn928(j) && j.surr === 'LATER';
+  const surrDone928 = (j) => { const m = /^SURRENDERED (\d{2}-\d{2}-\d{4})$/.exec(j.surr || ''); return m && surrOn928(j) ? parseDate(m[1]) : null; };
+  function surrSay928(j, t0) {   // { red, d, when, sub }
+    const d = j.eta ? days(t0, j.eta) : null;
+    return { d, red: d !== null && d <= 7, when: d === null ? 'ETA to confirm' : d < 0 ? 'ETA passed' : d === 0 ? 'ETA today' : d === 1 ? 'ETA tomorrow' : 'ETA in ' + d + ' days', sub: 'FOLLOW UP WITH THE CUSTOMER' + (j.eta ? ' · ETA ' + dD926(j.eta) : '') };
+  }
+  // ---------- 3 · DO validity ----------
+  const doOn928 = (j) => j.cat === 'IMPORT' && !!j.doValid && !j.delivery;
+  function doSay928(j, t0) {
+    const d = days(t0, j.doValid);
+    return { d, red: d <= 0, t: d < 0 ? 'DO expired' : 'DO validity', when: d < 0 ? (d === -1 ? 'Yesterday' : (-d) + ' days ago') : d === 0 ? 'Last day' : d + (d === 1 ? ' day left' : ' days left') };
+  }
+  function alerts928(j, t0) {   // the island
+    const A = [], can = canEditJob(j) && !j.closed;
+    if (j.inHaul) { const d = days(t0, j.fpAt); A.push({ k: 'haul', t: 'Reaches the FPOD', sub: dD926(j.fpAt) + ' · ' + j.fpod, d, when: when926(d), red: false }); }
+    if (doOn928(j)) { const s = doSay928(j, t0); A.push({ k: 'do', t: s.t, sub: 'VALID TILL ' + dD926(j.doValid), d: s.d, when: s.when, red: s.red }); }
+    if (surrLater928(j)) { const s = surrSay928(j, t0); A.push({ k: 'surr', t: 'Surrender BL', sub: s.sub, d: s.d === null ? 60 : s.d, when: s.when, red: s.red, g928: s.red, act: can ? '<button type="button" class="isl-ok" data-surr928="done" data-no="' + esc(j.jobNo) + '" aria-label="Mark the BL as surrendered" title="Mark as surrendered">' + IOK926 + '</button>' : '' }); }
+    return A;
+  }
+  function tags928(j, t0) {   // the Follow-ups row
+    if (!j.active || j.closed) return '';
+    const tag = (red, ic, a, b, tip) => '<button type="button" class="ftag923 ctag927 tag928' + (red ? ' is-late' : '') + '" data-job="' + esc(j.jobNo) + '" title="' + esc(tip) + '">' + icon(ic, 11) + '<span>' + esc(a) + '</span><b>' + esc(b) + '</b></button>';
+    let h = '';
+    if (surrLater928(j)) { const s = surrSay928(j, t0); h += tag(s.red, 'key928', 'Surrender BL', s.d === null || s.d < 0 ? s.when : 'ETA ' + fmt(j.eta), 'Surrender later — follow up with the customer. Clears when it is marked as surrendered.'); }
+    if (doOn928(j)) { const s = doSay928(j, t0); h += tag(s.red, 'flag923', s.t, s.when.toLowerCase(), 'DO valid till ' + fmt(j.doValid, true) + '. Clears with the delivery date.'); }
+    return h;
+  }
+  function more928(j) {   // the job sheet: surrender, DO validity, and what can be added
+    if (j.mode === 'misc') return '';
+    const t0 = today0(), can = canEditJob(j) && !j.closed, no = esc(j.jobNo), out = [], add = [];
+    if (surrOn928(j)) {
+      const S = surrDone928(j);
+      if (S) out.push('<div class="vh-bl x928"><span class="vh-rm-k">SURRENDER BL</span><span class="ck923 is-ok928">' + IOK926 + 'SURRENDERED · ' + fmt(S, true) + '</span>' + (can ? '<button type="button" class="link-btn quiet" data-surr928="later" data-no="' + no + '">Undo</button>' : '') + '</div>');
+      else if (j.surr === 'LATER') { const s = surrSay928(j, t0); out.push('<div class="vh-bl x928"><span class="vh-rm-k">SURRENDER BL</span><span class="ck923 ' + (s.red ? 'is-over923' : 'is-soon923') + '">LATER · ' + esc(s.when.toUpperCase()) + '</span>' + (can ? '<button type="button" class="cf928" data-surr928="done" data-no="' + no + '">' + IOK926 + 'Mark surrendered</button><button type="button" class="link-btn quiet" data-surr928="off" data-no="' + no + '">Remove</button>' : '') + '</div>'); }
+      else if (can) add.push('<button type="button" class="vh-rm-add" data-surr928="later" data-no="' + no + '">' + icon('plus', 14) + 'Surrender BL later</button>');
+    }
+    if (j.cat === 'IMPORT') {
+      if (j.doValid) { const s = doSay928(j, t0), live = doOn928(j);
+        out.push('<div class="vh-bl x928"><span class="vh-rm-k">DO VALID TILL</span>' + (can ? '<button type="button" class="dis-btn923" data-dov928="' + no + '" aria-label="' + esc('DO valid till ' + fmt(j.doValid, true) + '. Change') + '">' + esc(fmt(j.doValid, true)) + icon('chevron', 13) + '</button>' : '<span class="dis-ro923">' + esc(fmt(j.doValid, true)) + '</span>') + (live ? '<span class="ck923 ' + (s.red ? 'is-over923' : 'is-soon923') + '">' + esc((s.d < 0 ? 'EXPIRED ' : '') + s.when.toUpperCase()) + '</span>' : '') + '</div>'); }
+      else if (can && !j.delivery) add.push('<button type="button" class="vh-rm-add" data-dov928="' + no + '">' + icon('plus', 14) + 'DO validity</button>');
+    }
+    if (can && canEdit()) add.push('<button type="button" class="rj-open928" data-rj928="open" data-no="' + no + '" title="Bill of lading, delivery order, ED / BOE — or drop the file on this page">' + icon('scan928', 15) + '<span>Read a document</span><em>BETA</em></button>');
+    return out.join('') + (add.length ? '<div class="add928">' + add.join('') + '</div>' : '');
+  }
+  const doPop928 = (no) => () => {
+    const j = findJob(no); if (!j) return '';
+    return '<div class="pop-title">DO valid till</div><form class="pop-form" data-dov-form928="' + esc(j.jobNo) + '"><label class="pop-label" for="dov928">' + esc(j.jobNo + ' · ' + (j.customer || '')) + '</label><input type="date" id="dov928" required value="' + (j.doValid ? iso(j.doValid) : '') + '">' +
+      '<button type="submit" class="btn-brutal pop-main" data-primary>SAVE DATE</button>' + (j.doValid ? '<button type="button" class="link-btn quiet pop-clear" data-dov-clear928="' + esc(j.jobNo) + '">Clear the date</button>' : '') + '</form><div class="pop-note">A FLAG STAYS UNTIL THE DELIVERY · RED ON THE LAST DAY</div>';
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target; if (!t.closest || !state.signedIn) return;
+    const hit = (s) => { const b = t.closest(s); if (b) { e.preventDefault(); e.stopPropagation(); } return b; };
+    let b;
+    if ((b = hit('[data-surr928]'))) {
+      const j = findJob(b.dataset.no); if (!j || !canEditJob(j) || j.closed) return;
+      const a = b.dataset.surr928, d = iso(today0()).split('-').reverse().join('-');
+      saveJob(j.jobNo, { surr: a === 'done' ? 'SURRENDERED ' + d : a === 'later' ? 'LATER' : '' }, { toast: a === 'done' ? 'BL marked as surrendered' : a === 'later' ? 'Surrender BL later · flagged to follow up' : 'Surrender later removed' });
+    } else if ((b = hit('[data-haul928]'))) openPop(b, 'INLAND HAULAGE', haulPop928(b.dataset.haul928));
+    else if ((b = hit('[data-dov928]'))) openPop(b, 'DO VALIDITY', doPop928(b.dataset.dov928));
+    else if ((b = hit('[data-dov-clear928]'))) { closeOverlays(); saveJob(b.dataset.dovClear928, { doValid: '' }, { toast: 'DO validity cleared' }); }
+    else if ((b = hit('[data-dis-ok928]'))) { const j = findJob(b.dataset.disOk928), D = j && dischOf923(j); if (D && D.at) dischSet923(j.jobNo, iso(D.at)); }
+  }, true);
+  document.addEventListener('submit', (e) => {
+    const h = e.target.closest('[data-haul-form928]'), d = e.target.closest('[data-dov-form928]'); if (!h && !d) return;
+    e.preventDefault(); e.stopPropagation();
+    const v = ((h || d).querySelector('input') || {}).value || '';
+    if (h) { if (!/^\d{1,2}$/.test(v)) { toast('Enter the days, 0 to 60.', { error: true }); return; } closeOverlays(); saveJob(h.dataset.haulForm928, { haulDays: String(+v) }, { toast: 'Transit days saved' }); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Choose the date.', { error: true }); return; }
+    closeOverlays(); saveJob(d.dataset.dovForm928, { doValid: v }, { toast: 'DO validity saved' });
+  }, true);
+
+  // ---------- 4 · READ A DOCUMENT ----------
+  const RJ928 = { o: null, run: 0 };
+  const RJK928 = { bl: ['BL', 'Bill of lading'], do: ['DO', 'Delivery order'], boe: ['ED / BOE', 'Customs declaration'] };
+  const RJSRC928 = { pdf: 'PDF TEXT', google: 'GOOGLE', groq: 'GROQ', both: 'GOOGLE + GROQ AGREE' };
+  const cnOk928 = (n) => /^[A-Z]{3}[UJZ]\d{7}$/.test(n) && blCdWant921(n) === +n[10];
+  const kindOf928 = (T) => {
+    const U = T.toUpperCase();
+    if (/CUSTOMS DECLARATION|UAE CUSTOMS|DUBAI CUSTOMS/.test(U)) return 'boe';
+    if (/\bD\.? ?O\.? *(NUMBER|NO)\b/.test(U) && /DELIVERY ORDER/.test(U)) return 'do';
+    if (/BILL OF LADING|WAY ?BILL|\bB ?\/ ?L ?(NO|NUMBER)/.test(U)) return 'bl';
+    if (/DELIVERY ORDER/.test(U)) return 'do';
+    return /\b\d{3}-\d{8}-\d{2}\b/.test(U) ? 'boe' : '';
+  };
+  function dayIn928(s) {   // the first date in a piece of text → yyyy-mm-dd (day first)
+    const M = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+    const p = (y, m, d) => { y = +y < 100 ? 2000 + +y : +y; const x = new Date(y, m - 1, +d); return y > 2019 && y < 2100 && x.getMonth() === m - 1 && x.getDate() === +d ? iso(x) : ''; };
+    let m = /\b(\d{1,2})[\s\-\/.]*([A-Z]{3})[A-Z]*[\s\-\/.,]*(\d{4}|\d{2})\b/i.exec(s); if (m && M[m[2].toUpperCase()]) return p(m[3], M[m[2].toUpperCase()], m[1]);
+    m = /\b(\d{4})[\-\/.](\d{1,2})[\-\/.](\d{1,2})\b/.exec(s); if (m) return p(m[1], +m[2], m[3]);
+    m = /\b(\d{1,2})[\-\/.](\d{1,2})[\-\/.](\d{4})\b/.exec(s); return m ? p(m[3], +m[2], m[1]) : '';
+  }
+  function cns928(T) {   // container numbers, each once; a DO prints them without the last digit — EWS works it out
+    const L = T.toUpperCase().split('\n'), out = new Map();
+    const size = (l, at) => { const m = /^\W{0,4}(20|40|45)\s*(?:['’′]|FT|GP|HC|HQ|DC|DV|ST|SD|RF|OT|FR|TK|\b)/.exec(l.slice(at).trimStart()); return m ? (m[1] === '20' ? '20' : '40') : ''; };
+    L.forEach((l) => {
+      for (const m of l.matchAll(/\b([A-Z]{3}[UJZ])[ \-]?(\d{3})[ .]?(\d{3})(?:[ \-\/]?(\d))?(?!\d)/g)) {
+        let n = m[1] + m[2] + m[3], made = false;
+        if (m[4] === undefined) { n += blCdWant921(n); made = true; } else n += m[4];
+        const old = [...out.keys()].find((k) => k.slice(0, 10) === n.slice(0, 10));
+        if (old && !out.get(old).made) continue;
+        if (old) out.delete(old);
+        out.set(n, { n, made, s: size(l, m.index + m[0].length) });
+      }
+    });
+    return [...out.values()].slice(0, 60);
+  }
+  function rules928(T, kind) {   // plain rules on the text
+    const U = T.toUpperCase(), F = { bl: '', vessel: '', dn: '', valid: '', be: '', cns: cns928(T) }, L = U.split('\n');
+    const code = (v) => { v = String(v || '').replace(/\(?\bDRAFT\b\)?/g, '').trim().split(/\s{2,}/)[0].replace(/[\s.,:;]+$/, ''); return /^[A-Z0-9][A-Z0-9\/\-]{4,34}$/.test(v) && /\d/.test(v) ? v : ''; };
+    if (kind === 'do') {
+      const m = /(?:^|\n|\s{3})[^A-Z0-9\n]{0,5}(?:DELIVERY ORDER|D\.? ?O\.?) *(?:NUMBER|NO)\b[^A-Z0-9\n]{0,8}([A-Z0-9][A-Z0-9\/\-]{3,30})/.exec(U); F.dn = m ? code(m[1]) || (/^\d{4,}$/.test(m[1]) ? m[1] : '') : '';
+      for (const l of L) { const v = /\b(?:VALID(?:ITY)?(?: *(?:TILL|UNTIL|UP ?TO|DATE|TO))?|EXPIRY(?: DATE)?)\b[^A-Z0-9]*(.{6,30})/.exec(l); const d = v && dayIn928(v[1]); if (d) { F.valid = d; break; } }
+      const vs = /VESSEL *(?:NAME)?[^A-Z0-9\n]{1,8}([A-Z0-9][A-Z0-9 .\-]*?)(?:\s{3,}|\s+NOC\b|\n|$)/.exec(U); F.vessel = vs ? vs[1].trim() : '';
+      const i = L.findIndex((l) => /^\s*(BOLS|B ?\/ ?L)\b/.test(l)); if (i > -1) F.bl = code((L.slice(i + 1).find((l) => l.trim()) || '').trim());
+    } else if (kind === 'boe') {
+      const m = /\b(\d{3}-\d{8}-\d{2})\b/.exec(U); F.be = m ? m[1] : '';
+    } else {
+      let B = ''; try { B = code(blBlNo921(blDoc919([{ text: T }]))); } catch (x) { B = ''; }
+      if (!B) { const i = L.findIndex((l) => /\bB ?\/ ?L ?(NO|NUMBER)/.test(l)); if (i > -1) for (const l of [L[i], L[i - 1], L[i + 1]]) { const c = String(l || '').split(/\s{3,}|:/).map((x) => code(x.trim())).filter((x) => x && !/^\d{1,3}$/.test(x) && x.length > 6).pop(); if (c) { B = c; break; } } }
+      F.bl = B;
+      const i = L.findIndex((l) => /VESSEL/.test(l) && !/VESSEL (NAMED|AFORESAID|OWNER)/.test(l) && l.length < 220);
+      if (i > -1) {
+        const same = /VESSEL[^:\n]{0,24}:\s*([A-Z][A-Z0-9 .\-]{2,40})/.exec(L[i]);
+        const col = Math.max(0, L[i].split(/\s{3,}/).findIndex((c) => /VESSEL/.test(c)));
+        const next = L.slice(i + 1, i + 5).map((l) => l.trim().split(/\s{3,}(?!\/)/)[col === 0 ? 0 : col] || '').find((c) => /^[A-Z][A-Z0-9 .\-]{2,}(\s*\/|\s+V?\.?\d)/.test(c));
+        const vs = (same ? same[1] : next || '').trim();
+        F.vessel = (/\//.test(vs) ? vs.split('/')[0] : vs.replace(/\s+(V|VOY)?\.?\s*\d+[A-Z]?$/, '')).trim();   // "B STAR 1 / BS008" keeps its 1
+      }
+    }
+    return F;
+  }
+  const need928 = { bl: ['bl', 'vessel', 'cns'], do: ['dn', 'valid'], boe: ['be'] };
+  const miss928 = (F, kind) => (need928[kind] || ['x']).filter((k) => (k === 'cns' ? !F.cns.length : !F[k]));
+  const rjSay928 = (t) => { const o = RJ928.o; if (!o) return; o.say = t; const el = $('.rj-say', o.el); if (el) el.textContent = t; else rjDraw928(); };
+
+  async function rjPages928(file) {   // up to 8 pages: [{ text, img }]
+    const isPdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name || '');
+    if (!isPdf && !/^image\//i.test(file.type || '') && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '')) throw new Error('Add a PDF or a photo.');
+    if (!isPdf) { const im = await rdImgEl915(file); return [{ text: null, img: rdDraw915Img(im, im.naturalWidth, im.naturalHeight, 1600, 0.84) }]; }
+    const lib = await rdLib915(), doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, disableAutoFetch: true, disableStream: true }).promise, out = [];
+    try {
+      for (let i = 1; i <= Math.min(doc.numPages, 8); i++) {
+        const pg = await doc.getPage(i), text = await rdText915(pg);
+        if (text) out.push({ text }); else if (out.filter((p) => p.img).length < 3) out.push({ text: null, img: await rdRender915(pg, 1500, 0.82) });
+        pg.cleanup();
+      }
+    } finally { doc.destroy(); }
+    return out;
+  }
+  async function rjRead928(file) {
+    const o = RJ928.o; if (!o || !file) return;
+    const run = ++RJ928.run, gone = () => RJ928.run !== run || RJ928.o !== o;
+    Object.assign(o, { st: 'read', file: file.name || 'Photo', err: '', note: '', groq: null, say: 'Opening the document' }); rjDraw928();
+    try {
+      const P = await rjPages928(file); if (gone()) return;
+      const scans = P.filter((p) => !p.text);
+      if (scans.length) {
+        rjSay928('Google is reading the scan');
+        for (const p of scans) {
+          let r = null; try { r = await api.call('ethixReadOcr', [{ img: p.img }], { timeout: 120000 }); } catch (e) { if (e && e.kind === 'auth') throw e; r = { error: (e && e.message) || 'No answer' }; }
+          if (gone()) return;
+          p.ocr = r && r.text ? String(r.text).replace(/\r/g, '').trim() : ''; if (r && (r.error || r.busy)) o.note = r.error || 'Google is busy just now.';
+          const flat = p.ocr.replace(/\s/g, ''); p.ok = flat.length >= 40 && (flat.match(/[A-Za-z0-9]/g) || []).length / flat.length >= 0.55;
+        }
+      }
+      o.pages = P; o.T = P.map((p) => p.text || p.ocr || '').join('\n'); o.scan = scans.length > 0;
+      o.kind = kindOf928(o.T); o.F = rules928(o.T, o.kind);
+      const M = miss928(o.F, o.kind), odd = o.scan && o.F.cns.some((c) => !cnOk928(c.n)), poor = scans.some((p) => !p.ok);
+      if (!o.kind || M.length || odd || poor) { rjSay928('Checking with Groq'); await rjGroq928(o, gone); if (gone()) return; }
+      if (!o.kind) o.kind = (o.groq && o.groq.kind !== 'other' && o.groq.kind) || (o.job.cat === 'IMPORT' ? 'do' : 'bl');
+      rjMerge928(o); o.st = 'ask';
+    } catch (e) {
+      if (gone()) return;
+      if (e && e.kind === 'auth') { rjClose928(true); return; }
+      const m = String((e && (e.message || e.name)) || '');
+      o.st = 'pick'; o.err = /password/i.test(m) ? 'This PDF has a password. Save it without one and add it again.' : /Invalid PDF|corrupt|XRef|Missing PDF/i.test(m) ? 'This PDF could not be opened. It may be damaged.' : m.length < 140 && m ? m : 'This file could not be read.';
+    }
+    rjDraw928();
+  }
+  async function rjGroq928(o, gone) {
+    const pages = o.pages.filter((p) => p.text || p.img).slice(0, 3).map((p) => (p.text ? { text: p.text } : p.ok ? { text: p.ocr, ocr: true } : { img: p.img }));
+    if (!pages.length) return;
+    for (let i = 0; i < 2; i++) {
+      let r = null; try { r = await api.call('ethixReadGroq', [{ pages, job928: 1, out: 1200 }], { timeout: 120000 }); } catch (e) { if (e && e.kind === 'auth') throw e; r = { error: NEEDS928(e, 'Groq') }; }
+      if (gone()) return;
+      if (r && r.doc) { o.groq = r.doc; return; }
+      if (r && r.busy && r.wait && r.wait <= 30 && !i) { rjSay928('Groq is busy · trying again in ' + r.wait + ' s'); await new Promise((ok) => setTimeout(ok, r.wait * 1000)); if (gone()) return; rjSay928('Checking with Groq'); continue; }
+      o.note = r && r.busy ? 'Groq is busy just now, so this is the first reading only.' : (r && r.error) || 'Groq could not check this one, so this is the first reading only.';
+      return;
+    }
+  }
+  function rjMerge928(o) {   // both readings side by side → what is shown
+    const F = o.F = rules928(o.T, o.kind), Q = o.groq, own = o.scan ? 'google' : 'pdf', V = o.V = {}, plain = (x) => String(x || '').replace(/[^A-Z0-9]/g, '');
+    ['bl', 'vessel', 'dn', 'valid', 'be'].forEach((k) => {
+      const a = F[k] || '', b = Q ? Q[k] || '' : '';
+      V[k] = a && b ? (plain(a) === plain(b) ? { v: a, src: o.scan ? 'both' : 'pdf' } : { v: a, src: own, alt: b, chk: true }) : a ? { v: a, src: own, chk: false } : b ? { v: b, src: 'groq', chk: true } : { v: '', src: '', chk: false };
+    });
+    const L = F.cns.map((c) => Object.assign({ src: own }, c)), has = (n) => L.find((c) => c.n.slice(0, 10) === n.slice(0, 10));
+    (Q ? Q.cns : []).forEach((c) => { const n = c.n.length === 10 ? c.n + blCdWant921(c.n) : c.n, h = has(n); if (h) { if (!cnOk928(h.n) && cnOk928(n)) { h.n = n; h.src = 'groq'; } if (!h.s) h.s = c.s; } else L.push({ n, s: c.s, src: 'groq', made: c.n.length === 10 }); });
+    o.cns = L; o.off = {};
+  }
+  // the paper against the job
+  function rjWarn928(o) {
+    const j = findJob(o.no) || o.job, W = [], plain = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), T = plain(o.T + (o.groq ? ' ' + o.groq.bl : ''));
+    const have = blList98(j.blNo), on = have.find((x) => plain(x).length > 4 && T.includes(plain(x)));
+    if (have.length && on) W.push(['ok', blWord98(j) + ' no. ' + on + ' is on this paper']);
+    else if (have.length && T.length > 60) W.push(['bad', 'The job’s ' + blWord98(j) + ' no. ' + have.join(', ') + ' is not on this paper. Is it for this job?']);
+    const rec = state.dns927[keyOf(j)], old = ((rec && rec[1].boxes) || []).map((b) => plain(b.n)).filter((n) => n.length > 9), L = o.cns.filter((c) => c.n);
+    if (old.length && L.length && !L.some((c) => old.some((n) => n.slice(0, 10) === c.n.slice(0, 10)))) W.push(['bad', 'None of the job’s containers are on this paper.']);
+    const n = (j.c20 || 0) + (j.c40 || 0); if (n && L.length && L.length !== n) W.push(['chk', L.length + (L.length === 1 ? ' container' : ' containers') + ' on the paper, ' + n + ' on the job']);
+    if (j.c20 && j.c40 && L.some((c) => !c.s)) W.push(['chk', 'The paper does not say which are 20′ and 40′. Check the sizes on the delivery note.']);
+    if (o.kind === 'do' && o.V.valid.v) { const d = days(today0(), parseDate(o.V.valid.v)); if (d < 0) W.push(['bad', 'This DO has expired. It may need an extension.']); else if (d === 0) W.push(['chk', 'This DO is valid until today.']); }
+    if (o.note) W.push(['chk', o.note]);
+    return W;
+  }
+  function rjFields928(o) {   // [key, label, value kind, what the job has now]
+    const j = findJob(o.no) || o.job, rec = state.dns927[keyOf(j)], D = rec ? rec[1] : {};
+    return { bl: [['bl', blWord98(j) + ' NO.', blList98(j.blNo).join(', ')]], do: [['dn', 'DO NO.', D.dn || ''], ['valid', 'DO VALID TILL', j.doValid ? fmt(j.doValid, true) : '']], boe: [['be', 'BOE NO.', D.be || '']] }[o.kind];
+  }
+  function rjOpen928(no, file) {
+    const j = findJob(no); if (!j || !canEditJob(j) || j.closed || !canEdit() || j.mode === 'misc') return;
+    closeOverlays(true); if (RJ928.o) rjClose928(true);
+    const w = document.createElement('div'); w.className = 'rj928w'; w.id = 'rj928';
+    w.innerHTML = '<div class="rj928s" data-rj928="close"></div><section class="rj928" role="dialog" aria-modal="true" aria-labelledby="rjT" tabindex="-1"></section>';
+    document.body.appendChild(w); document.body.classList.add('is-rj928');
+    RJ928.o = { no: j.jobNo, job: j, el: w, st: 'pick', err: '', note: '', V: {}, cns: [], off: {}, T: '', back: document.activeElement };
+    rjDraw928(); $('.rj928', w).focus({ preventScroll: true });
+    if (file) rjRead928(file);
+  }
+  function rjClose928(now) {
+    const o = RJ928.o; if (!o) return; RJ928.o = null; RJ928.run++; document.body.classList.remove('is-rj928');
+    if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) o.el.remove(); else { o.el.classList.add('is-out'); setTimeout(() => o.el.remove(), 190); }
+    const b = o.back && document.contains(o.back) ? o.back : $('#view [data-rj928="open"]'); if (b) b.focus({ preventScroll: true });
+  }
+  function rjDraw928() {
+    const o = RJ928.o; if (!o) return;
+    const sec = $('.rj928', o.el), body0 = $('.rj-b', sec), y = body0 ? body0.scrollTop : 0;
+    let body = '', foot = '';
+    if (o.st === 'pick') {
+      body = (o.err ? '<div class="rj-w is-bad" role="alert">' + icon('alert', 15) + '<span>' + esc(o.err) + '</span></div>' : '') +
+        '<label class="rj-drop"><input type="file" accept="application/pdf,image/*" data-rj-file><span class="rj-dic">' + icon('scan928', 30) + '</span><b>' + (isTouch() ? 'Choose a PDF or take a photo' : 'Drop a PDF or photo here') + '</b><span>' + (isTouch() ? 'One document at a time' : 'or click to choose · one document at a time') + '</span></label>' +
+        '<div class="rj-what">' + [['BL', 'BL no. · containers · vessel'], ['DO', 'DO no. · validity · containers'], ['ED / BOE', 'BOE no. · containers']].map((x) => '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>').join('') + '</div>';
+      foot = '<span>NOTHING IS SAVED BEFORE YOU CONFIRM</span>';
+    } else if (o.st === 'read') {
+      body = '<div class="rj-run"><span class="rj-page" aria-hidden="true"><i></i><i></i><i></i><i></i><em></em></span><b class="rj-say" role="status">' + esc(o.say) + '</b><span>' + esc(o.file) + '</span></div>';
+      foot = '<span>NOTHING IS SAVED BEFORE YOU CONFIRM</span><button type="button" class="btn-ghost" data-rj928="again">Cancel</button>';
+    } else {
+      const src = (x) => (x.src ? '<em class="rj-src' + (x.chk ? ' is-chk' : '') + '">' + (x.chk ? 'CHECK · ' : '') + RJSRC928[x.src] + '</em>' : '<em class="rj-src is-none">NOT FOUND · TYPE IT</em>');
+      const F = rjFields928(o).map(([k, label, now]) => { const x = o.V[k] || { v: '' };
+        return '<div class="rj-f"><label for="rj_' + k + '"><span>' + esc(label) + '</span>' + src(x) + '</label><input id="rj_' + k + '" data-rj-f="' + k + '"' + (k === 'valid' ? ' type="date"' : ' type="text" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"') + ' value="' + esc(x.v) + '">' +
+          (x.alt ? '<button type="button" class="rj-alt" data-rj928="alt" data-k="' + k + '">Groq reads <b>' + esc(k === 'valid' ? fmt(parseDate(x.alt), true) : x.alt) + '</b> · use it</button>' : '') +
+          (now ? '<small class="rj-now">ON THE JOB NOW: ' + esc(now) + '</small>' : '') + '</div>'; }).join('');
+      const bad = (c) => c.n && !cnOk928(c.n);
+      const boxes = (o.job.mode !== 'sea' ? '' : '<div class="rj-k">CONTAINERS <b>' + o.cns.filter((c) => c.n).length + '</b></div><div class="rj-cs">' + o.cns.map((c, i) => '<div class="rj-c' + (bad(c) ? ' is-bad' : '') + '"><input data-rj-c="' + i + '" value="' + esc(c.n) + '" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Container ' + (i + 1) + '">' + (c.s ? '<span>' + c.s + '′</span>' : '') + '<i title="' + (bad(c) ? 'The last digit does not fit this number' : 'The last digit is right') + '">' + (bad(c) ? '!' : IOK926) + '</i><button type="button" data-rj928="cn-x" data-i="' + i + '" aria-label="Leave out ' + esc(c.n || 'this container') + '">' + icon('close', 11) + '</button></div>').join('') + '<button type="button" class="rj-add" data-rj928="cn-add">' + icon('plus', 12) + 'Container</button></div>' +
+        (o.cns.some((c) => c.made) ? '<p class="rj-hint">This paper prints the numbers without the last digit. EWS worked it out.</p>' : ''));
+      const W = rjWarn928(o);
+      body = '<div class="rj-kind" role="tablist" aria-label="Kind of document">' + Object.keys(RJK928).map((k) => '<button type="button" role="tab" aria-selected="' + (k === o.kind) + '" class="' + (k === o.kind ? 'is-on' : '') + '" data-rj928="kind" data-k="' + k + '">' + RJK928[k][0] + '</button>').join('') + '<span title="' + esc(o.file) + '">' + esc(o.file) + '</span></div>' +
+        W.map((w) => '<div class="rj-w is-' + w[0] + '">' + (w[0] === 'ok' ? IOK926 : icon('alert', 15)) + '<span>' + esc(w[1]) + '</span></div>').join('') +
+        '<div class="rj-g' + (o.kind === 'do' ? ' is-2' : '') + '">' + F + '</div>' + (o.kind !== 'boe' && o.V.vessel.v ? '<div class="rj-ves"><span>VESSEL</span><b>' + esc(o.V.vessel.v) + '</b><small>SHOWN ONLY · NOT KEPT ON THE JOB</small></div>' : '') + boxes;
+      foot = '<span>KEPT ON THE JOB AND ITS DELIVERY NOTE</span><button type="button" class="btn-ghost" data-rj928="again">Another document</button><button type="button" class="btn-brutal" data-rj928="save">CORRECT · SAVE</button>';
+    }
+    sec.innerHTML = '<header class="rj-h"><span class="rj-ic">' + icon('scan928', 18) + '</span><div><h2 id="rjT">' + (o.st === 'ask' ? 'Correct?' : 'Read a document') + '<em>BETA</em></h2><p>' + esc(o.no + (o.job.customer ? ' · ' + o.job.customer : '')) + '</p></div><button type="button" class="rj-x" data-rj928="close" aria-label="Close">' + icon('close', 14) + '</button></header><div class="rj-b">' + body + '</div><footer class="rj-ft">' + foot + '</footer>';
+    $('.rj-b', sec).scrollTop = y;
+  }
+  function rjSave928() {
+    const o = RJ928.o, j = o && findJob(o.no); if (!j || !canEditJob(j)) return;
+    const say = (m, sel) => { toast(m, { error: true }); const el = $(sel, o.el); if (el) el.focus(); }, V = o.V, tidy = (x) => String(x || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    const ch = {}, rec = state.dns927[keyOf(j)], D = rec ? copy927(rec[1]) : { dn: '', be: '', boxes: [], trucks: [] }, was = JSON.stringify(D);
+    if (o.kind === 'bl') { const v = tidy(V.bl.v), L = blList98(j.blNo); if (v) { const bad = blBad98(v); if (bad) { say(bad, '#rj_bl'); return; } if (!L.includes(v)) { if (L.length > 19) { say('Up to 20 numbers per job.', '#rj_bl'); return; } ch.blNo = L.concat(v).join(', '); } } }
+    if (o.kind === 'do') { D.dn = tidy(V.dn.v) || D.dn; if (V.valid.v && V.valid.v !== (j.doValid ? iso(j.doValid) : '')) { if (!/^\d{4}-\d{2}-\d{2}$/.test(V.valid.v)) { say('Choose the date.', '#rj_valid'); return; } ch.doValid = V.valid.v; } }
+    if (o.kind === 'boe') D.be = tidy(V.be.v) || D.be;
+    if (j.mode === 'sea') {
+      const L = o.cns.map((c) => ({ n: tidy(c.n).replace(/[^A-Z0-9]/g, ''), s: c.s })).filter((c) => c.n);
+      const k = L.findIndex((c) => !/^[A-Z]{4}\d{7}$/.test(c.n)); if (k > -1) { say(L[k].n + ' is not a container number (4 letters and 7 digits).', '[data-rj-c="' + o.cns.findIndex((c) => tidy(c.n).replace(/[^A-Z0-9]/g, '') === L[k].n) + '"]'); return; }
+      if (L.length) D.boxes = dnBoxes927(j, D.boxes);
+      L.forEach((c) => {
+        const s = c.s ? c.s + '′' : '', same = D.boxes.find((b) => String(b.n || '').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 10) === c.n.slice(0, 10));
+        if (same) { same.n = c.n; return; }
+        const free = D.boxes.find((b) => !b.n && s && b.s === s) || D.boxes.find((b) => !b.n && (!s || !b.s));
+        if (free) free.n = c.n; else if (D.boxes.length < 40) D.boxes.push({ n: c.n, s });
+      });
+    }
+    const dn = JSON.stringify(D) !== was, some = Object.keys(ch).length;
+    if (!dn && !some) { toast('Nothing new to save. The job has these already.'); rjClose928(); return; }
+    rjClose928();
+    if (dn) dnSave927(j, D);
+    if (some) saveJob(j.jobNo, ch, { toast: RJK928[o.kind][1] + ' saved to ' + j.jobNo, undo: false }); else toast(RJK928[o.kind][1] + ' saved to ' + j.jobNo);
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-rj928]'); if (!b || !state.signedIn) return;
+    e.preventDefault(); e.stopPropagation();
+    const a = b.dataset.rj928, o = RJ928.o;
+    if (a === 'open') { rjOpen928(b.dataset.no); return; }
+    if (!o) return;
+    if (a === 'close') rjClose928();
+    else if (a === 'again') { RJ928.run++; Object.assign(o, { st: 'pick', err: '', note: '' }); rjDraw928(); }
+    else if (a === 'save') rjSave928();
+    else if (a === 'kind') { if (o.kind !== b.dataset.k) { o.kind = b.dataset.k; rjMerge928(o); rjDraw928(); } }
+    else if (a === 'alt') { const x = o.V[b.dataset.k]; x.v = x.alt; x.alt = ''; x.src = 'groq'; x.chk = false; rjDraw928(); }
+    else if (a === 'cn-x') { o.cns.splice(+b.dataset.i, 1); rjDraw928(); }
+    else if (a === 'cn-add') { o.cns.push({ n: '', s: '', src: '' }); rjDraw928(); const L = $$('[data-rj-c]', o.el); L[L.length - 1].focus(); }
+  }, true);
+  document.addEventListener('input', (e) => {
+    const o = RJ928.o, t = e.target; if (!o || !t.closest || !t.closest('#rj928')) return;
+    if (t.dataset.rjF) { o.V[t.dataset.rjF].v = t.value; return; }
+    if (t.dataset.rjC !== undefined) { const c = o.cns[+t.dataset.rjC]; c.n = t.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); c.made = false; const r = t.closest('.rj-c'), bad = !!c.n && !cnOk928(c.n); r.classList.toggle('is-bad', bad); const i = $('i', r); i.innerHTML = bad ? '!' : IOK926; i.title = bad ? 'The last digit does not fit this number' : 'The last digit is right'; }
+  });
+  document.addEventListener('change', (e) => { const t = e.target; if (RJ928.o && t.matches && t.matches('[data-rj-file]') && t.files && t.files[0]) rjRead928(t.files[0]); });
+  // a file dropped on the job page opens the reader with it
+  const rjDropJob928 = (e) => {
+    if (!state.signedIn || !e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return '';
+    if (RJ928.o) return RJ928.o.no;
+    const j = state.route && state.route.name === 'job' && !state.overlay && !DN927.o ? findJob(state.route.jobNo) : null;
+    return j && canEdit() && canEditJob(j) && !j.closed && j.mode !== 'misc' ? j.jobNo : '';
+  };
+  document.addEventListener('dragover', (e) => { const no = rjDropJob928(e); if (!no) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; document.body.classList.add('is-rjdrop'); clearTimeout(RJ928.t); RJ928.t = setTimeout(() => document.body.classList.remove('is-rjdrop'), 180); });
+  document.addEventListener('drop', (e) => { const no = rjDropJob928(e); if (!no) return; e.preventDefault(); document.body.classList.remove('is-rjdrop'); const f = e.dataTransfer.files[0]; if (!f) return; if (RJ928.o) { if (RJ928.o.st !== 'read') rjRead928(f); } else rjOpen928(no, f); });
+  document.addEventListener('keydown', (e) => {
+    const o = RJ928.o; if (!o) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); rjClose928(); return; }
+    if (e.key === 'Tab') {
+      const L = $$('button:not([disabled]), input', $('.rj928', o.el)).filter((x) => x.offsetParent !== null || x.matches('[data-rj-file]')), a = document.activeElement, inn = o.el.contains(a) && L.includes(a);
+      if (e.shiftKey && (!inn || a === L[0])) { e.preventDefault(); L[L.length - 1].focus(); } else if (!e.shiftKey && (!inn || a === L[L.length - 1])) { e.preventDefault(); L[0].focus(); }
+      return;
+    }
+    e.stopPropagation();
+  }, true);
+  window.addEventListener('hashchange', () => { if (RJ928.o) rjClose928(true); });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
