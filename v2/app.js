@@ -27,7 +27,7 @@
     token: null,
     connected: /^https:\/\/script\.google\.com\/.+\/exec$/.test(API_URL),
     async call(fn, args = [], opts = {}) {
-      if (state.role === 'VIEW' && !['ethixBootstrap', 'ethixJobStory', 'ethixCosting', 'ethixArchiveSearch', 'ethixArchivedJob', 'ethixPing'].includes(fn)) return null;   // v2.9.20: a viewer only reads
+      if (state.role === 'VIEW' && !['ethixBootstrap', 'ethixJobPage', 'ethixJobStory', 'ethixCosting', 'ethixArchiveSearch', 'ethixArchivedJob', 'ethixPing'].includes(fn)) return null;   // v2.9.20: a viewer only reads
       if (!this.connected) throw new ApiError('App not connected yet — paste your Apps Script /exec link into config.js.', 'config');
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), opts.timeout || 45000);
@@ -826,6 +826,7 @@
     state.followHist = {};
     state.syncedAt = Date.now();
     applyBoot927(boot);   // v2.9.27: delivery notes; a save newer than this reload stays
+    applyBoot9284();   // v2.9.28.4: what is on its way stays on screen
     rebuildJobs();
   }
   function toSheetDisplay(key, v) {
@@ -844,12 +845,13 @@
   }
   function rebuildJobs() {
     const t0 = today0();
-    state.jobs = state.order.map((k) => buildJob(rowFor(k), state.ix, t0));
+    state.jobs = state.order.filter((k) => !off9284(k)).map((k) => buildJob(rowFor(k), state.ix, t0));   // v2.9.28.4
     state.jobIndex = new Map(state.jobs.map((j, i) => [j.jobNo.toUpperCase(), i]));
   }
   function rebuildJob(k) {
     const i = state.jobIndex.get(k);
     const j = buildJob(rowFor(k), state.ix, today0());
+    if (off9284(k)) return j;   // v2.9.28.4: being closed
     if (i === undefined) { state.order.push(k); state.jobs.push(j); state.jobIndex.set(k, state.jobs.length - 1); }
     else state.jobs[i] = j;
     return j;
@@ -1363,7 +1365,7 @@
     if (st && (st.loading || (!force && Date.now() - st.at < 60000))) return;
     state.stories.set(k, Object.assign({ data: null, at: 0 }, st || {}, { loading: true }));
     const asked927 = Date.now();
-    api.call('ethixJobStory', [no]).then((data) => {
+    ((!force && page9284(no, k)) || api.call('ethixJobStory', [no])).then((data) => {   // v2.9.28.4: with its costing and older checks
       state.stories.set(k, { data: storyMix927(k, data, asked927), at: Date.now(), loading: false }); storyKeep927();   // v2.9.27
       if (state.route && state.route.name === 'job' && state.route.jobNo.toUpperCase() === k) rerender();
     }).catch((e) => {
@@ -2387,9 +2389,9 @@
     const K = keyOf(j), t0 = today0();
     const off = state.calOffset[K] || 0;
     const first = new Date(t0.getFullYear(), t0.getMonth() + off, 1);
-    const hist = state.followHist[K];
+    let hist = state.followHist[K];
     const windowStart = addDays(t0, -(state.follow.days || 35));
-    if (!hist && first < windowStart) loadFollowHistory(j);
+    if (!hist && first < windowStart) { loadFollowHistory(j); hist = state.followHist[K]; }   // v2.9.28.4: here already
     const all = hist ? hist.filter((c) => !isNote910(c) && dayOf(c[0]) < windowStart).concat(checksFor(j)) : checksFor(j);   // v2.8 · v2.9.10: checks only
     const by = {};
     all.forEach((c) => { const d = dayOf(c[0]); const k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); (by[k] = by[k] || []).push(c); });
@@ -2415,6 +2417,7 @@
   function loadFollowHistory(j) {
     const K = keyOf(j);
     if (state.followHist[K] !== undefined) return;
+    if (older9284(K)) return;   // v2.9.28.4: they came with the page
     state.followHist[K] = null;
     api.call('ethixFollowHistory', [j.jobNo]).then((rows) => { state.followHist[K] = Array.isArray(rows) ? rows : []; rerender(); })
       .catch(() => { state.followHist[K] = checksFor(j); rerender(); });
@@ -2580,28 +2583,17 @@
         '<div class="form-actions"><button type="button" class="btn-ghost" data-act="form-cancel">Cancel</button><button type="submit" class="btn-brutal" id="formSubmit"' + (reasonOk ? '' : ' disabled') + '>' + (early ? 'MARK PREPONED −' : 'MARK DELAY +') + F.days + 'D</button></div>' +
       '</form>';
   }
-  async function submitDelay() {
+  function submitDelay() {   // v2.9.28.4: at once
     const F = state.delayForm; const j = findJob(F.no); if (!j) return;
     const reason = F.reason === 'Other' ? F.other.trim() : F.reason;
     if (!reason) { $('#formError').textContent = 'Choose a reason.'; return; }
-    const btn = $('#formSubmit'); btn.disabled = true; btn.textContent = 'SAVING…';
-    try {
-      const early = F.dir === 'early';
-      const res = await api.call('ethixDelayAdd', [j.jobNo, { days: early ? -F.days : F.days, where: F.where, reason, note: F.note.trim(), moveEtd: !!(F.move.etd && j.etd), moveEta: !!(F.move.eta && j.eta) }]);
-      if (res && res.ok) {
-        const K = keyOf(j);
-        if (Array.isArray(res.row)) { state.rowMap.set(K, res.row); rebuildJob(K); }
-        state.delays[K] = res.delays || [];
-        closeOverlays(); rerender();
-        toast((early ? 'Preponed ' + F.days : 'Delay +' + F.days) + (F.days === 1 ? ' day' : ' days') + ' marked', { action: { label: 'Undo', fn: () => removeDelay(res.id, true) } });
-        state.syncedAt = Date.now();
-        return;
-      }
-      $('#formError').textContent = (res && res.error) || 'Not saved.';
-    } catch (e) { if (e.kind !== 'auth') $('#formError').textContent = /not available/i.test(e.message) ? 'Mark delay needs the Phase 4 Code.gs update.' : e.message; }
-    btn.disabled = false; btn.textContent = (F.dir === 'early' ? 'MARK PREPONED −' : 'MARK DELAY +') + F.days + 'D';
+    const d = { days: F.dir === 'early' ? -F.days : F.days, where: F.where, reason, note: F.note.trim(), moveEtd: !!(F.move.etd && j.etd), moveEta: !!(F.move.eta && j.eta), id: delayId9284() };
+    const ch = delayDates9284(j, d), keys = Object.keys(ch), p = keys.length ? dateProblem((k) => (k in ch ? ch[k] : j[k]), keys, j.mode) : null;
+    if (p) { $('#formError').textContent = p.msg; return; }   // what Google would refuse is said here, before anything moves
+    delay9284(j, d);
   }
   async function removeDelay(id, quiet) {
+    const op9284 = state.dl9284.get(id); if (op9284 && !op9284.done) return undoDelay9284(op9284);   // v2.9.28.4: still on its way
     const was = Object.values(state.delays || {}).reduce((a, l) => a.concat(l || []), []).find((x) => x.id === id), word = was && was.days < 0 ? 'Prepone' : 'Delay';   // v2.9.3
     setSaving(1);
     try {
@@ -3018,62 +3010,22 @@
         '<div class="form-actions"><button type="button" class="btn-ghost" data-act="form-cancel">Cancel</button><button type="submit" class="btn-brutal" id="formSubmit"' + (reasonOk ? '' : ' disabled') + '>CLOSE JOB</button></div>' +
       '</form>';
   }
-  async function submitClose() {
+  function submitClose() {   // v2.9.28.4: at once
     const F = state.closeForm; const j = findJob(F.no); if (!j) return;
     const c = closeCheck(j);
     const reason = c.ready ? '' : (F.reason === 'Other' ? F.other.trim() : F.reason);
     const note = F.note.trim();
     if (!c.ready && !reason) { $('#formError').textContent = 'Choose why you are closing it now.'; return; }
-    const btn = $('#formSubmit'); btn.disabled = true; btn.textContent = 'CLOSING…';
-    try {
-      const res = await api.call('ethixJobClose', [j.jobNo, { ready: c.ready, reason, note }]);
-      if (res && res.ok) {
-        const K = keyOf(j);
-        const row = (state.rowMap.get(K) || []).slice();
-        if (state.ix.status !== undefined && state.ix.status > -1) row[state.ix.status] = /^cancel/i.test(reason) ? 'CANCELLED' : 'COMPLETED';
-        state.closedJobs.set(K, buildClosed(state.ix, row, { at: nowText(), by: state.user, reason: [reason, note].filter(Boolean).join(' — ') }));
-        state.closedTry[K] = 'done';
-        removeJob(K);
-        state.recent = state.recent.filter((x) => String(x[3] || '').trim().toUpperCase() !== K);
-        state.stories.delete(K);
-        if (state.notif && state.notif.items) state.notif.items = state.notif.items.filter((x) => String(x.job || '').toUpperCase() !== K || /closed/i.test(x.text));
-        state.archive.jobs = null;
-        closeOverlays();
-        go('#/jobs'); rerender(); updateNav();
-        toast('Job ' + j.jobNo + ' closed', { action: { label: 'Undo', fn: () => reopenJob(j.jobNo, true) } });
-        return;
-      }
-      $('#formError').textContent = (res && res.error) || 'The job was not closed.';
-    } catch (e) { if (e.kind !== 'auth') $('#formError').textContent = /not available/i.test(e.message) ? 'Close job needs the v2.5 Code.gs update.' : e.message; }
-    btn.disabled = false; btn.textContent = 'CLOSE JOB';
+    close9284(j, { ready: c.ready, reason, note });
   }
-  async function reopenJob(no, undo) {
-    setSaving(1);
-    try {
-      const res = await api.call('ethixJobReopen', [no]);
-      if (res && res.ok && Array.isArray(res.row)) {
-        const K = String(res.jobNo || no).toUpperCase();
-        state.rowMap.set(K, res.row); rebuildJob(K);
-        state.closedJobs.delete(K); delete state.closedTry[K]; state.stories.delete(K);
-        if (state.archive.jobs) state.archive.jobs = state.archive.jobs.filter((x) => keyOf(x) !== K);
-        rerender(); updateNav();
-        if (Array.isArray(res.costing)) state.costing[K] = res.costing;
-        if (state.cost && state.cost.no === K) state.cost = null;
-        toast(undo ? 'Close undone — ' + no + ' is open again' : 'Job ' + no + ' reopened');
-        setTimeout(() => refresh(false), 300);
-        return;
-      }
-      toast((res && res.error) || 'Not reopened.', { error: true });
-    } catch (e) { if (e.kind !== 'auth') toast(/not available/i.test(e.message) ? 'Reopen needs the v2.5 Code.gs update.' : e.message, { error: true }); }
-    finally { setSaving(-1); }
-  }
+  function reopenJob(no, undo) { return reopen9284(no, undo); }   // v2.9.28.4: at once
 
   // ---------- Jobs → Show: Closed jobs (loads only when asked) ----------
   function closedList() {
     const A = state.archive, u = state.jobsUi;
     if (!A.jobs && !A.loading) setTimeout(loadArchive, 0);
     const q = u.q.trim().toUpperCase();
-    return (A.jobs || []).filter((j) => inCat(j, u.cat) && (!canEdit() || j.cs === state.user) &&
+    return closing9284(A.jobs || []).filter((j) => inCat(j, u.cat) && (!canEdit() || j.cs === state.user) &&
       (!q || (j.jobNo + ' ' + j.customer + ' ' + j.vendor + ' ' + j.pol + ' ' + j.pod + ' ' + j.cs + ' ' + j.sales + ' ' + j.type + ' ' + j.remarks + ' ' + j.against).toUpperCase().includes(q)));
   }
   function loadArchive() {
@@ -10798,10 +10750,10 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.28.3';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.28.4';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
-    ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobStory: 'Open a job',
+    ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobPage: 'Open a job, one trip', ethixJobStory: 'Open a job',
     ethixAddNote: 'Add a note', ethixSearchText: 'Search notes', ethixArchiveSearch: 'Search closed jobs' };
   const act922 = (fn) => ACT922[fn] || String(fn || '').replace(/^ethix/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
   const p2_922 = (n) => String(n).padStart(2, '0');
@@ -12775,7 +12727,7 @@
     if (!FAIL927.length) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'failPill927'; el.className = 'fail927'; el.setAttribute('role', 'alert'); document.body.appendChild(el); }
     const one = FAIL927.length === 1 ? FAIL927[0] : null;
-    el.innerHTML = '<span class="f9-i" aria-hidden="true">!</span><span class="f9-t"><b>' + (one ? 'Not saved' : FAIL927.length + ' changes not saved') + '</b><span>' + esc(one ? one.text : FAIL927.map((x) => x.text).join(' · ')) + '</span></span>' +
+    el.innerHTML = '<span class="f9-i" aria-hidden="true">!</span><span class="f9-t"><b>' + (one ? esc(one.head || 'Not saved') : FAIL927.length + ' changes not saved') + '</b><span>' + esc(one ? one.text : FAIL927.map((x) => x.text).join(' · ')) + '</span></span>' +
       '<button type="button" class="f9-r" data-f9="retry">' + esc((one && one.label) || 'Retry') + '</button><button type="button" class="f9-x" data-f9="x" aria-label="Dismiss — the change stays unsaved">' + icon('close', 12) + '</button>';
     el.title = one ? one.why || '' : '';
   }
@@ -13828,6 +13780,332 @@
   function doAskNow9282(no) {   // the DO was just approved: ask for the date, beside its box
     const j = findJob(no); if (!j || !doAsk9282(j) || state.overlay || !state.route || state.route.name !== 'job') return;
     const b = $$('#view [data-dov928]').find((x) => x.offsetParent); if (b) openPop(b, 'DO VALIDITY', doPop928(j.jobNo, true));
+  }
+
+  // ================================================================ v2.9.28.4 — SPEED (Amal, 24 Dec 2026): close, reopen, delay and preponed show at
+  // once and go to Google behind the page; the job page asks once for its notes, costing and older checks.
+  // Refused: the job goes back exactly as it was and the red pill says why. No answer: EWS asks Google what it holds before it changes the screen.
+  state.ops9284 = new Map();   // job → the close or reopen on its way (or done, until a reload that knows it has come)
+  state.dl9284 = new Map();    // delay number → the delay on its way
+  state.old9284 = {};          // job → its older checks, brought by the job page
+  state.bad9284 = {};          // job → when a change of it was last refused
+  const FLY9284 = new Map();   // job → its writes on their way
+  const WRITES9284 = ['ethixUpdateJob', 'ethixAddNote', 'ethixFollowCheck', 'ethixFollowUndo', 'ethixFollowPlan', 'ethixFollowRemark', 'ethixFollowNote', 'ethixCostingSave', 'ethixCostingLock',
+    'ethixCostingUnlock', 'ethixWaitSet', 'ethixFlagAdd', 'ethixFlagClear', 'ethixFlagEdit', 'ethixDischSet', 'ethixDnSave', 'ethixJobTransfer'];
+  const READS9284 = ['ethixJobPage', 'ethixJobStory', 'ethixCosting', 'ethixFollowHistory', 'ethixArchivedJob'];
+  const NOW9284 = { now9284: true };   // this call is part of the close / reopen itself
+  function ahead9284(K) {   // a close or reopen that has to finish before anything else of this job is sent
+    const op = state.ops9284.get(K); if (!op || op.done) return null;
+    if (op.kind === 'close') return op.sent ? op : null;
+    return op.prev && !op.prev.sent && !op.prev.done ? null : op;
+  }
+  (function () {
+    const call = api.call.bind(api);
+    api.call = function (fn, args, opts) {
+      const w = WRITES9284.includes(fn), K = (w || READS9284.includes(fn)) && args && args[0] ? String(args[0]).trim().toUpperCase() : '';
+      if (!K || (opts && opts.now9284)) return call(fn, args, opts);
+      const op = ahead9284(K), send = () => call(fn, args, opts), p = op ? op.p.then(send, send) : send();
+      if (!w) return p;
+      const follow = fn.startsWith('ethixFollow'); if (follow) delete state.old9284[K];
+      if (op) return p;
+      const S = FLY9284.get(K) || new Set(), bad = () => { if (!follow) state.bad9284[K] = Date.now(); }; FLY9284.set(K, S);
+      const t = p.then((r) => { if (r && r.ok === false) bad(); }, bad).then(() => { S.delete(t); }); S.add(t);
+      return p;
+    };
+  })();
+  async function quiet9284(K, before) {   // everything already on its way for this job has landed
+    if (before) { try { await before; } catch (e) { /* its own message */ } }
+    for (let n = 0; n < 20; n++) {
+      const S = FLY9284.get(K), C = state.cost && state.cost.no === K ? state.cost.flight927 : null;
+      if (!(S && S.size) && !C) return;
+      try { await Promise.all([...(S || [])].concat(C || [])); } catch (e) { /* its own message */ }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+  async function ask9284(no) {   // no answer came: what does Google hold? null = it cannot be asked either
+    for (const wait of [0, 4000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      try { const r = await api.call('ethixJobPage', [no, { now: 1 }], NOW9284); if (r && r.ok) return r; }
+      catch (e) {
+        if (e.kind === 'auth') return null;
+        if (/not available/i.test(e.message)) { try { const a = await api.call('ethixArchivedJob', [no], NOW9284); if (a && a.ok && Array.isArray(a.row)) return { ok: true, closed: true, open: null, delays: null }; } catch (x) { /* unknown */ } return null; }   // an older Code.gs
+      }
+    }
+    return null;
+  }
+  function fail9284(K, head, what, res, again) {   // the same red pill as a save that did not arrive; the reason is written in it
+    const why = String((res && res.error) || 'No answer from Google.'), lost = !!(res && res.lost);
+    failAdd927({ k: K, head, text: head === 'Not closed' && why.includes(K) ? why : what + ' · ' + why, why, label: lost ? 'Retry' : 'Open', fn: lost ? again : () => openJob(K) });
+  }
+  const back9284 = (now, all) => now.filter((x) => !all.includes(x)).concat(all);
+
+  // ---------- close ----------
+  function off9284(K) { const op = state.ops9284.get(K); return !!op && op.kind === 'close' && (!op.done || op.ok); }
+  function cut9284(op) {   // the job's lines leave Home's last changes and the bell, as its row leaves the lists
+    const K = op.K;
+    op.recent = state.recent; state.recent = state.recent.filter((x) => String(x[3] || '').trim().toUpperCase() !== K);
+    if (state.notif && state.notif.items) { op.items = state.notif.items; state.notif.items = state.notif.items.filter((x) => String(x.job || '').toUpperCase() !== K || /closed/i.test(x.text)); }
+    if (state.rowMap.has(K)) { op.row = state.rowMap.get(K); op.at = state.order.indexOf(K); }
+  }
+  function uncut9284(op) {   // …and come back where they were
+    const K = op.K;
+    if (op.recent) state.recent = back9284(state.recent, op.recent);
+    if (op.items && state.notif && state.notif.items) state.notif.items = back9284(state.notif.items, op.items);
+    if (!state.rowMap.has(K) && op.row) { state.rowMap.set(K, op.row); state.order.splice(op.at > -1 ? Math.min(op.at, state.order.length) : state.order.length, 0, K); }
+    if (op.was.closed) state.closedJobs.set(K, op.was.closed); else state.closedJobs.delete(K);
+    if (op.was.tried) state.closedTry[K] = op.was.tried; else delete state.closedTry[K];
+  }
+  function gone9284(K) { state.order = state.order.filter((k) => k !== K); state.rowMap.delete(K); }
+  const status9284 = (row, v) => { const r = (row || []).slice(); if (state.ix.status > -1) r[state.ix.status] = v; return r; };
+  function close9284(j, d) {
+    const K = keyOf(j), before = state.saving.get(K);
+    const op = { K, no: j.jobNo, kind: 'close', d, t0: Date.now(), sent: false, done: false, ok: false, undone: false, at: -1, was: { closed: state.closedJobs.get(K), tried: state.closedTry[K] } };
+    state.closedJobs.set(K, buildClosed(state.ix, status9284(rowFor(K), /^cancel/i.test(d.reason) ? 'CANCELLED' : 'COMPLETED'), { at: nowText(), by: state.user, reason: [d.reason, d.note].filter(Boolean).join(' — ') }));
+    state.closedTry[K] = 'done';
+    state.ops9284.set(K, op); cut9284(op); rebuildJobs();
+    op.p = closeRun9284(op, before); state.saving.set(K, op.p);
+    closeOverlays();
+    go('#/jobs'); rerender(); updateNav();
+    setSaving(1, { text: 'Job ' + j.jobNo + ' closed', action: { label: 'Undo', fn: () => closeUndo9284(op) } });
+  }
+  async function closeRun9284(op, before) {
+    const K = op.K; let res = { ok: false };
+    await new Promise((r) => setTimeout(r, 0));   // the screen first
+    await quiet9284(K, before);
+    if (!op.undone) {
+      if ((state.bad9284[K] || 0) >= op.t0) res = { ok: false, error: 'A change before it was not saved.' };
+      else {
+        op.sent = true;
+        try { res = await api.call('ethixJobClose', [op.no, op.d], NOW9284); }
+        catch (e) {
+          if (e.kind === 'auth') res = { ok: false, auth: true };
+          else { const r = await ask9284(op.no); res = r && r.closed ? { ok: true } : { ok: false, lost: true, error: e.message }; }
+        }
+        if (res && !res.ok && /already closed/i.test(res.error || '')) res = { ok: true, other: true };   // someone else was first, or an earlier try got there
+      }
+    }
+    op.ok = !!(res && res.ok); op.done = true; op.doneAt = Date.now();
+    try {
+      if (op.ok) {
+        op.row = state.rowMap.get(K) || op.row;
+        state.archive.jobs = null; delete state.old9284[K];
+        if (!op.undone) {
+          gone9284(K); state.stories.delete(K);
+          if (res.other) { state.closedJobs.delete(K); delete state.closedTry[K]; toast('Job ' + op.no + ' was closed already'); setTimeout(() => refresh(false), 300); }
+          rebuildJobs();
+          if (state.route && ((state.route.name === 'jobs' && state.jobsUi.status === 'closed') || (state.route.name === 'job' && state.route.jobNo.toUpperCase() === K))) rerender();
+        }
+      } else if (!op.undone) {
+        uncut9284(op); rebuildJobs(); rerender(); refreshOverlay(); updateNav();
+        if (!res.auth) fail9284(K, 'Not closed', 'Job ' + op.no, res, () => { const j = findJob(op.no); if (j && !j.closed) close9284(j, op.d); });
+      }
+    } finally { setSaving(-1, true); }
+    return op.ok;
+  }
+  function closeUndo9284(op) {
+    if (op.undone || (op.done && !op.ok)) return;
+    if (op.done) { reopen9284(op.no, true, op); return; }
+    op.undone = true;   // still on its way: the job is back on screen now; Google closes it, then opens it again
+    const K = op.K, shut = state.closedJobs.get(K);
+    uncut9284(op);
+    const rp = { K, no: op.no, kind: 'reopen', undo: true, prev: op, row: op.row, at: op.at, shut, sent: false, done: false, ok: false };
+    state.ops9284.set(K, rp); rebuildJobs();
+    rp.p = (async () => {
+      await op.p;
+      if (op.ok) return reopenRun9284(rp);
+      rp.ok = true; rp.done = true; rp.doneAt = Date.now(); setSaving(-1, true); return true;   // it was never closed: open all along
+    })();
+    state.saving.set(K, rp.p);
+    rerender(); updateNav();
+    setSaving(1, { text: 'Close undone — ' + op.no + ' is open again' });
+  }
+
+  // ---------- reopen ----------
+  function reopen9284(no, undo, from) {
+    const K = String(no).toUpperCase(), j = findJob(K); if (!j || state.jobIndex.has(K)) return;
+    const row = from && from.row ? from.row : (() => { const r = new Array(state.header.length).fill(''); Object.keys(state.ix).forEach((k) => { if (state.ix[k] > -1 && j.raw[k] !== undefined) r[state.ix[k]] = j.raw[k]; }); return r; })();
+    const rp = { K, no: j.jobNo, kind: 'reopen', undo: !!undo, row: status9284(row, 'ONGOING'), at: from ? from.at : -1, shut: state.closedJobs.get(K) || j, arch: state.archive.jobs, sent: false, done: false, ok: false };
+    const ahead = ahead9284(K);
+    state.ops9284.set(K, rp);
+    state.rowMap.set(K, rp.row); state.order.splice(rp.at > -1 ? Math.min(rp.at, state.order.length) : state.order.length, 0, K); rebuildJobs();
+    state.closedJobs.delete(K); delete state.closedTry[K];
+    if (state.archive.jobs) state.archive.jobs = state.archive.jobs.filter((x) => keyOf(x) !== K);
+    rp.p = (async () => { if (ahead) await ahead.p; await quiet9284(K); return reopenRun9284(rp); })();
+    state.saving.set(K, rp.p);
+    rerender(); updateNav();
+    setSaving(1, { text: undo ? 'Close undone — ' + rp.no + ' is open again' : 'Job ' + rp.no + ' reopened' });
+  }
+  async function reopenRun9284(rp) {
+    const K = rp.K; let res = null; rp.sent = true;
+    try { res = await api.call('ethixJobReopen', [rp.no], NOW9284); }
+    catch (e) {
+      if (e.kind === 'auth') res = { ok: false, auth: true };
+      else { const r = await ask9284(rp.no); res = r && r.open ? { ok: true, row: r.open } : { ok: false, lost: true, error: e.message }; }
+    }
+    if (res && !res.ok && /already open/i.test(res.error || '')) { const r = await ask9284(rp.no); if (r && r.open) res = { ok: true, row: r.open }; }   // someone else was first, or an earlier try got there
+    rp.ok = !!(res && res.ok && Array.isArray(res.row)); rp.done = true; rp.doneAt = Date.now();
+    try {
+      const here = state.route && state.route.name === 'job' && state.route.jobNo.toUpperCase() === K;
+      if (rp.ok) {
+        rp.row = res.row; if (!state.rowMap.has(K)) state.order.push(K);
+        state.rowMap.set(K, res.row); state.fresh927[K] = { at: Date.now(), row: res.row }; rebuildJob(K);
+        state.stories.delete(K); delete state.old9284[K]; delete state.followHist[K];
+        if (Array.isArray(res.costing)) state.costing[K] = res.costing;
+        if (state.cost && state.cost.no === K && !state.cost.dirty) state.cost = null;
+        rerender(); updateNav(); if (here) loadStory(rp.no);
+        setTimeout(() => refresh(false), 300);   // what came back with it: flags, waiting on, follow-ups
+      } else {
+        gone9284(K); rebuildJobs();
+        if (rp.shut) { state.closedJobs.set(K, rp.shut); state.closedTry[K] = 'done'; }
+        if (rp.arch) state.archive.jobs = rp.arch;
+        rerender(); refreshOverlay(); updateNav();
+        if (!(res && res.auth)) fail9284(K, 'Not reopened', 'Job ' + rp.no, res, () => reopen9284(rp.no, rp.undo));
+      }
+    } finally { setSaving(-1, true); }
+    return rp.ok;
+  }
+  function closing9284(L) {   // Closed jobs, while Google is still on it
+    let out = L;
+    state.ops9284.forEach((op, K) => {
+      if (op.kind === 'reopen') { if (!op.done || op.ok) out = out.filter((x) => keyOf(x) !== K); }
+      else if (!op.done && state.closedJobs.has(K) && !out.some((x) => keyOf(x) === K)) out = [state.closedJobs.get(K)].concat(out);
+    });
+    return out;
+  }
+
+  // ---------- delay and preponed ----------
+  function delayId9284() { const a = new Uint8Array(10); crypto.getRandomValues(a); return 'DL' + Array.from(a, (x) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345'[x % 32]).join(''); }
+  function delayDates9284(j, d) {   // the dates it moves, as Google will write them
+    const ch = {}, to = (v) => iso(addDays(v, d.days));
+    if (d.moveEtd && j.etd) ch.etd = to(j.etd);
+    if (d.moveEta && j.eta) ch.eta = to(j.eta);
+    if (d.days < 0 && ch.etd) { const e = addDays(j.etd, d.days); ['siCut', 'edCut', 'dgCut'].forEach((k) => { if (j[k] && j[k] > e) ch[k] = to(j[k]); }); }
+    return ch;
+  }
+  const cell9284 = (row, k) => { const c = state.ix[k]; return c > -1 && row && row[c] != null ? String(row[c]).trim() : ''; };
+  const word9284 = (op) => (op.d.days < 0 ? 'Prepone' : 'Delay');
+  function delays9284(K, list) {   // the job's delays as Google has them + what is on its way − what is being taken back
+    let L = (list || []).slice();
+    state.dl9284.forEach((op) => { if (op.K !== K) return; const was = L.find((x) => x.id === op.id); L = L.filter((x) => x.id !== op.id); if (op.shown) L.push(was || op.rec); });
+    if (L.length) state.delays[K] = L; else delete state.delays[K];
+  }
+  function delay9284(j, d) {
+    const K = keyOf(j), row = rowFor(K), ch = delayDates9284(j, d), after = (k) => (ch[k] ? toSheetDisplay(k, ch[k]) : cell9284(row, k)), n = Math.abs(d.days);
+    const op = { id: d.id, K, no: j.jobNo, d, ch, t0: Date.now(), shown: true, done: false, ok: false, undone: false, back: null,
+      rec: { id: d.id, t: Date.now(), days: d.days, where: d.where, reason: d.reason, note: d.note, by: state.user, etdBefore: cell9284(row, 'etd'), etdAfter: after('etd'), etaBefore: cell9284(row, 'eta'), etaAfter: after('eta') } };
+    const before = state.saving.get(K);
+    state.dl9284.set(op.id, op); delays9284(K, state.delays[K]);
+    if (Object.keys(ch).length) state.pending.set(K, Object.assign({}, state.pending.get(K) || {}, ch));
+    rebuildJob(K);
+    op.p = delayRun9284(op, before); state.saving.set(K, op.p);
+    closeOverlays(); rerender();
+    setSaving(1, { text: (d.days < 0 ? 'Preponed ' + n : 'Delay +' + n) + (n === 1 ? ' day' : ' days') + ' marked', action: { label: 'Undo', fn: () => undoDelay9284(op) } });
+  }
+  async function delayRun9284(op, before) {
+    const K = op.K; let res = { ok: false };
+    await new Promise((r) => setTimeout(r, 0));
+    if (before) { try { await before; } catch (e) { /* its own message */ } }
+    if (!op.undone) {
+      if ((state.bad9284[K] || 0) >= op.t0) res = { ok: false, error: 'A change before it was not saved.' };
+      else {
+        try { res = await api.call('ethixDelayAdd', [op.no, op.d], NOW9284); }
+        catch (e) {
+          if (e.kind === 'auth') res = { ok: false, auth: true };
+          else { const r = await ask9284(op.no); res = r && r.open && (r.delays || []).some((x) => x.id === op.id) ? { ok: true, id: op.id, row: r.open, delays: r.delays } : { ok: false, lost: true, error: e.message }; }
+        }
+      }
+    }
+    op.ok = !!(res && res.ok); op.done = true; op.doneAt = Date.now();
+    try {
+      clearPending(K, op.ch);
+      if (res && Array.isArray(res.row) && state.rowMap.has(K)) { state.rowMap.set(K, res.row); state.fresh927[K] = { at: Date.now(), row: res.row }; }
+      if (op.ok) {
+        if (res.id && res.id !== op.id) { state.dl9284.delete(op.id); op.id = res.id; state.dl9284.set(op.id, op); }   // an older Code.gs gives its own number
+        delays9284(K, res.delays || []); state.syncedAt = Date.now();
+        if (op.undone) backDates9284(op);
+      } else { op.shown = false; delays9284(K, state.delays[K]); }
+      if (state.rowMap.has(K)) rebuildJob(K);
+      rerender(); refreshOverlay();
+      if (!op.ok && !op.undone && !(res && res.auth)) fail9284(K, 'Not saved', op.no + ' · ' + word9284(op) + ' ' + dsign(op.d.days), res, () => { const j = findJob(op.no); if (j && !j.closed) delay9284(j, op.d); });
+    } finally { setSaving(-1, true); }
+    return op.ok;
+  }
+  function backDates9284(op) {   // a delay taken back: ETD and ETA go back too, when nobody changed them since (as Google does)
+    const row = state.rowMap.get(op.K), b = {};
+    ['etd', 'eta'].forEach((k) => { if (op.ch[k] && cell9284(row, k) === toSheetDisplay(k, op.ch[k])) b[k] = asInput(k, op.rec[k + 'Before']); });
+    op.back = b; if (Object.keys(b).length) state.pending.set(op.K, Object.assign({}, state.pending.get(op.K) || {}, b));
+  }
+  function undoDelay9284(op) {
+    if (op.undone || (op.done && !op.ok)) return;
+    const K = op.K; op.undone = true; op.shown = false;
+    state.dl9284.set(op.id, op); if (op.done) op.doneAt = Infinity;   // it stays hidden through a reload until Google has taken it back
+    clearPending(K, op.ch); if (op.done) backDates9284(op);
+    delays9284(K, state.delays[K]); if (state.rowMap.has(K)) rebuildJob(K);
+    const before = state.saving.get(K);
+    const p = (async () => {
+      try { await op.p; } catch (e) { /* its own message */ }
+      try { await before; } catch (e) { /* its own message */ }
+      let res = { ok: true, none: true };
+      if (op.ok) {
+        try { res = await api.call('ethixDelayRemove', [op.id], NOW9284); }
+        catch (e) {
+          if (e.kind === 'auth') res = { ok: false, auth: true };
+          else { const r = await ask9284(op.no); res = r && r.delays && !r.delays.some((x) => x.id === op.id) ? { ok: true, row: r.open, delays: r.delays } : { ok: false, lost: true, error: e.message }; }
+        }
+      }
+      try {
+        if (op.back) { clearPending(K, op.back); op.back = null; }
+        if (res && res.ok) {
+          if (Array.isArray(res.row) && state.rowMap.has(K)) { state.rowMap.set(K, res.row); state.fresh927[K] = { at: Date.now(), row: res.row }; }
+          op.doneAt = Date.now(); if (!res.none) delays9284(K, res.delays || []);
+        } else { op.undone = false; op.shown = true; op.doneAt = Date.now(); delays9284(K, (state.delays[K] || []).concat([op.rec])); }
+        if (state.rowMap.has(K)) rebuildJob(K);
+        rerender(); refreshOverlay();
+        if (!(res && res.ok) && !(res && res.auth)) fail9284(K, 'Not undone', op.no + ' · ' + word9284(op) + ' ' + dsign(op.d.days), res, () => undoDelay9284(op));
+      } finally { setSaving(-1, true); }
+      return !!(res && res.ok);
+    })();
+    state.saving.set(K, p);
+    rerender();
+    setSaving(1, { text: word9284(op) + ' undone' });
+  }
+
+  // ---------- a reload that was asked before these landed: the screen stays as it is ----------
+  function applyBoot9284() {
+    const asked = state.bootAsk922 || 0;
+    state.ops9284.forEach((op, K) => {
+      if (op.done && op.doneAt < asked) { state.ops9284.delete(K); return; }   // Google's own list has it now
+      if (op.kind === 'close') { if (off9284(K)) cut9284(op); }
+      else if ((!op.done || op.ok) && !state.rowMap.has(K) && op.row) { state.rowMap.set(K, op.row); state.order.push(K); }
+    });
+    const seen = {};
+    state.dl9284.forEach((op, id) => { if (op.done && op.doneAt < asked) state.dl9284.delete(id); else seen[op.K] = 1; });
+    Object.keys(seen).forEach((K) => delays9284(K, state.delays[K]));
+  }
+
+  // ---------- the job page in one call ----------
+  function page9284(no, K) {   // → its notes; the costing and the older checks are put aside for when they are asked for. null = the old way
+    if (state.noPage9284) return null;
+    const j = findJob(K), C = state.cost, cost = !!j && canCostSee(j) && !(C && C.no === K && (C.data || C.loading)), checks = !isView();
+    const old = (e) => /not available/i.test(e.message) && (state.noPage9284 = true);   // Code.gs is older than the page
+    const p = api.call('ethixJobPage', [no, { cost: cost ? 1 : 0, checks: checks ? 1 : 0 }]);
+    if (cost) {
+      const c = p.then((r) => (r && r.costing ? { ok: true, costing: r.costing } : api.call('ethixCosting', [no])), (e) => { if (old(e)) return api.call('ethixCosting', [no]); throw e; });
+      state.costPre98 = { no: K, at: Date.now(), p: c };
+      c.catch(() => { if (state.costPre98 && state.costPre98.p === c) state.costPre98 = null; });
+    }
+    if (checks) {
+      const O = state.old9284[K] = { at: Date.now(), rows: null };
+      O.p = p.then((r) => { if (r && Array.isArray(r.checks)) O.rows = r.checks; else if (state.old9284[K] === O) delete state.old9284[K]; }, () => { if (state.old9284[K] === O) delete state.old9284[K]; });
+    }
+    return p.then((r) => { if (r && r.ok && r.story) return r.story; throw new ApiError((r && r.error) || 'The notes did not come.', 'server'); }, (e) => { if (old(e)) return api.call('ethixJobStory', [no]); throw e; });
+  }
+  function older9284(K) {   // the older checks of a job: true = they are here, or on their way with the page
+    const O = state.old9284[K]; if (!O || Date.now() - O.at > 18e5) return false;
+    if (O.rows) { state.followHist[K] = O.rows.map((c) => c.slice()); return true; }
+    state.followHist[K] = null;
+    O.p.then(() => { if (state.followHist[K] !== null) return; if (O.rows) { state.followHist[K] = O.rows.map((c) => c.slice()); rerender(); } else { delete state.followHist[K]; const j = findJob(K); if (j) loadFollowHistory(j); } });
+    return true;
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
