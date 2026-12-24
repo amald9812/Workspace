@@ -26,7 +26,7 @@
   const api = {
     token: null,
     connected: /^https:\/\/script\.google\.com\/.+\/exec$/.test(API_URL),
-    async call(fn, args = [], opts = {}) {
+    async send(fn, args = [], opts = {}) {   // the trip itself; everything goes through api.call (further down)
       if (state.role === 'VIEW' && !['ethixBootstrap', 'ethixJobPage', 'ethixJobStory', 'ethixCosting', 'ethixArchiveSearch', 'ethixArchivedJob', 'ethixPing'].includes(fn)) return null;   // v2.9.20: a viewer only reads
       if (!this.connected) throw new ApiError('App not connected yet — paste your Apps Script /exec link into config.js.', 'config');
       const ctrl = new AbortController();
@@ -71,29 +71,52 @@
   };
 
   // ---------------------------------------------------------- dates & parsing
-  const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+// ===== THE DATE BLOCK — the same text in Code.gs and app.js (kept in src/v2929/dates.js; the build stops when the two differ) =====
+// Every date EWS reads is day first and on the Dubai clock (UTC+4, no summer time). Parts = [year, month 1-12, day, hour, minute, second].
+const EWSD = (() => {
+  const MON = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 }, H4 = 4 * 3600000;
+  const text = (v) => String(v === null || v === undefined ? '' : v).replace(/^'/, '').trim();
+  const p2 = (n) => ('0' + n).slice(-2);
+  const year = (s) => (s.length === 2 ? 2000 : 0) + Number(s);
+  const month = (s) => MON[s.slice(0, 3).toUpperCase()] || 0;
+  const real = (y, m, d) => y > 1990 && y < 2200 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const keep = (y, m, d, h, mi, s) => (real(y, m, d) ? (h === undefined ? [y, m, d] : [y, m, d, h, mi, s]) : null);
+  const hour = (h, half) => (half ? (Number(h) % 12) + (/p/i.test(half) ? 12 : 0) : Number(h));
+  // the day in a text, with or without a time after it: 04-12-2026 · 4/12/26 · 4.12.2026 · 2026-12-04 · 4-Dec-2026 · 4 December 2026 · Dec 4, 2026
+  function day(v) {
+    const s = text(v); let m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return keep(+m[1], +m[2], +m[3]);
+    if ((m = s.match(/^(\d{1,2})[-\/. ]([A-Za-z]{3,})[-\/. ,]*(\d{2,4})\b/))) return keep(year(m[3]), month(m[2]), +m[1]);
+    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})\b/))) return keep(year(m[3]), +m[2], +m[1]);
+    if ((m = s.match(/^([A-Za-z]{3,})[ -](\d{1,2}),? (\d{4})/))) return keep(+m[3], month(m[1]), +m[2]);
+    return null;
+  }
+  // the moment in a text; a day without a time is its midnight. 12/18/2026 14:30 can only be a US sheet's 18 December
+  function stamp(v) {
+    const s = text(v); let m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/))) return keep(+m[1], +m[2], +m[3], +m[4], +m[5], +(m[6] || 0));
+    if ((m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?/i))) {
+      const us = +m[1] <= 12 && +m[2] > 12;
+      return keep(+m[3], us ? +m[1] : +m[2], us ? +m[2] : +m[1], hour(m[4], m[7]), +m[5], +(m[6] || 0));
+    }
+    if ((m = s.match(/^(\d{1,2})[-\/. ]([A-Za-z]{3,})[-\/. ,]*(\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?/i))) return keep(year(m[3]), month(m[2]), +m[1], hour(m[4], m[7]), +m[5], +(m[6] || 0));
+    const d = day(s); return d && d.concat(0, 0, 0);
+  }
+  const ms = (p) => Date.UTC(p[0], p[1] - 1, p[2], p[3] || 0, p[4] || 0, p[5] || 0) - H4;   // parts → the moment
+  const utc = (d) => [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()];
+  const at = (t) => utc(new Date((t === undefined ? Date.now() : Number(t)) + H4));   // a moment (or now) → what Dubai's clock shows
+  const num = (p) => Date.UTC(p[0], p[1] - 1, p[2]) / 864e5, un = (n) => utc(new Date(n * 864e5));   // a day ↔ whole days since 1 Jan 1970
+  const iso = (p) => p[0] + '-' + p2(p[1]) + '-' + p2(p[2]), sheet = (p) => p2(p[2]) + '-' + p2(p[1]) + '-' + p[0];   // 2026-12-04 · 04-12-2026
+  return { day, stamp, ms, at, num, un, iso, sheet, real };
+})();
+// ===== END OF THE DATE BLOCK =====
   const MON_UP = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const DOW_UP = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   // v2.9.2: Ethix works on Dubai time. dxb(moment) = a Date whose hours, minutes and day read as Dubai's (UTC+4, no summer time).
   function dxb(t) { const x = t === undefined ? Date.now() : +t; return new Date(x + (240 + new Date(x).getTimezoneOffset()) * 60000); }
   function today0() { const d = dxb(); d.setHours(0, 0, 0, 0); return d; }   // today in Dubai
-  function mk(y, m, d) {
-    if (!(y > 1990 && y < 2200) || !(m >= 0 && m <= 11) || !(d >= 1 && d <= 31)) return null;
-    const x = new Date(y, m, d); return x.getMonth() === m ? x : null;
-  }
-  const yr = (s) => { const n = +s; return s.length === 2 ? 2000 + n : n; };
-  function parseDate(v) {
-    if (v == null) return null;
-    const s = String(v).trim();
-    if (!s || /^(not applicable|n\/?a|-|—|tbc|tba)$/i.test(s)) return null;
-    let m;
-    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return mk(+m[1], +m[2] - 1, +m[3]);
-    if ((m = s.match(/^(\d{1,2})[-\/. ]([A-Za-z]{3,})[-\/. ,]*(\d{2,4})\b/))) return mk(yr(m[3]), MON[m[2].slice(0, 3).toLowerCase()], +m[1]);
-    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})\b/))) return mk(yr(m[3]), +m[2] - 1, +m[1]);
-    if ((m = s.match(/^([A-Za-z]{3,})[ -](\d{1,2}),? (\d{4})/))) return mk(+m[3], MON[m[1].slice(0, 3).toLowerCase()], +m[2]);
-    return null;
-  }
+  function parseDate(v) { const p = EWSD.day(v); return p ? new Date(p[0], p[1] - 1, p[2]) : null; }   // a day written anywhere → a date at midnight; null: not a day
   const days = (a, b) => Math.round((b - a) / DAY);
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const fmt = (d, year) => (d ? String(d.getDate()).padStart(2, '0') + ' ' + MON_UP[d.getMonth()] + (year ? ' ' + d.getFullYear() : '') : '—');
@@ -794,9 +817,9 @@
 
   // Server rows are kept as they came from the sheet; edits waiting to be
   // confirmed are laid on top, so the screen updates the moment you tap.
-  function applyBoot(boot) {
-    boot = bootKeep927(boot);   // v2.9.27: kept on this device
-    const rows = Array.isArray(boot.jobs) ? boot.jobs : [];
+  function applyBoot(boot) {   // everything a reload brings; what is still on its way to Google stays as it is on screen
+    boot = bootKeep927(boot);   // kept on this device
+    const rows = Array.isArray(boot.jobs) ? boot.jobs : [], is = (v) => !!v && typeof v === 'object', asked = state.bootAsk922 || 0;
     state.header = rows[0] || [];
     state.ix = mapHeaders(state.header);
     state.rowMap = new Map();
@@ -814,19 +837,42 @@
     if (boot.notif) state.notif = boot.notif;
     if (boot.admin) state.admin = boot.admin;
     if (Array.isArray(boot.activity)) state.activity = boot.activity;
-    if (boot.follow) { const keep922 = followKeep922(); state.follow = { plan: boot.follow.plan || {}, checks: boot.follow.checks || {}, days: boot.follow.days || 35 }; followPut922(keep922); }   // v2.9.22
+    if (boot.follow) { const keep922 = followKeep922(); state.follow = { plan: boot.follow.plan || {}, checks: boot.follow.checks || {}, days: boot.follow.days || 35 }; followPut922(keep922); }   // a tick on its way stays
     if (boot.delays) state.delays = boot.delays;
     if (Array.isArray(boot.enquiries)) state.enquiries = boot.enquiries;
     state.costing = boot.costing || {};
-    applyBoot9(boot);   // v2.9: reminders, what changed, what you opened
-    applyBoot911(boot);   // v2.9.11: holidays, briefings, waiting on, free time
-    applyBoot912(boot);   // v2.9.12: every UAE holiday (the month calendar)
-    applyBoot914(boot);   // v2.9.14: this person's Home, Face ID
+    if (Array.isArray(boot.reminders)) state.reminders = boot.reminders;
+    if (is(boot.seen)) state.seen = boot.seen;
+    if (is(boot.touch)) state.touch = boot.touch;
+    if (Array.isArray(boot.covers)) state.covers = boot.covers;
+    const keep = (old, neu, P) => { const out = Object.assign({}, neu); Object.keys(P).forEach((K) => { if (!busy923(P, K)) return; if (old[K]) out[K] = old[K]; else delete out[K]; }); return out; };
+    if (is(boot.flags)) state.flags923 = keep(state.flags923 || {}, boot.flags, state.fPend923);
+    if (is(boot.disch)) state.disch923 = keep(state.disch923 || {}, boot.disch, state.dPend923);
+    if (Array.isArray(boot.holidays)) { state.hol911 = boot.holidays; holIx911 = null; offMemo911.clear(); }
+    if (is(boot.briefs)) state.briefs911 = boot.briefs;
+    if (is(boot.waits)) state.waits911 = boot.waits;
+    if (Array.isArray(boot.waitNames)) state.waitNames911 = boot.waitNames;
+    if (is(boot.freeMem)) state.freeMem911 = boot.freeMem;
+    if (Array.isArray(boot.holAE)) state.holAE912 = boot.holAE;   // every UAE holiday (the month calendar)
+    if (!H914.on && !H914.timer) { H914.home = boot.home914 || null; H914.savedKey = homeKey914(home914()); }   // this person's Home
     if (boot.rate) state.rate = boot.rate;
     state.followHist = {};
     state.syncedAt = Date.now();
-    applyBoot927(boot);   // v2.9.27: delivery notes; a save newer than this reload stays
-    applyBoot9284();   // v2.9.28.4: what is on its way stays on screen
+    if (is(boot.dn927)) {
+      const mine = {}; Object.keys(state.dnBusy927).forEach((K) => { if (state.dnBusy927[K] > 0 && state.dns927[K]) mine[K] = state.dns927[K]; });
+      state.dns927 = Object.assign({}, boot.dn927, mine);
+    }
+    // a job saved while this reload was on its way: the saved row stays
+    Object.keys(state.fresh927).forEach((K) => { const f = state.fresh927[K]; if (f.at >= asked && state.rowMap.has(K)) state.rowMap.set(K, f.row); else if (f.at < asked) delete state.fresh927[K]; });
+    // a close, a reopen or a delay that was not done yet when this reload was asked for: the screen stays as it is
+    state.ops9284.forEach((op, K) => {
+      if (op.done && op.doneAt < asked) { state.ops9284.delete(K); return; }   // Google's own list has it now
+      if (op.kind === 'close') { if (off9284(K)) cut9284(op); }
+      else if ((!op.done || op.ok) && !state.rowMap.has(K) && op.row) { state.rowMap.set(K, op.row); state.order.push(K); }
+    });
+    const seen = {};
+    state.dl9284.forEach((op, id) => { if (op.done && op.doneAt < asked) state.dl9284.delete(id); else seen[op.K] = 1; });
+    Object.keys(seen).forEach((K) => delays9284(K, state.delays[K]));
     rebuildJobs();
   }
   function toSheetDisplay(key, v) {
@@ -1012,10 +1058,6 @@
   const LIST_MAX = 40;
   const seeAll = (id, n, dark) => n > 6 ? '<button type="button" class="tile-link see-all"' + (dark ? ' style="color:#7FD6D5"' : '') + ' data-list="' + id + '">See all ' + n + '</button>' : '';
   const empty = (iconName, text) => '<div class="tile-empty">' + icon(iconName, 22) + '<span>' + esc(text) + '</span></div>';
-
-
-
-
 
 
   function activityTile(anim) {
@@ -1310,11 +1352,7 @@
   }
 
   // ---------- the story so far (notes + every change) ----------
-  function parseStamp(s) {
-    const m = String(s || '').match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4}),?\s+(\d{1,2}):(\d{2})/);
-    if (m) return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]);
-    const d = parseDate(s); return d;
-  }
+  function parseStamp(s) { const p = EWSD.stamp(s); return p ? new Date(p[0], p[1] - 1, p[2], p[3], p[4]) : null; }
   const stampText = (d) => d ? fmt(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '';
   function friendly(action) {
     const a = String(action || '');
@@ -1434,7 +1472,7 @@
   // Your change shows at once; the save goes to Google in the background.
   // If someone else changed the same field first, nothing is overwritten.
   const DATE_KEYS = ['opened', 'etd', 'siCut', 'eta', 'edCut', 'dgCut', 'delivery', 'doValid'];
-  const iso = (d) => d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '';
+  const iso = (d) => (d ? isoOf(d) : '');
   function asInput(key, raw) {
     raw = String(raw == null ? '' : raw).trim();
     if (DATE_KEYS.includes(key)) { if (!raw || raw.toUpperCase() === NA) return raw; const d = parseDate(raw); return d ? iso(d) : raw; }
@@ -2308,7 +2346,6 @@
 
   // ---------- follow-ups ----------
   function planFor(j) { const p = state.follow.plan[keyOf(j)]; return planOk93(p) ? p : j.hold ? 'WEEKLY' : 'DAILY'; }   // v2.9.3: weekdays and dates too
-  // checksFor, followState, remarksToday, lastRemark — v2.9.10 versions (remarks on their own) further down
   function roundRows(t0, list) {
     const rows = (list || mineJobs().filter((j) => j.active)).map((j) => ({ j, f: followState(j, t0) }));
     return {
@@ -2373,17 +2410,6 @@
     catch (e) { if (prev === undefined) delete state.follow.plan[K]; else state.follow.plan[K] = prev; rerender(); updateNav(); if (e.kind !== 'auth') toast(/not available/i.test(e.message) ? 'Follow-ups need the Phase 4 Code.gs update.' : e.message, { error: true }); }
     finally { setSaving(-1, true); }
   }
-  const checkedMenu = (no) => () => {
-    const j = findJob(no); if (!j) return '';
-    const f = followState(j, today0());
-    const mine = f.mineToday;
-    const today = remarksToday(f, today0());
-    return '<div class="pop-title">' + (mine ? 'Checked today ' + hm(mine[0]) : 'Check ' + esc(j.jobNo)) + '</div><p class="pop-text">' + esc(j.jobNo) + ' · ' + esc(j.customer || '') + '</p>' +
-      (today.length ? remarkList(today) : '') +
-      '<form class="pop-form" data-remark="' + esc(j.jobNo) + '"><label class="pop-label" for="remarkInput">' + (today.length ? 'Add another remark' : mine ? 'Add a remark' : 'Remark (optional)') + '</label><input type="text" id="remarkInput" maxlength="200" value="" placeholder="Type a remark" autocomplete="off">' +
-      '<button type="submit" class="btn-brutal pop-main" data-primary>' + (mine ? 'ADD REMARK' : 'CHECK WITH REMARK') + '</button></form>' +
-      (mine ? '<button type="button" class="btn-ghost pop-wide" data-undo-check="' + esc(j.jobNo) + '">' + (today.some((c) => c[1] === state.user) ? 'Undo today’s check and your remarks' : 'Undo today’s check') + '</button>' : '');
-  };
   // the month calendar of checked days (older months load when you go back)
   function followCalendar(j) {
     const K = keyOf(j), t0 = today0();
@@ -2449,7 +2475,6 @@
   // v2.9.5: the job's own REMARKS on its Follow-ups row (read only — all of it on hover; the job page edits them)
   const rmk95 = (j) => String(j.remarks || '').trim();
   const rowRemarks95 = (j) => rowRemarks922(j);   // v2.9.22: More, no tooltip
-  const rowRemarksOld922 = (j) => rmk95(j) ? '<span class="rr-rmk-in" title="' + esc(rmk95(j)) + '"><span class="rr-rmk-k">REMARKS</span><span class="rr-rmk-t">' + esc(rmk95(j)) + '</span></span>' : '';
   // a job on hold: the chip says "On hold", its remarks are in the REMARKS column (not twice)
   const rrNext95 = (j) => { const n = rowNext(j); return j.hold && n && n.tone === 'hold' ? Object.assign({}, n, { text: 'On hold' }) : n; };
   function roundRow(x, t0) {
@@ -2829,7 +2854,7 @@
       if (b.dataset.delayRm && canEdit()) {
         const id = b.dataset.delayRm;
         const early = Object.values(state.delays || {}).reduce((a, l) => a.concat(l || []), []).some((x) => x.id === id && x.days < 0);   // v2.9.3
-        confirmBox(early ? 'Remove this prepone?' : 'Remove this delay?', 'If it moved ETD/ETA and nobody changed them since, they go back too.', 'Remove', () => removeDelay(id));
+        confirmBox(early ? 'Remove this prepone?' : 'Remove this delay?', early ? 'If it moved ETD/ETA and cutoffs and nobody changed them since, they go back too.' : 'If it moved ETD/ETA and nobody changed them since, they go back too.', 'Remove', () => removeDelay(id));
       }
     });
     view.addEventListener('input', (e) => {
@@ -2952,17 +2977,11 @@
   const isReady = (j) => j.active && !j.closed && closeCheck(j).ready;
   const readyChip = (j) => canEditJob(j) && isReady(j) ? '<button type="button" class="ready-chip" data-act="close-job">' + icon('check', 13) + 'READY TO CLOSE</button>' : '';
   const canEditJob = (j) => canEdit() && !(j && j.closed) && (!j || mayEdit911(j));   // v2.9.11: its owner, or the colleague covering them
-  // closedActions — v2.9.13 version further down (the yearly archive is read-only)
   function buildClosed(ix, row, closed) {
     const j = buildJob(row, ix, today0());
     j.closed = closed || { at: '', by: '', reason: '' };
     j.active = false;
     return j;
-  }
-  function removeJob(K) {
-    state.order = state.order.filter((k) => k !== K);
-    state.rowMap.delete(K);
-    rebuildJobs();
   }
   const nowText = () => { const d = dxb(); return String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
@@ -3054,59 +3073,6 @@
       (A.total > A.jobs.length ? ' · showing the newest ' + A.jobs.length + ' — search to narrow it down' : '') + (A.loading ? ' · searching…' : '') + '</span></div>';
   }
 
-  function initV25() {
-    const view = $('#view');
-    // before the voyage's own handlers: the "Completed" stop and its CLOSE JOB button open the close dialog
-    view.addEventListener('click', (e) => {
-      const r = state.route;
-      if (!r || r.name !== 'job' || !canEditJob(findJob(r.jobNo))) return;
-      const st = e.target.closest('[data-stop="completed"]');
-      const j = findJob(r.jobNo);
-      if (st && j && !j.closed && j.status !== 'COMPLETED' && j.status !== 'CANCELLED') { e.stopImmediatePropagation(); openClose(r.jobNo); }
-    }, true);
-    view.addEventListener('click', (e) => {
-      const r = state.route;
-      if (e.target.closest('[data-act="ready-list"]')) { state.jobsUi.status = 'ready'; state.jobsUi.limit = 120; go('#/jobs'); return; }
-      if (!r || r.name !== 'job') return;
-      if (e.target.closest('[data-act="close-job"]') && canEditJob(findJob(r.jobNo))) { openClose(r.jobNo); return; }
-      if (e.target.closest('[data-act="reopen"]') && canEdit() && mayEdit911(findJob(r.jobNo))) { reopenJob(r.jobNo); }
-    });
-    // choosing Completed / Cancelled anywhere (status card, quick update) goes through Close job
-    const intercept = (e) => {
-      const b = e.target.closest('[data-set="status"]');
-      if (!b || !['COMPLETED', 'CANCELLED'].includes(b.dataset.val)) return;
-      const r = state.route; if (!r || r.name !== 'job' || !canEditJob(findJob(r.jobNo))) return;
-      const j = findJob(r.jobNo); if (!j || j.closed) return;
-      e.stopImmediatePropagation(); e.preventDefault();
-      openClose(r.jobNo, { reason: b.dataset.val === 'CANCELLED' ? 'Cancelled' : '' });
-    };
-    $('#pop').addEventListener('click', intercept, true);
-    $('#drawerBody').addEventListener('click', intercept, true);
-    // the close dialog
-    const body = $('#drawerBody');
-    body.addEventListener('click', (e) => {
-      if (state.overlay !== 'close' || !state.closeForm) return;
-      const F = state.closeForm;
-      if (e.target.closest('[data-act="form-cancel"]')) { closeOverlays(); return; }
-      const t = e.target.closest('[data-cl-reason]'); if (!t) return;
-      F.note = ($('#clNote') || {}).value || F.note; const o = $('#clOther'); if (o) F.other = o.value;
-      F.reason = t.dataset.clReason;
-      const y = body.scrollTop; body.innerHTML = closeForm(); body.scrollTop = y;
-      if (F.reason === 'Other') { const x = $('#clOther'); if (x) x.focus(); }
-    });
-    body.addEventListener('input', (e) => {
-      if (state.overlay !== 'close' || !state.closeForm) return;
-      if (e.target.id === 'clNote') state.closeForm.note = e.target.value;
-      if (e.target.id === 'clOther') { state.closeForm.other = e.target.value; const s = $('#formSubmit'); if (s) s.disabled = !e.target.value.trim(); }
-    });
-    body.addEventListener('submit', (e) => { if (state.overlay === 'close') { e.preventDefault(); submitClose(); } });
-    // Jobs → Closed jobs: load when chosen, search on the server as you type
-    view.addEventListener('change', (e) => { if (e.target.id === 'jobsStatus' && e.target.value === 'closed') loadArchive(); });
-    view.addEventListener('input', (e) => {
-      if (e.target.id !== 'jobsSearch' || state.jobsUi.status !== 'closed') return;
-      clearTimeout(state.archiveTimer); state.archiveTimer = setTimeout(loadArchive, 380);
-    });
-  }
 
   // ================================================================ v2.6 · v2.7
   // Costing (a full page per job + the Costing menu), Excel made in the browser,
@@ -3368,52 +3334,6 @@
   }
   // One charge, one line (laptops): charge · vendor · basis and qty · buying (currency, rate, @ USD rate) and its
   // AED · selling and its AED. All-in: a line with no selling reads "incl." — the profit is the total.
-  function costRow(j, l, edit, i) {
-    const b = lineAmt(l, 'b'), s = lineAmt(l, 's'), incl = sellsNothing(l);
-    const out = (k, v, cls) => '<div class="ct-c ct-amt ct-' + k + 'o"><span class="ct-out' + (cls ? ' ' + cls : '') + '" data-o="' + k + '">' + v + '</span></div>';
-    if (!edit) {
-      const ro = (k) => (k === 's' && incl ? '<span class="ct-ro-rate is-incl">incl.</span>'
-        : '<span class="ct-ro-rate"><i>' + esc(l[k + 'c']) + '</i> ' + (l[k + 'r'] ? money(num6(l[k + 'r'])) : '—') + (l[k + 'c'] === 'USD' ? '<span class="ct-ro-fx">@ ' + esc(fxTxt(fxIs(l[k + 'x']))) + '</span>' : '') + '</span>');
-      return '<div class="ct-row is-ro" data-line="' + esc(l.id) + '" role="row">' +
-        '<div class="ct-c ct-what"><span class="ct-name">' + esc(l.charge) + '</span></div>' +
-        '<div class="ct-c ct-vend"><span class="ct-sub">' + esc(l.vendor || '—') + '</span></div>' +
-        '<div class="ct-c ct-basis"><span class="ct-sub">' + esc(BASIS_SHORT[l.basis] || l.basis) + ' × ' + esc(l.qty || '0') + '</span></div>' +
-        '<div class="ct-c ct-money ct-b">' + ro('b') + '</div>' + out('b', money(b)) +
-        '<div class="ct-c ct-money ct-s">' + ro('s') + '</div>' + out('s', incl ? '' : money(s), incl ? 'is-incl' : '') +
-        '<span class="ct-c"></span></div>';
-    }
-    const id = (f) => 'cl_' + l.id + '_' + f;
-    const money3 = (k) => {
-      const usd = l[k + 'c'] === 'USD', who = k === 'b' ? 'Buying' : 'Selling';
-      return '<div class="ct-c ct-money ct-' + k + '"><button type="button" class="cur' + (usd ? ' is-usd' : '') + '" data-cur="' + k + 'c" aria-label="' + who + ' currency: ' + l[k + 'c'] + '. Change">' + l[k + 'c'] + '</button>' +
-        '<input class="ct-in r" id="' + id(k + 'r') + '" data-f="' + k + 'r" inputmode="decimal" autocomplete="off" value="' + esc(l[k + 'r']) + '" placeholder="' + (k === 's' ? 'incl.' : 'Rate') + '" aria-label="' + who + ' rate">' +
-        (usd ? '<label class="ct-fx" title="AED for 1 USD on this ' + who.toLowerCase() + ' amount"><span>@</span><input class="ct-in fx" id="' + id(k + 'x') + '" data-f="' + k + 'x" inputmode="decimal" autocomplete="off" value="' + esc(l[k + 'x']) + '" aria-label="' + who + ' USD rate"></label>' : '<span class="ct-fx is-none" aria-hidden="true"></span>') + '</div>';
-    };
-    return '<div class="ct-row" data-line="' + esc(l.id) + '" role="row">' +
-      '<div class="ct-c ct-what"><input class="ct-in ct-charge" id="' + id('charge') + '" data-f="charge" list="dlCharges" autocomplete="off" spellcheck="false" value="' + esc(l.charge) + '" placeholder="Choose or type a charge" aria-label="Charge ' + (i + 1) + '"></div>' +
-      '<div class="ct-c ct-vend"><input class="ct-in ct-vendor" id="' + id('vendor') + '" data-f="vendor" list="dlVendors" autocomplete="off" spellcheck="false" value="' + esc(l.vendor) + '" placeholder="Vendor" aria-label="Vendor"></div>' +
-      '<div class="ct-c ct-basis">' + basisSelect(j, l, '') + '<label class="ct-qty"><span>QTY</span><input class="ct-in r" id="' + id('qty') + '" data-f="qty" inputmode="decimal" autocomplete="off" value="' + esc(l.qty) + '" aria-label="Quantity"></label></div>' +
-      money3('b') + out('b', money(b)) + money3('s') + out('s', incl ? '' : money(s), incl ? 'is-incl' : '') +
-      '<button type="button" class="icon-btn ct-del" data-del="' + esc(l.id) + '" aria-label="Remove this line">' + icon('close', 14) + '</button></div>';
-  }
-  function costTable(j, D, C) {
-    const edit = costCanEdit(j, D), lines = C.draft.lines;
-    const t = costTotals(lines);
-    const quick = (QUICK[j.type === 'CND' ? 'cnd' : j.mode] || QUICK.sea);
-    return '<section class="cost-card" aria-label="Charges">' +
-      '<div class="ct-bar"><div class="ct-bar-t"><h2 class="tile-title">CHARGES</h2><span class="tile-count">' + lines.length + '</span></div>' +
-        '<span class="cp912-right"><span class="ct-mode-hint">All-in: a line without selling is included in the price</span>' + (edit ? '<button type="button" class="btn-ghost cp912-btn" data-act="cost-copy912" aria-label="Copy charges from another job" title="Copy charges from another job">' + icon('copy', 15) + '<span class="btn-label">Copy from job…</span></button>' : '') + '</span></div>' +
-      '<div class="ct' + (edit ? '' : ' is-ro') + '" role="table">' +
-        '<div class="ct-head" role="row"><span>CHARGE</span><span>VENDOR</span><span>BASIS · QTY</span><span class="ct-hb">BUYING</span><span class="r ct-hb">AED</span><span class="ct-hs">SELLING</span><span class="r ct-hs">AED</span><span></span></div>' +
-        '<div id="ctBody">' + (lines.length ? lines.map((l, i) => costRow(j, l, edit, i)).join('') : '<div class="ct-empty">' + icon('costing', 22) + '<span>' + (edit ? 'No charges yet. Pick one below — buying and selling sit side by side on one line.' : 'No charges in this costing.') + '</span></div>') + '</div>' +
-        '<div class="ct-total" role="row"><span class="ct-tl"><span>TOTAL · AED</span><span class="ct-tp">PROFIT <b id="ctP"' + (t.profit < 0 ? ' class="is-loss"' : '') + '>' + money(t.profit) + '</b><i id="ctM">' + (t.sell ? pctTxt(t.profit / t.sell) + ' margin' : '') + '</i></span></span>' +
-          '<span class="ct-c ct-bo"><span class="ct-tk">BUYING</span><span class="ct-out" id="ctB">' + money(t.buy) + '</span></span>' +
-          '<span class="ct-c ct-so"><span class="ct-tk">SELLING</span><span class="ct-out" id="ctS">' + money(t.sell) + '</span></span></div>' +
-      '</div>' +
-      (edit ? '<div class="ct-add"><button type="button" class="btn-ghost" data-act="cost-add">' + icon('plus', 16) + '<span>Add charge</span></button><div class="ct-quick" aria-label="Quick add">' +
-        quick.map((q) => '<button type="button" class="choice" data-quick-charge="' + esc(q) + '">' + esc(chipName(q)) + '</button>').join('') + '</div></div>' : '') +
-    '</section>';
-  }
   function costNotes(j, D, C) {
     const edit = costCanEdit(j, D);
     const saved = (D.notes || []).slice().reverse(), pend = C.draft.notes;
@@ -3440,7 +3360,6 @@
   function renderCostJob(no, first) {
     const view = $('#view');
     const j = findJob(no);
-    const K = String(no).toUpperCase();
     const crumbs = (pill) => '<div class="crumbs' + (first ? ' reveal' : '') + '"><button type="button" class="back-btn" data-act="back" aria-label="Back">' + icon('back', 18) + '</button><button type="button" class="link-btn" data-href="#/costing">COSTING</button><span>/ ' + esc(j ? j.jobNo : no) + '</span>' + (pill || '') + '</div>';
     if (!j && loadClosed(no)) { view.innerHTML = '<div class="wrap cost-page">' + crumbs() + '<section class="tile"><div class="story-loading"><span class="sk"></span><span class="sk"></span><span class="sk short"></span></div></section></div>'; return; }
     if (!j || !canCostSee(j)) {
@@ -3551,7 +3470,6 @@
     }
     return { lines: out };
   }
-  // saveCost — v2.9.27 version at the end of the file (in the background)
   async function costConflict(j, C, theirs) {
     const keep = await ask({ title: 'Someone saved first', text: nice(theirs.by || 'Someone') + ' saved version ' + theirs.version + ' while you were editing. Keep your changes and save over it, or load their version?', yes: 'Keep mine & save', no: 'Load theirs' });
     if (keep) { C.data = Object.assign({}, C.data, { version: theirs.version, rate: C.data.rate }); return saveCost(j, { base: theirs.version }); }
@@ -3863,180 +3781,6 @@
   // per box · the charges with BUYING and SELLING side by side · the result in one line · notes.
   // Columns A–J. Every USD amount converts at its own rate (the @ column, USD lines only); everything is a live formula.
   // v2.9.4: PROFIT and PROFIT / BOX read AED (the figure) then USD (company rate) on a line of its own.
-  function costWorkbook923(info, logo, opts = {}) {   // v2.9.24: costWorkbook (selling basis · qty, DRAFT / FINAL, BY VENDOR) replaces it
-    const S = XL.Styles(), C = XL.col;
-    const INK = '0B1B2B', NAVY = '1C5179', GREY = '5A6878', MUTE = '7D8B9A', LINE = 'D5DDE5', HAIR = 'E8EDF2', TEAL = '0E7C7B', ZEBRA = 'F7F9FB', RED = 'B42318';
-    const AED = '#,##0.00;[Red]-#,##0.00', AEDL = '#,##0.00;[Red]-#,##0.00;"–"', FX = '0.000##', PCT = '0.0%;[Red]-0.0%', USD2 = '#,##0.00;[Red]-#,##0.00';
-    const AEDP = '"AED "#,##0.00;[Red]"AED -"#,##0.00', USDL = '"USD "#,##0.00;[Red]"USD -"#,##0.00';   // PROFIT and PROFIT / BOX: AED, then USD
-    const RATEF = { USD: '"USD "#,##0.00##', AED: '"AED "#,##0.00##' };
-    const CO = 3.685;                                              // per-box USD figures use the company rate
-    const W = [28, 22, 14, 6.5, 16.5, 8.5, 16, 16.5, 8.5, 16];   // A–J (generous: nothing may clip in Excel — not even AED 1,234,567.89)
-    const LAST = W.length - 1;
-    // Arial character widths (1/1000 em) — so wrapped cells get exactly the height they need in Excel
-    const AW = { U: [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611], UB: [722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611],
-      L: [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500], LB: [556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500] };
-    const cw = (ch, b) => { const u = ch.charCodeAt(0); if (u >= 65 && u <= 90) return AW[b ? 'UB' : 'U'][u - 65]; if (u >= 97 && u <= 122) return AW[b ? 'LB' : 'L'][u - 97]; if (u >= 48 && u <= 57) return 556; return ' .,:;\'′|!il'.includes(ch) ? 278 : '-()[]/'.includes(ch) ? 333 : '—→€@%&W'.includes(ch) ? 1000 : 600; };
-    const tw = (t, pt, b) => { let w = 0; for (const ch of String(t)) w += cw(ch, b); return w / 1000 * pt * 4 / 3; };
-    const span = (c1, c2) => { let w = 0; for (let c = c1; c <= c2; c++) w += W[c] * 7 + 5; return w; };
-    const linesOf = (t, pt, b, c1, c2) => {                      // word-wrap the way Excel does, with a 12 % margin
-      const room = span(c1, c2) - 16;
-      return String(t || '').split('\n').reduce((n, part) => {
-        let lines = 1, cur = '';
-        part.split(' ').forEach((wd) => { const tr = cur ? cur + ' ' + wd : wd; if (cur && tw(tr, pt, b) * 1.12 > room) { lines++; cur = wd; } else cur = tr; });
-        return n + lines;
-      }, 0);
-    };
-    const rows = {}, merges = [];
-    const put = (r, c, v, s, f) => { (rows[r] = rows[r] || { c: {} }).c[c] = { v, s, f }; };
-    const height = (r, h) => { (rows[r] = rows[r] || { c: {} }).h = h; };
-    const cell = (r, c1, c2, v, s, f) => { put(r, c1, v, s, f); for (let c = c1 + 1; c <= c2; c++) put(r, c, '', s); if (c2 > c1) merges.push(C(c1) + r + ':' + C(c2) + r); };
-    const st = {
-      title: S({ font: { sz: 18, b: true, color: INK }, align: { h: 'right', v: 'center' } }),
-      job: S({ font: { sz: 11, b: true, color: NAVY }, align: { h: 'right', v: 'center' } }),
-      state: S({ font: { sz: 9, b: true, color: info.status === 'LOCKED' ? TEAL : NAVY }, align: { h: 'right', v: 'center' } }),
-      rule: S({ border: { bottom: ['thin', INK] } }),
-      lab: S({ font: { sz: 7.5, b: true, color: MUTE }, align: { v: 'bottom', indent: 1 } }),
-      val: S({ font: { sz: 10, b: true, color: INK }, border: { bottom: ['thin', LINE] }, align: { v: 'top', indent: 1, wrap: true } }),
-      chg: S({ font: { sz: 8, b: true, color: INK }, border: { bottom: ['thin', INK] }, align: { v: 'center', indent: 1 } }),
-      grpB: S({ font: { sz: 8.5, b: true, color: NAVY }, border: { bottom: ['medium', NAVY] }, align: { h: 'center', v: 'center' } }),
-      grpS: S({ font: { sz: 8.5, b: true, color: TEAL }, border: { bottom: ['medium', TEAL], left: ['thin', LINE] }, align: { h: 'center', v: 'center' } }),
-      foot: S({ font: { sz: 7.5, color: MUTE }, align: { v: 'top', indent: 1, wrap: true } })
-    };
-    // KPI tiles: a thin rule on top, a hairline between tiles (left edge), label then value
-    const tileLab = (first, color) => S({ font: { sz: 7.5, b: true, color: color || MUTE }, border: Object.assign({ top: ['thin', LINE] }, first ? {} : { left: ['thin', LINE] }), align: { v: 'bottom', indent: 1 } });
-    const tileVal = (first, sz, color, fmt, bottom, v) => S({ font: { sz, b: true, color: color || INK }, fmt, border: Object.assign(first ? {} : { left: ['thin', LINE] }, bottom ? { bottom: ['thin', LINE] } : {}), align: { h: 'left', v: v || 'center', indent: 1, shrink: first } });
-    const tileUsd = (first, color, fmt, bottom) => S({ font: { sz: 9.5, b: true, color: color || MUTE }, fmt, border: Object.assign(first ? {} : { left: ['thin', LINE] }, bottom ? { bottom: ['thin', LINE] } : {}), align: { h: 'left', v: 'top', indent: 1, shrink: first } });
-    // table cells: z = zebra row; side '' | 'b' | 's'; the selling side opens with a hairline (the divider)
-    const td = (z, kind, side, fmt) => {
-      const o = { border: Object.assign({ bottom: ['thin', HAIR] }, side === 's' && (kind === 'rate' || kind === 'incl') ? { left: ['thin', LINE] } : {}), fill: z ? ZEBRA : undefined };
-      const tone = side === 'b' ? NAVY : side === 's' ? TEAL : INK;
-      if (kind === 'chg') o.font = { sz: 9, b: true, color: INK }, o.align = { v: 'center', indent: 1, wrap: true };
-      else if (kind === 'txt') o.font = { sz: 9, color: GREY }, o.align = { v: 'center', indent: 1, wrap: true };
-      else if (kind === 'basis') o.font = { sz: 9, color: GREY }, o.align = { v: 'center', indent: 1 };
-      else if (kind === 'qty') o.font = { sz: 9, color: INK }, o.fmt = 'General', o.align = { h: 'right', v: 'center', indent: 1 };
-      else if (kind === 'rate') o.font = { sz: 9, color: INK }, o.fmt = fmt, o.align = { h: 'right', v: 'center', indent: 1 };
-      else if (kind === 'fx') o.font = { sz: 8, color: MUTE }, o.fmt = FX, o.align = { h: 'right', v: 'center' };
-      else if (kind === 'incl') o.font = { sz: 8, i: true, color: MUTE }, o.align = { h: 'right', v: 'center', indent: 1 };
-      else o.font = { sz: 9, b: true, color: tone }, o.fmt = AEDL, o.align = { h: 'right', v: 'center', indent: 1 };
-      return S(o);
-    };
-    const th = (side, right) => S({ font: { sz: 7.5, b: true, color: side === 'b' ? NAVY : side === 's' ? TEAL : MUTE }, border: Object.assign({ bottom: ['thin', LINE] }, side === 's' && right === 'first' ? { left: ['thin', LINE] } : {}), align: { h: right ? 'right' : 'left', v: 'center', indent: 1 } });
-
-    // ---- header: logo left, title right
-    height(1, 28); height(2, 17); height(3, 14); height(4, 6);
-    cell(1, 4, LAST, 'COST SHEET', st.title);
-    cell(2, 4, LAST, 'JOB ' + info.job, st.job);
-    cell(3, 4, LAST, info.statusLine, st.state);
-    for (let c = 0; c <= LAST; c++) put(4, c, '', st.rule);
-    // ---- the job (two rows of four)
-    const BLOCKS = [[0, 0], [1, 3], [4, 6], [7, LAST]];
-    const facts = (r, items) => {
-      let n = 1;
-      items.forEach(([label, value], i) => { const [c1, c2] = BLOCKS[i]; cell(r, c1, c2, label, st.lab); cell(r + 1, c1, c2, value || '—', st.val); n = Math.max(n, linesOf(value || '—', 10, true, c1, c2)); });
-      height(r, 14); height(r + 1, 13 * n + 4);
-    };
-    facts(5, [['JOB NO.', info.job], ['CUSTOMER', info.customer], ['ROUTE', info.route], ['TYPE', info.type]]);
-    facts(7, [['CONTAINERS', info.cargo], [info.carrierLabel, info.carrier], [info.datesLabel, info.dates], ['SALES · CUSTOMER SERVICE', (info.sales || '—') + ' · ' + (info.cs || '—')]]);
-    height(9, 10);
-    // ---- the table first (the summary refers to its totals)
-    const G = 17, H = 18, first = 19, lines = info.lines, last = first + lines.length - 1, T = first + lines.length;   // v2.9.4: two rows lower (the USD lines)
-    cell(G, 0, 3, 'CHARGES · ' + lines.length, st.chg);
-    cell(G, 4, 6, 'BUYING', st.grpB);
-    cell(G, 7, LAST, 'SELLING', st.grpS);
-    height(G, 18);
-    [[0, 'CHARGE', th('')], [1, 'VENDOR', th('')], [2, 'BASIS', th('')], [3, 'QTY', th('', 1)],
-      [4, 'RATE', th('b', 1)], [5, '@ USD', th('b', 1)], [6, 'AED', th('b', 1)],
-      [7, 'RATE', th('s', 'first')], [8, '@ USD', th('s', 1)], [9, 'AED', th('s', 1)]].forEach(([c, t, s]) => put(H, c, t, s));
-    height(H, 17);
-    let sb = 0, ss = 0;
-    lines.forEach((l, i) => {
-      const r = first + i, z = i % 2 === 1, q = Number(l.qty) || 0;
-      const side = (k) => {
-        const usd = l[k + 'c'] === 'USD', rate = Number(l[k + 'r']) || 0, fx = usd ? (Number(l[k + 'x']) || CO) : 0;
-        return { usd, rate, fx, aed: q * rate * (usd ? fx : 1) };
-      };
-      const B = side('b'), Sd = side('s'), incl = !Sd.rate;
-      sb += B.aed; ss += Sd.aed;
-      put(r, 0, l.charge, td(z, 'chg')); put(r, 1, l.vendor || '', td(z, 'txt')); put(r, 2, BASIS_SHORT[l.basis] || l.basis, td(z, 'basis'));
-      put(r, 3, q, td(z, 'qty'));
-      put(r, 4, B.rate || '', td(z, 'rate', 'b', RATEF[B.usd ? 'USD' : 'AED'])); put(r, 5, B.usd ? B.fx : '', td(z, 'fx', 'b'));
-      put(r, 6, B.aed, td(z, 'aed', 'b'), 'D' + r + '*N(E' + r + ')*IF(ISNUMBER(F' + r + '),F' + r + ',1)');
-      put(r, 7, incl ? 'incl.' : Sd.rate, incl ? td(z, 'incl', 's') : td(z, 'rate', 's', RATEF[Sd.usd ? 'USD' : 'AED']));
-      put(r, 8, !incl && Sd.usd ? Sd.fx : '', td(z, 'fx', 's'));
-      put(r, 9, Sd.aed, td(z, 'aed', 's'), 'D' + r + '*N(H' + r + ')*IF(ISNUMBER(I' + r + '),I' + r + ',1)');
-      const n = Math.max(linesOf(l.charge, 9, true, 0, 0), linesOf(l.vendor, 9, false, 1, 1));
-      height(r, n > 1 ? 11.6 * n + 5 : 17);
-    });
-    // totals
-    const tl = S({ font: { sz: 9.5, b: true, color: INK }, border: { top: ['thin', INK] }, align: { v: 'center', indent: 1 } });
-    const te = (left) => S({ border: Object.assign({ top: ['thin', INK] }, left ? { left: ['thin', LINE] } : {}) });
-    const tn = (color) => S({ font: { sz: 10, b: true, color }, fmt: AED, border: { top: ['thin', INK], bottom: ['double', INK] }, align: { h: 'right', v: 'center', indent: 1 } });
-    const sum = (L) => (lines.length ? 'SUM(' + L + first + ':' + L + last + ')' : null);
-    put(T, 0, 'TOTAL · AED', tl); for (let c = 1; c <= LAST; c++) put(T, c, '', te(c === 7));
-    put(T, 6, sb, tn(NAVY), sum('G')); put(T, 9, ss, tn(TEAL), sum('J'));
-    height(T, 19);
-    const p = ss - sb, bx = info.boxes, gT = 'G' + T, jT = 'J' + T;
-    const money2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const resTxt = 'Selling ' + money2(ss) + '  −  Buying ' + money2(sb) + '  =  Profit ' + money2(p) + (ss ? '  ·  ' + (Math.round(p / ss * 1000) / 10).toFixed(1) + '% margin' : '');
-    const resF = '"Selling "&TEXT(' + jT + ',"#,##0.00")&"  −  Buying "&TEXT(' + gT + ',"#,##0.00")&"  =  Profit "&TEXT(' + jT + '-' + gT + ',"#,##0.00")&IF(' + jT + '=0,"","  ·  "&TEXT((' + jT + '-' + gT + ')/' + jT + ',"0.0%")&" margin")';
-    cell(T + 1, 0, LAST, resTxt, S({ font: { sz: 10.5, b: true, color: p < 0 ? RED : TEAL }, align: { h: 'right', v: 'center', indent: 1 } }), lines.length ? resF : null);
-    height(T + 1, 20);
-    // ---- the result (rows 10–12) and per box (rows 13–15): label · figure · the USD line (PROFIT and PROFIT / BOX only)
-    const TILES = [[0, 0], [1, 1], [2, 3], [4, 6], [7, LAST]];        // the same columns as the table below
-    const tiles = (rl, items, sz, bottom) => {
-      items.forEach(([label, value, fmt, f, color, lcolor, usd], i) => {
-        const [c1, c2] = TILES[i];
-        cell(rl, c1, c2, label, tileLab(i === 0, lcolor));
-        cell(rl + 1, c1, c2, value, tileVal(i === 0, sz, color, fmt, false, 'bottom'), f);
-        cell(rl + 2, c1, c2, usd ? usd[0] : '', tileUsd(i === 0, usd && usd[3], usd && usd[1], bottom), usd ? usd[2] : null);
-      });
-    };
-    const pc = p < 0 ? RED : TEAL;
-    height(10, 14); height(11, 22); height(12, 15);
-    tiles(10, [
-      ['PROFIT', p, AEDP, jT + '-' + gT, pc, TEAL, [p / CO, USDL, '(' + jT + '-' + gT + ')/' + CO, pc]],
-      ['MARGIN', ss ? p / ss : 0, PCT, 'IF(' + jT + '=0,0,(' + jT + '-' + gT + ')/' + jT + ')'],
-      ['MARK-UP', sb ? p / sb : 0, PCT, 'IF(' + gT + '=0,0,(' + jT + '-' + gT + ')/' + gT + ')'],
-      ['BUYING · AED', sb, AED, gT, INK, NAVY],
-      ['SELLING · AED', ss, AED, jT, INK, TEAL]
-    ], 15, false);
-    height(13, 14); height(14, 19); height(15, 16);
-    tiles(13, bx ? [
-      ['PROFIT / BOX', p / bx, AEDP, '(' + jT + '-' + gT + ')/' + bx, pc, null, [p / bx / CO, USDL, '(' + jT + '-' + gT + ')/' + bx + '/' + CO, pc]],
-      ['BOXES', bx + ' · ' + info.cargo, null, null, INK],
-      ['USD RATE · PER BOX', CO, FX, null, INK],
-      ['COST / BOX · USD', sb / bx / CO, USD2, gT + '/' + bx + '/' + CO, NAVY],
-      ['SELL / BOX · USD', ss / bx / CO, USD2, jT + '/' + bx + '/' + CO, TEAL]
-    ] : [
-      ['PROFIT / BOX', '—', null, null, MUTE, null, ['—', null, null, MUTE]], ['BOXES', info.cargo || '—', null, null, INK], ['USD RATE · PER BOX', CO, FX, null, INK],
-      ['COST / BOX · USD', '—', null, null, MUTE], ['SELL / BOX · USD', '—', null, null, MUTE]
-    ], 12, true);
-    height(16, 12);
-    // ---- under the table: notes, then where it came from
-    let r = T + 3;
-    if (info.notes.length) {
-      for (let c = 0; c <= LAST; c++) put(r, c, c ? '' : 'NOTES · ' + info.notes.length, st.chg);
-      height(r, 17); r++;
-      const nW = S({ font: { sz: 8, color: MUTE }, border: { bottom: ['thin', HAIR] }, align: { v: 'top', indent: 1 } });
-      const nC = S({ font: { sz: 9, color: INK }, border: { bottom: ['thin', HAIR] }, align: { v: 'top', indent: 1, wrap: true } });
-      info.notes.forEach((n) => {
-        put(r, 0, n.when + ' · ' + n.by, nW); cell(r, 1, LAST, n.txt, nC);
-        height(r, Math.max(16, 11.6 * linesOf(n.txt, 9, false, 1, LAST) + 5)); r++;
-      });
-      r++;
-    }
-    const fine = 'Generated ' + info.at + ' by ' + info.user + ' from ETHIX.';
-    cell(r, 0, LAST, fine, st.foot);
-    height(r, Math.max(14, 10 * linesOf(fine, 7.5, false, 0, LAST) + 4));
-    if (info.unsaved) { r++; cell(r, 0, LAST, 'DRAFT — this export includes changes that were not saved yet.', S({ font: { sz: 9, b: true, color: RED }, align: { indent: 1 } })); height(r, 16); }
-    let tall = 0; for (let k = 1; k <= r; k++) tall += (rows[k] && rows[k].h) || 15;
-    const sheet1 = { cols: W, rows, merges, tab: true, tabColor: '48BEBF', landscape: true, fitH: tall <= 700 ? 1 : 0, footer: '&L&8ETHIX · Costing · Job ' + info.job + '&R&8Page &P of &N', noCache: !!opts.noCache };
-    return XL.book({
-      title: 'ETHIX costing ' + info.job, user: info.user, logo, logoH: 40, titles: 'Costing!$' + G + ':$' + H,
-      sheets: [{ name: 'Costing', xml: (d) => XL.sheetXml(Object.assign({}, sheet1, { drawing: d })) }],
-      styles: S.xml()
-    });
-  }
   let logoBytes = null;
   // The logo built into the page (always there, no download); the assets file is only a fallback.
   async function costLogo() {
@@ -4266,7 +4010,6 @@
       (max && list.length > max ? '<span class="fr-more">+' + (list.length - max) + ' more today</span>' : '');
   }
   // The newest remark of the day the job was last checked (and how many that day).
-  // lastRemark — v2.9.10 version further down
 
   // ================================================================ v2.7 — cutoffs worked out from ETD
   // Same job types as the old ERP (SFEF, SFEL, AFE): ED cutoff = ETD − 2 · SI cutoff = ETD − 4 (DG: ETD − 5)
@@ -4317,29 +4060,6 @@
 
   // ================================================================ v2.7 — wiring
   let slimRaf = 0;
-  function initV27() {
-    const view = $('#view');
-    view.addEventListener('scroll', () => { if (state.route && state.route.name === 'costjob' && !slimRaf) slimRaf = requestAnimationFrame(() => { slimRaf = 0; costSlimSync(); }); }, { passive: true });
-    view.addEventListener('click', (e) => {
-      const r = state.route; if (!r || r.name !== 'notif') return;
-      if (e.target.closest('[data-act="notif-more"]')) { notifOlder(); return; }
-      const q = e.target.closest('[data-enq]'); if (q) { const id = q.dataset.enq; go('#/enquiries'); setTimeout(() => openEnquiry(id), 40); }
-    });
-    $('#drawerBody').addEventListener('click', (e) => {
-      const u = e.target.closest('[data-cut-use]'); if (!u || state.overlay !== 'form') return;
-      const f = u.closest('form'), el = f && f.querySelector('[name="' + u.dataset.cutUse + '"]'); if (!el) return;
-      el.value = u.dataset.v; flashField(el);
-      const dg = (f.querySelector('[name="dg"]') || {}).value === 'DG', plan = f._cut || {};
-      const kept = ['edCut', 'siCut', 'dgCut'].filter((k) => { const x = f.querySelector('[name="' + k + '"]'); return x && x.value && plan[k] && x.value !== plan[k] && (k !== 'dgCut' || dg); });
-      showCutHint(f, plan, kept, dg);
-    });
-    $('#drawerBody').addEventListener('change', (e) => {
-      if (state.overlay !== 'form') return;
-      const f = e.target.form; if (!f || (f.id !== 'jobForm' && f.id !== 'editForm')) return;
-      if (['etd', 'dg', 'type'].includes(e.target.name)) autoCuts(f);
-      if (['eta', 'dg'].includes(e.target.name)) autoPortFree(f);
-    });
-  }
 
   // ================================================================ wiring
   // Leaving a costing with unsaved changes asks first.
@@ -4355,120 +4075,6 @@
       location.hash = target;
     });
     return true;
-  }
-  function initV26() {
-    const view = $('#view');
-    // costing stop, its MARK DONE, the Home "COSTING DUE" tile → the costing page
-    view.addEventListener('click', (e) => {
-      const r = state.route;
-      const st = e.target.closest('[data-stop="costing"]');
-      if (st && r && r.name === 'job') { const j = findJob(r.jobNo); if (j && canCostSee(j)) { e.stopImmediatePropagation(); go('#/costing/' + encodeURIComponent(j.jobNo)); } }
-    }, true);
-    document.addEventListener('click', (e) => {
-      const c = e.target.closest('[data-cost]');
-      if (c && state.signedIn) { e.preventDefault(); closeOverlays(true); go('#/costing/' + encodeURIComponent(c.dataset.cost)); }
-    });
-    view.addEventListener('click', (e) => {
-      const r = state.route; if (!r) return;
-      if (r.name === 'job' && e.target.closest('[data-act="duplicate"]')) { duplicateJob(r.jobNo); return; }
-      if (r.name === 'costing') {
-        const tb = e.target.closest('[data-cost-tab]'); if (tb) { state.costUi.tab = tb.dataset.costTab; rerender(); return; }
-        return;
-      }
-      if (r.name !== 'costjob') return;
-      const j = findJob(r.jobNo); const C = j && costFor(j.jobNo);
-      if (e.target.closest('[data-act="back"]')) { if (state.navDepth > 0) history.back(); else go('#/costing'); return; }
-      if (!j) return;
-      if (e.target.closest('[data-act="cost-retry"]')) { state.cost = null; rerender(); return; }
-      if (!C || !C.draft) return;
-      if (e.target.closest('[data-act="cost-save"]')) { saveCost(j); return; }
-      if (e.target.closest('[data-act="cost-done"]')) { costDone(j); return; }
-      if (e.target.closest('[data-act="cost-unlock"]')) { costUnlock(j); return; }
-      if (e.target.closest('[data-act="cost-quote925"]')) { quoteCost925(j); return; }   // v2.9.25
-      if (e.target.closest('[data-act="cost-xlsx"]')) { exportCost(j); return; }
-      if (e.target.closest('[data-act="cost-log"]')) { C.showLog = !C.showLog; rerender(); return; }
-      if (e.target.closest('[data-act="cost-add"]')) { addCostLine(j, ''); return; }
-      const qc = e.target.closest('[data-quick-charge]'); if (qc) { addCostLine(j, qc.dataset.quickCharge); return; }
-      const un = e.target.closest('[data-unnote]'); if (un) { C.draft.notes.splice(+un.dataset.unnote, 1); C.dirty = C.dirty || true; rerender(); return; }
-      if (!costCanEdit(j, C.data)) return;
-      const cur = e.target.closest('[data-cur]');
-      if (cur) {
-        const row = cur.closest('[data-line]'); const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
-        const k = cur.dataset.cur.charAt(0);
-        setCur(l, k, l[k + 'c'] === 'USD' ? 'AED' : 'USD');
-        C.dirty = true; rerender();
-        const r = document.getElementById('cl_' + l.id + '_' + k + (l[k + 'c'] === 'USD' ? 'x' : 'r')); if (r) r.focus();
-        return;
-      }
-      const del = e.target.closest('[data-del]');
-      if (del) {
-        const i = C.draft.lines.findIndex((x) => x.id === del.dataset.del); if (i < 0) return;
-        const gone = C.draft.lines.splice(i, 1)[0]; C.dirty = true; rerender();
-        if (gone.charge || gone.br || gone.sr) toast('Removed ' + (gone.charge || 'the line'), { action: { label: 'Undo', fn: () => { const C2 = costFor(j.jobNo); if (!C2) return; C2.draft.lines.splice(Math.min(i, C2.draft.lines.length), 0, gone); C2.dirty = true; rerender(); } } });
-      }
-    });
-    view.addEventListener('input', (e) => {
-      const r = state.route; if (!r) return;
-      if (r.name === 'costing' && e.target.id === 'costSearch') { state.costUi.q = e.target.value; state.costFocus = true; rerender(); state.costFocus = false; return; }
-      if (r.name !== 'costjob') return;
-      const f = e.target.dataset && e.target.dataset.f; if (!f) return;
-      const row = e.target.closest('[data-line]'); const j = findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!row || !C || !C.draft) return;
-      const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
-      if (f === 'basis' || f === 'sb') return;
-      l[f] = e.target.value;
-      if (f === 'qty' || f === 'sq') sQtyInput924(l, f);   // v2.9.24
-      if (['qty', 'br', 'sr', 'sq'].includes(f)) e.target.classList.toggle('is-bad', isNaN(num6(e.target.value)));
-      if (f === 'bx' || f === 'sx') { e.target.classList.toggle('is-bad', !!e.target.value.trim() && !fxOk(e.target.value)); if (f === 'bx') l.bxAuto = false; }
-      costDirty(j);
-    });
-    view.addEventListener('change', (e) => {
-      const r = state.route; if (!r || r.name !== 'costjob') return;
-      const f = e.target.dataset && e.target.dataset.f; if (!f) return;
-      const row = e.target.closest('[data-line]'); const j = findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!row || !C || !C.draft) return;
-      const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
-      if (f === 'basis') { l.basis = e.target.value; l.qty = costQtyFor(j, l.basis, l.qty); const q = document.getElementById('cl_' + l.id + '_qty'); if (q) q.value = l.qty; sFollow924(l); costDirty(j); return; }
-      if (f === 'charge') {
-        const was = l.charge;
-        l.charge = upq(e.target.value); e.target.value = l.charge;
-        if (l.charge && l.charge !== was) {
-          const before = JSON.stringify(l), extra = chargeRule(j, l);
-          if (extra) C.draft.lines.splice(C.draft.lines.indexOf(l) + 1, 0, extra);
-          if (extra || JSON.stringify(l) !== before) { C.dirty = true; rerender(); const r = document.getElementById('cl_' + l.id + '_br'); if (r) r.focus(); }
-        }
-      }
-      if (f === 'vendor') { l.vendor = upq(e.target.value); e.target.value = l.vendor; if (vendorRule(l)) { C.dirty = true; rerender(); } }
-    });
-    view.addEventListener('submit', (e) => {
-      const fm = e.target.closest('[data-act="cost-note"]'); if (!fm) return;
-      e.preventDefault();
-      const r = state.route; const j = r && findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!C || !C.draft) return;
-      const inp = $('#costNote'); const t = inp.value.trim(); if (!t) return;
-      C.draft.notes.unshift(t.slice(0, 500)); C.dirty = true; inp.value = ''; rerender();
-      toast('Note added — it is saved with the costing');
-    });
-    view.addEventListener('keydown', (e) => {
-      const r = state.route; if (!r || r.name !== 'costjob') return;
-      if (e.key === 'Enter' && e.target.dataset && e.target.dataset.f === 'sr') {
-        const j = findJob(r.jobNo), C = j && costFor(j.jobNo); if (!C) return;
-        const row = e.target.closest('[data-line]'); const lines = C.draft.lines;
-        if (row && lines.length && lines[lines.length - 1].id === row.dataset.line) { e.preventDefault(); addCostLine(j, ''); }
-      }
-    });
-    document.addEventListener('keydown', (e) => {
-      if (!state.signedIn || !(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== 's') return;
-      const r = state.route; if (!r || r.name !== 'costjob') return;
-      e.preventDefault();
-      const j = findJob(r.jobNo); if (j) saveCost(j);
-    });
-    // the suggestions under list boxes follow what is typed
-    const LISTS = ['dlCustomers', 'dlVendors', 'dlPorts', 'dlCharges', 'dlSales'];
-    const onList = (e) => { const t = e.target; if (t && t.tagName === 'INPUT' && LISTS.includes(t.getAttribute('list'))) fillList(t); };
-    document.addEventListener('input', onList, true);
-    document.addEventListener('focusin', onList, true);
-    window.addEventListener('beforeunload', (e) => { if (state.cost && state.cost.dirty) { e.preventDefault(); e.returnValue = ''; } });
-    initV27();
-    initV28();
-    initV291();
   }
 
   // ================================================================ v2.8 — port clocks (office hours where the port is)
@@ -4609,7 +4215,6 @@
     return dow < 0 ? null : { dow, h: (+p.hour) % 24, m: +p.minute };
   }
   // open now (and minutes to closing), or closed (and minutes to opening, and which day)
-  // officeState — v2.9.11 version further down (public holidays are days off)
   const hhmm = (t) => String(t.h).padStart(2, '0') + ':' + String(t.m).padStart(2, '0');
   const durTxt = (m) => (m < 60 ? m + ' MIN' : Math.floor(m / 60) + ' H' + (m % 60 && m < 300 ? ' ' + (m % 60) + ' MIN' : ''));
   function weekTxt(z) {   // v2.9.3: any working week (Brunei: Monday–Thursday, Saturday)
@@ -4642,11 +4247,6 @@
   }
   // Follow-ups: the port whose office matters now — origin before sailing, destination after.
   function clockPort(j, t0) { if (j.mode === 'misc') return ''; return j.atSea || j.arrived || (j.etd && j.etd <= t0) || cndWay95(j, t0) ? j.pod : j.pol; }   // v2.9.5: CND on its way in
-  function rowClock(j, t0) {
-    const p = clockPort(j, t0), z = p && portZone(p); if (!z) return '';
-    const c = clockBits(z); if (!c) return '';
-    return '<span class="pclock pc-mini is-' + c.tone + '" data-clock="' + esc(p) + '" data-mini="1" title="' + esc(clockTitle(p, z, c)) + '"><i></i><b>' + c.time + '</b>' + esc(upq(p)) + '</span>';
-  }
   // urgent first (cutoff passed / today, free time) — then whose office closes soonest; closed offices by who opens first
   function dueSort8(t0) {   // v2.9.9: overdue / cutoff today / free time first, then cutoff tomorrow, then the rest — inside each, office hours
     const now = new Date(), memo = new Map();
@@ -4759,32 +4359,9 @@
     return m ? 'transferred the job ' + (m[1] ? 'from ' + m[1] + ' ' : '') + 'to ' + m[2] + (m[3] ? ' — ' + m[3].toLowerCase() : '') : null;
   }
 
-  function initV28() {
-    setInterval(tickClocks, 20000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClocks(); });
-    document.addEventListener('click', (e) => {
-      const tb = e.target.closest('[data-transfer]');
-      if (tb && canEditJob(findJob(tb.dataset.transfer))) { state.transfer8 = null; openPop(tb, 'CUSTOMER SERVICE', transferMenu(tb.dataset.transfer)); return; }
-      const to = e.target.closest('[data-transfer-to]');
-      if (to && state.transfer8) { const n = $('#transferNote'); if (n) state.transfer8.note = n.value; state.transfer8.to = to.dataset.transferTo; refreshOverlay(); const b = document.querySelector('[data-transfer-form] [data-primary]'); if (b) b.focus(); }
-    });
-    document.addEventListener('submit', (e) => {
-      const f = e.target.closest('[data-transfer-form]'); if (!f) return;
-      e.preventDefault();
-      const T = state.transfer8; if (!T || !T.to) return;
-      const n = $('#transferNote');
-      doTransfer8(f.dataset.transferForm, T.to, n ? n.value.trim() : T.note);
-    });
-  }
 
   // ================================================================ v2.9 — changed since you looked
   // touch[job] = [time, who, what]: the newest change by someone else; seen[job] = when you last opened it.
-  function applyBoot9(boot) {
-    if (Array.isArray(boot.reminders)) state.reminders = boot.reminders;
-    if (boot.seen && typeof boot.seen === 'object') state.seen = boot.seen;
-    if (boot.touch && typeof boot.touch === 'object') state.touch = boot.touch;
-    if (Array.isArray(boot.covers)) state.covers = boot.covers;   // v2.9.8
-  }
   function changeOf(j) {
     const k = keyOf(j), t = state.touch && state.touch[k];
     if (!t) return null;
@@ -4825,7 +4402,7 @@
 
   // ================================================================ v2.9 — reminders: your own to-dos (with or without a job)
   const REPEAT_NAME = { '': 'Once', DAILY: 'Daily', WEEKLY: 'Weekly', MONTHLY: 'Monthly' };
-  const isoOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const isoOf = (d) => EWSD.iso([d.getFullYear(), d.getMonth() + 1, d.getDate()]);
   const remOpen = () => (state.reminders || []).filter((r) => r.status !== 'DONE');
   const remDue = () => { const t = isoOf(today0()); return remOpen().filter((r) => r.due <= t); };
   const remDueCount = () => (canNote() ? remDue().length : 0);
@@ -4842,7 +4419,6 @@
         (r.repeat ? '<span class="rm-rep">' + icon('refresh', 11) + remRep93(r) + '</span>' : '') + '</span></button>' +
       (r.job && !noJob ? '<button type="button" class="rm-job" data-job="' + esc(r.job) + '">' + esc(r.job) + '</button>' : '') + '</li>';
   }
-  // remGroups — v2.9.12 version further down (every reminder shown, later days by date)
   function remStart(r, job) {
     state.remForm = r ? { id: r.id, text: r.text, due: r.due, time: r.time, job: r.job, repeat: r.repeat || '' } : { id: '', text: '', due: isoOf(today0()), time: '', job: job || '', repeat: '' };
   }
@@ -5001,10 +4577,8 @@
   }
 
   // ================================================================ v2.9.1 — Home: five counters (each opens the side panel)
-  // kpiTiles91 — v2.9.14 version further down (in this person's order; Arrange mode)
 
   // ================================================================ v2.9.1 — Home: four tall tiles, each made for its job
-  // watchTile91 — v2.9.10 version (one row per job) further down
   // the week as an agenda: a strip of seven days (how much sails and arrives each day), then day by day.
   // v2.9.3: calendar weeks Monday–Sunday with ‹ › (last week, next week …); days already gone say what sailed or arrived.
   const monday93 = (d) => addDays(d, -((d.getDay() + 6) % 7));
@@ -5361,12 +4935,6 @@
   }
 
   // ---------- remarks on the job page (under the customer name; edit them there)
-  function remarksLine93(j) {
-    const can = canEditJob(j) && !j.closed;
-    if (!j.remarks) return can ? '<button type="button" class="vh-rm-add" data-act="remarks93">' + icon('plus', 14) + 'Add remarks</button>' : '';
-    return '<div class="vh-remarks"><span class="vh-rm-k">REMARKS</span><p class="vh-rm-text" id="vhRemarks">' + esc(j.remarks) + '</p>' +
-      '<span class="vh-rm-act"><button type="button" class="link-btn vh-rm-more" data-act="remarks-more" hidden>More</button>' + (can ? '<button type="button" class="icon-btn vh-rm-edit" data-act="remarks93" aria-label="Edit remarks" title="Edit remarks">' + icon('edit', 15) + '</button>' : '') + '</span></div>';
-  }
   function remarksFit93() {   // "More" only when the remarks run past two lines
     const p = $('#vhRemarks'), b = $('.vh-rm-more'); if (!p || !b) return;
     b.hidden = p.classList.contains('is-open') ? false : p.scrollHeight <= p.clientHeight + 2;
@@ -5591,85 +5159,6 @@
     } catch (e) { toast('The delivery note could not be made: ' + e.message, { error: true }); }
   }
 
-  function initV293() {
-    // tap a job number: copied (before any row opens the job)
-    document.addEventListener('click', (e) => {
-      const c = e.target.closest('[data-copy]'); if (!c || !state.signedIn) return;
-      e.preventDefault(); e.stopPropagation(); copyText93(c.dataset.copy, c);
-    }, true);
-    document.addEventListener('keydown', (e) => {
-      const c = e.target.closest && e.target.closest('[data-copy]'); if (!c || (e.key !== 'Enter' && e.key !== ' ')) return;
-      e.preventDefault(); e.stopPropagation(); copyText93(c.dataset.copy, c);
-    }, true);
-    document.addEventListener('click', (e) => {
-      if (!state.signedIn) return;
-      const pg = e.target.closest('[data-po-page]'); if (pg) { state.poHold93 = Date.now() + 15000; showPorts93(+pg.dataset.poPage, true); return; }
-      const mb = e.target.closest('.more-bar[data-more-scroll]'); if (mb) { const b = mb.previousElementSibling; if (b) b.scrollBy({ top: b.clientHeight * 0.8, behavior: 'smooth' }); return; }
-      if (e.target.closest('[data-act="dnote"]')) { const j = state.route && findJob(state.route.jobNo); if (j) dnOpen927(j, e.target.closest('[data-act="dnote"]')); return; }   // v2.9.27: the sheet first
-      if (e.target.closest('[data-act="remarks93"]')) { const j = state.route && findJob(state.route.jobNo); if (j) openPop(e.target.closest('[data-act="remarks93"]'), 'REMARKS', remarksPop93(j.jobNo)); return; }
-      if (e.target.closest('[data-act="remarks-more"]')) { const p = $('#vhRemarks'); if (p) { p.classList.toggle('is-open'); remarksFit93(); } return; }
-      const rc = e.target.closest('[data-remarks-clear]'); if (rc) { saveRemarks93(rc.dataset.remarksClear, ''); return; }
-      const pin = e.target.closest('[data-plan-in]'); if (pin) { const f = pin.closest('[data-plan-date]'), inp = f && f.querySelector('#evOn93'); if (inp) { inp.value = isoOf(addDays(today0(), +pin.dataset.planIn)); $$('[data-plan-in]', f).forEach((b) => b.classList.toggle('is-on', b === pin)); } return; }
-    });
-    document.addEventListener('submit', (e) => {
-      const rf = e.target.closest('[data-remarks-form]');
-      if (rf) { e.preventDefault(); saveRemarks93(rf.dataset.remarksForm, ($('#rmText93') || {}).value); return; }
-      const pf = e.target.closest('[data-plan-date]');
-      if (pf) { e.preventDefault(); setPlanDate93(pf.dataset.planDate, ($('#evOn93') || {}).value, pf.dataset.base); }
-    });
-    document.addEventListener('change', (e) => { if (e.target.name === 'switchBl' && e.target.form && e.target.form.id === 'editForm') swForm93(e.target.form); });
-    // the office pages turn by themselves (not while pointed at, focused or just touched; never with reduced motion)
-    const calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-    setInterval(() => {
-      if (calm.matches || document.hidden || !state.route || state.route.name !== 'home' || (state.poPages93 || 1) < 2 || (state.poHold93 || 0) > Date.now()) return;
-      if (document.querySelector('#portOffices:hover, #portOffices:focus-within')) return;
-      showPorts93(((state.poPage93 || 0) + 1) % state.poPages93, true);
-    }, 6000);
-    document.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('#portOffices')) state.poHold93 = Date.now() + 15000; }, { passive: true });
-    // Home: one screen on tall screens, flowing on short ones; the "N more" bars follow the rows in sight
-    window.addEventListener('resize', () => { homeMode93(); remarksFit93(); fitPorts9281(); });
-    document.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('tile-body')) moreBars93(); }, true);
-  }
-
-  function initV291() {
-    // the port offices move with the clock
-    setInterval(() => { const po = $('#portOffices'); if (po && state.route && state.route.name === 'home') { po.outerHTML = portOffices(''); fitPorts91(); } }, 60000);
-    window.addEventListener('resize', () => { if (state.route && state.route.name === 'home') fitPorts91(); });
-    document.addEventListener('click', (e) => {
-      if (!state.signedIn) return;
-      const op = e.target.closest('[data-fl-open]'); if (op) { closeOverlays(true); openJob(op.dataset.flOpen); return; }
-      const pc = e.target.closest('[data-port91]'); if (pc) { openPop(pc, 'OVERSEAS OFFICE', portJobsPop91(pc.dataset.port91)); return; }
-      const pa = e.target.closest('[data-act="offices-all"]'); if (pa) { openOffices93(pa); return; }
-      if (e.target.closest('[data-act="changed"]')) { openPop(e.target.closest('[data-act="changed"]'), 'MY DAY', changedMenu()); return; }
-      if (e.target.closest('[data-act="seen-all"]')) {
-        const keep = state.seen; state.seen = { _base: Date.now() }; closeOverlays(true); rerender();
-        api.call('ethixSeenAll').then((r) => { if (r && r.seen) state.seen = r.seen; }).catch(() => { state.seen = keep; rerender(); });
-        toast('All marked as seen'); return;
-      }
-      if (e.target.closest('[data-act="rem-late"]')) { go('#/follow-ups'); return; }
-      if (e.target.closest('[data-act="jobs-word"]')) { jobsWord91(); return; }
-      const wo = e.target.closest('[data-wk-off]'); if (wo) { state.wkOff93 = +wo.dataset.wkOff || 0; state.wkDay92 = ''; rerender(); return; }
-      const wd = e.target.closest('[data-wkday]');
-      if (wd) { state.wkDay92 = wd.dataset.wkday && wd.dataset.wkday !== state.wkDay92 ? wd.dataset.wkday : ''; rerender(); return; }
-      const ra = e.target.closest('[data-act="rem-add"]'); if (ra && canNote()) { remOpenForm(ra, null, ra.dataset.remJob || ''); return; }
-      const rd = e.target.closest('[data-rem-done]'); if (rd) { const r = (state.reminders || []).find((x) => x.id === rd.dataset.remDone); if (r) remDone(r.id, r.status !== 'DONE'); return; }
-      const re = e.target.closest('[data-rem-edit]'); if (re) { const r = (state.reminders || []).find((x) => x.id === re.dataset.remEdit); if (r) remOpenForm(re, r); return; }
-      const rday = e.target.closest('[data-rem-day]'); if (rday && state.remForm) { state.remForm.due = rday.dataset.remDay; refreshOverlay(); return; }
-      const rrep = e.target.closest('[data-rem-rep]'); if (rrep && state.remForm) { state.remForm.repeat = rrep.dataset.remRep; refreshOverlay(); return; }
-      const rsz = e.target.closest('[data-rem-snooze]'); if (rsz && state.remForm) { const d = addDays(today0(), +rsz.dataset.remSnooze); const F = Object.assign({}, state.remForm, { due: isoOf(d) }); remSave(F, 'Snoozed'); return; }
-      const rdl = e.target.closest('[data-rem-del]'); if (rdl) { remDelete(rdl.dataset.remDel); return; }
-    });
-    document.addEventListener('input', (e) => {
-      const F = state.remForm, id = e.target.id;
-      if (F && ['remText', 'remDue', 'remTime', 'remJob'].includes(id)) { F[{ remText: 'text', remDue: 'due', remTime: 'time', remJob: 'job' }[id]] = e.target.value; if (id === 'remDue') refreshOverlay(); }
-    });
-    document.addEventListener('submit', (e) => {
-      const f = e.target.closest('[data-rem-form]'); if (!f) return;
-      e.preventDefault();
-      if (state.remForm) remSave(state.remForm);
-    });
-    initV293();
-  }
 
   // ------------------------------------------------------------ lists & menus
   function openList(kind, opener) {
@@ -5700,7 +5189,6 @@
 
   // ------------------------------------------------------------------ search
   let searchIndex = -1;
-  // runSearch — v2.9.11 version further down (+ MENTIONED IN REMARKS AND NOTES)
 
   // ----------------------------------------------------------------- refresh
   async function refresh(manual) {
@@ -5848,18 +5336,6 @@
 
   // ---------- faster: the app's link travels with the first load (for the morning email); a new column learnt from costing done
   const APP_URL98 = location.origin + location.pathname;
-  (function () {
-    const call = api.call.bind(api);
-    api.call = function (fn, args, opts) {
-      let a = Array.isArray(args) ? args.slice() : [];
-      if (fn === 'ethixSignIn' && a.length === 3) a.push(APP_URL98);
-      if (fn === 'ethixBootstrap' && !a.length && !state.urlSent98) a = [APP_URL98];
-      const p = call(fn, a, opts);
-      if (fn === 'ethixBootstrap') p.then(() => { state.urlSent98 = true; }, () => {});
-      if (fn === 'ethixCostingLock') p.then((res) => { if (res && Array.isArray(res.header) && res.header.length) { state.header = res.header; state.ix = mapHeaders(res.header); rebuildJobs(); } }, () => {});
-      return p;
-    };
-  })();
 
   // ---------- the costing of the job you are looking at is fetched ahead, so it opens at once
   function costAhead98(no) {
@@ -5956,14 +5432,6 @@
     if (f) f.classList.toggle('has-error', !!msg);
   }
   function blFlush98(form) { const box = form && form.querySelector('[data-bln]'); if (!box) return true; const err = blTake98(box); blErr98(box, err); return !err; }
-  function blLine98(j) {
-    if (j.mode === 'misc') return '';
-    const L = blList98(j.blNo), can = canEditJob(j) && !j.closed, w = blWord98(j);
-    if (!L.length) return can ? '<button type="button" class="vh-rm-add vh-bl-add" data-act="bl98">' + icon('plus', 14) + 'Add ' + w + ' no.</button>' : '';
-    return '<div class="vh-bl"><span class="vh-rm-k">' + w.toUpperCase() + ' NO.</span><span class="vh-bl-list">' +
-      L.map((x) => '<span class="bl-chip" data-copy="' + esc(x) + '" role="button" tabindex="0" title="Copy ' + esc(x) + '"><span>' + esc(x) + '</span>' + icon('copy', 12) + '</span>').join('') + '</span>' +
-      (can ? '<button type="button" class="icon-btn vh-rm-edit" data-act="bl98" aria-label="Edit the ' + w + ' numbers" title="Edit">' + icon('edit', 15) + '</button>' : '') + '</div>';
-  }
   const blPop98 = (no) => () => {
     const j = findJob(no); if (!j) return '';
     const w = blWord98(j), D = state.blDraft98 && state.blDraft98.no === j.jobNo ? state.blDraft98.list : blList98(j.blNo);
@@ -6163,129 +5631,6 @@
       (u.email ? '<button type="button" class="link-btn quiet pop-clear" data-adm-mail-clear="' + esc(name) + '">Remove email</button>' : '') + '</form>';
   }
 
-  function initV298() {
-    const body = $('#drawerBody');
-    // costing fetched ahead when the pointer rests on a costing button or row
-    document.addEventListener('pointerover', (e) => {
-      const c = e.target.closest && e.target.closest('[data-cost]'); if (!c || !state.signedIn) return;
-      clearTimeout(state.costHoverT98);
-      state.costHoverT98 = setTimeout(() => costAhead98(c.dataset.cost), 150);
-    }, { passive: true });
-    document.addEventListener('click', (e) => {
-      if (!state.signedIn) return;
-      // BL numbers: edit from the job page
-      const b = e.target.closest('[data-act="bl98"]');
-      if (b && state.route && state.route.name === 'job') { const j = findJob(state.route.jobNo); if (j && canEditJob(j)) { state.blDraft98 = null; openPop(b, blWord98(j).toUpperCase() + ' NUMBERS', blPop98(j.jobNo)); setTimeout(() => { const i = $('#blIn98'); if (i) i.focus(); }, 40); } return; }
-      const bx = e.target.closest('[data-bln-x]');
-      if (bx) { const box = bx.closest('[data-bln]'); const list = blRead98(box).filter((x) => x !== bx.dataset.blnX); if (state.blDraft98) state.blDraft98.list = list; blDraw98(box, list, (box.querySelector('.bln-in') || {}).value || ''); return; }
-      // invoice
-      const ib = e.target.closest('[data-inv]');
-      if (ib) { openPop(ib, 'INVOICE', invPop98(ib.dataset.inv)); return; }
-      const is = e.target.closest('[data-inv-set]');
-      if (is) { invSave98(is.dataset.no, is.dataset.invSet); return; }
-      // cover
-      const cn = e.target.closest('[data-cov-new]'); if (cn) { covOpen98(cn.dataset.covNew); return; }
-      const cy = e.target.closest('[data-cov-yes]'); if (cy) { covAnswer98(cy.dataset.covYes, true); return; }
-      const cd = e.target.closest('[data-cov-no]'); if (cd) { covAnswer98(cd.dataset.covNo, false); return; }
-      const ce = e.target.closest('[data-cov-end]'); if (ce) { covEnd98(ce.dataset.covEnd); return; }
-      const cl = e.target.closest('[data-cov-later]'); if (cl) { state.covLater98 = (state.covLater98 || []).concat(cl.dataset.covLater); covReq98(); rerender(); return; }
-      // the delay form: tap the new date → the calendar
-      const pk = e.target.closest('.dl-pick input[type="date"]');
-      if (pk && typeof pk.showPicker === 'function') { try { pk.showPicker(); } catch (er) { /* the browser opens it itself */ } }
-    });
-    body.addEventListener('click', (e) => {
-      if (state.overlay !== 'cover') return;
-      const F = state.covForm98; if (!F) return;
-      if (e.target.closest('[data-act="form-cancel"]')) { closeOverlays(); return; }
-      const w = e.target.closest('[data-cov-who]'), l = e.target.closest('[data-cov-len]');
-      if (!w && !l) return;
-      F.note = ($('#cvNote') || {}).value || F.note;
-      if (w) F.who = w.dataset.covWho;
-      if (l) { const a = parseDate(F.start) || today0(); F.end = isoOf(addDays(a, +l.dataset.covLen - 1)); }
-      const y = body.scrollTop; body.innerHTML = covForm98(); body.scrollTop = y;
-    });
-    body.addEventListener('change', (e) => {
-      if (state.overlay === 'cover' && state.covForm98 && (e.target.id === 'cvStart' || e.target.id === 'cvEnd')) {
-        const F = state.covForm98; F.note = ($('#cvNote') || {}).value || F.note;
-        if (e.target.id === 'cvStart') { const n = F.start && F.end ? days(parseDate(F.start), parseDate(F.end)) : 0; F.start = e.target.value || F.start; if (F.start) F.end = isoOf(addDays(parseDate(F.start), Math.max(0, n))); }
-        else F.end = e.target.value && e.target.value >= F.start ? e.target.value : F.start;
-        const y = body.scrollTop; body.innerHTML = covForm98(); body.scrollTop = y;
-        return;
-      }
-      if (state.overlay === 'delay' && e.target.matches('[data-dl-date]')) {   // a new ETD / ETA picked → the days, and delayed or preponed
-        const F = state.delayForm; const j = F && findJob(F.no); if (!j) return;
-        const k = e.target.dataset.dlDate, from = j[k], to = parseDate(e.target.value);
-        if (!from || !to) return;
-        const n = days(from, to);
-        if (n === 0) { toast('That is the same date as now — pick another day.', { error: true }); }
-        else {
-          const other = $('#dlOther'); if (other) F.other = other.value; const note = $('#dlNote'); if (note) F.note = note.value;
-          const dir = n < 0 ? 'early' : 'late';
-          if (dir !== F.dir) { F.dir = dir; F.reason = ''; }
-          F.days = Math.min(90, Math.abs(n)); F.move[k] = true; F.moveSet98 = true;
-          if (Math.abs(n) > 90) toast('Up to 90 days at a time — set to 90.', { error: true });
-        }
-        const y = body.scrollTop; body.innerHTML = delayForm(); body.scrollTop = y;
-      }
-    });
-    body.addEventListener('submit', (e) => {
-      if (state.overlay !== 'cover' || e.target.id !== 'coverForm') return;
-      e.preventDefault(); covSubmit98();
-    });
-    // the chips box for BL numbers (Edit details and the job page)
-    document.addEventListener('keydown', (e) => {
-      const inp = e.target.closest && e.target.closest('.bln-in'); if (!inp) return;
-      const box = inp.closest('[data-bln]');
-      if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
-        if (!inp.value.trim()) { if (e.key !== 'Enter') e.preventDefault(); return; }
-        e.preventDefault(); const err = blTake98(box); const nb = document.querySelector('#' + inp.id); blErr98((nb && nb.closest('[data-bln]')) || box, err);
-        if (state.blDraft98 && nb) state.blDraft98.list = blRead98(nb.closest('[data-bln]'));
-      } else if (e.key === 'Backspace' && !inp.value) {
-        const list = blRead98(box); if (!list.length) return;
-        e.preventDefault(); list.pop(); if (state.blDraft98) state.blDraft98.list = list; blDraw98(box, list, '');
-      }
-    });
-    document.addEventListener('paste', (e) => {
-      const inp = e.target.closest && e.target.closest('.bln-in'); if (!inp) return;
-      const txt = (e.clipboardData && e.clipboardData.getData('text')) || '';
-      if (!/[,;\n\r]/.test(txt)) return;
-      e.preventDefault(); inp.value = (inp.value + ',' + txt); const box = inp.closest('[data-bln]'); const err = blTake98(box);
-      const nb = document.querySelector('#' + inp.id); blErr98((nb && nb.closest('[data-bln]')) || box, err);
-    });
-    document.addEventListener('focusout', (e) => {
-      const inp = e.target.closest && e.target.closest('.bln-in'); if (!inp || !inp.value.trim() || state.blDrawing98) return;
-      const to = e.relatedTarget;
-      if (to && to.closest && to.closest('[data-bln-x]')) return;
-      const box = inp.closest('[data-bln]'); if (!box) return;
-      const err = blTake98(box); const nb = document.querySelector('#' + inp.id); blErr98((nb && nb.closest('[data-bln]')) || box, err);
-      if (state.blDraft98 && nb) state.blDraft98.list = blRead98(nb.closest('[data-bln]'));
-    });
-    $('#pop').addEventListener('submit', (e) => {
-      const f = e.target.closest('[data-bl-form]');
-      if (f) {
-        e.preventDefault();
-        if (!blFlush98(f)) return;
-        const j = findJob(f.dataset.blForm); if (!j) return;
-        const v = blRead98(f.querySelector('[data-bln]')).join(', ');
-        state.blDraft98 = null; closeOverlays();
-        if (v === blList98(j.blNo).join(', ')) return;
-        saveJob(j.jobNo, { blNo: v }, { toast: v ? blWord98(j) + ' numbers saved' : blWord98(j) + ' numbers cleared' });
-        return;
-      }
-      const m = e.target.closest('[data-adm-mail]');
-      if (m && isAdmin()) {
-        e.preventDefault();
-        const v = ($('#admMail98') || {}).value.trim(), err = $('#admMail98_err');
-        if (v && !mailOk98(v)) { if (err) err.textContent = 'That does not look like an email address.'; return; }
-        closeOverlays(); adminCall('ethixAdminEmail', [m.dataset.admMail, v], v ? 'Work email saved for ' + m.dataset.admMail : 'Work email removed');
-      }
-    });
-    $('#pop').addEventListener('click', (e) => {
-      const c = e.target.closest('[data-adm-mail-clear]'); if (!c || !isAdmin()) return;
-      closeOverlays(); adminCall('ethixAdminEmail', [c.dataset.admMailClear, ''], 'Work email removed');
-    });
-    window.addEventListener('hashchange', () => setTimeout(covReq98, 0));
-  }
 
   // ================================================================ v2.9.9
   I.remark = '<path d="M20 12.2c0 3.9-3.6 7-8 7-1.1 0-2.2-.2-3.1-.6L4 20l1.3-3.6C4.5 15.2 4 13.8 4 12.2c0-3.9 3.6-7 8-7s8 3.1 8 7z"/>';
@@ -6334,7 +5679,6 @@
   }
 
   // ---------- Friday: Saturday and Sunday count as due today ----------
-  // fri99, due99, dayWord99 — v2.9.11 versions further down (the days off after today: weekend and UAE holidays)
 
   // ---------- Home: what is due now (overdue, today, tomorrow — Friday: the weekend too) ----------
   // Costing: an export once it has sailed or sails by then; an import / clearance once it has arrived or arrives by then.
@@ -6437,7 +5781,6 @@
 
   // ---------- Follow-ups: both ports' local times on the route ----------
   // POL and POD each with their time under the name; the white one is the port that matters now (it sets the order).
-  // rrRoute99 — v2.9.11 version further down (+ OFF TODAY / TOMORROW / DAY AFTER)
 
   // ---------- Follow-ups: the remark button and the remark card ----------
   function rmkBtn99(j, f) {
@@ -6446,7 +5789,6 @@
     return '<button type="button" class="rr-note' + (n ? ' has-note' : '') + '" data-rmk-open="' + esc(j.jobNo) + '" aria-label="' + esc('Remarks for ' + j.jobNo + (n ? ' — ' + n + ' today' : '')) + '" title="Remarks">' + icon('remark', 17) + (n ? '<b>' + n + '</b>' : '') + '</button>';
   }
   const rmkDay99 = (t, t0) => { const d = days(dayOf(t), t0); return d === 0 ? 'TODAY' : d === 1 ? 'YESTERDAY' : (DOW[dayOf(t).getDay()] + ' ' + fmt(dayOf(t))).toUpperCase(); };
-  // rmkAll99, rmkCard99, undoCard99, rmkSave99 — v2.9.10 versions further down
 
 
   function rmkOpen99(anchor, no, how) {
@@ -6557,87 +5899,6 @@
   }
 
   // ------------------------------------------------------------------ wiring
-  function initV299() {
-    // the capsule holds while the mouse is on it
-    const pill = $('#savePill');
-    if (pill) {
-      pill.addEventListener('mouseenter', () => { state.pillHover99 = true; if (pill.classList.contains('is-done')) clearTimeout(state.pillT98); });
-      pill.addEventListener('mouseleave', () => { state.pillHover99 = false; if (pill.classList.contains('is-done') && !pill.hidden) pillTimer99(1600); });
-    }
-    // tap a task (TODAY'S WATCH, the SI / ED panel's chips) → its choice card; before the row's own "open the job"
-    document.addEventListener('click', (e) => {
-      const q = e.target.closest('[data-q99]');
-      if (q) { e.preventDefault(); e.stopPropagation(); quickOpen99(q); return; }
-      const qb = e.target.closest('[data-q99-back]');
-      if (qb) { e.preventDefault(); e.stopPropagation(); const P = state.quick99; state.quick99 = null; if (P && P.panel) { popRender = listRender99(P.kind); $('#drawerKicker').textContent = P.kicker || ''; $('#drawerBody').innerHTML = popRender(); state.overlay = 'drawer'; } return; }
-      const qo = e.target.closest('[data-q99-open]');
-      if (qo) { e.preventDefault(); e.stopPropagation(); openJob(qo.dataset.q99Open); return; }
-    }, true);
-    document.addEventListener('keydown', (e) => {
-      const q = e.target.closest && e.target.closest('[data-q99]');
-      if (q && q.tagName !== 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); quickOpen99(q); }
-    }, true);
-    // Follow-ups: the remark button, the remark on the row (tap it, or hover on a laptop), the card's own buttons
-    const view = $('#view');
-    view.addEventListener('click', (e) => {
-      const ro = e.target.closest('[data-rmk-open]');
-      if (ro && canEdit()) { e.stopPropagation(); rmkOpen99(ro, ro.dataset.rmkOpen, { add: false }); return; }
-      const cell = e.target.closest('[data-rmk-cell]');
-      if (cell && e.target.closest('.rr-remark')) {
-        e.stopPropagation();
-        if (state.overlay === 'pop' && state.rmk99 && state.rmk99.peek && state.rmk99.no === findJob(cell.dataset.rmkCell).jobNo) { rmkPin99(); return; }
-        rmkOpen99(cell, cell.dataset.rmkCell, { add: false });
-      }
-    });
-    view.addEventListener('mouseover', (e) => {
-      if (!usePop() || !state.route || state.route.name !== 'round') return;
-      const cell = e.target.closest('[data-rmk-cell]');
-      clearTimeout(state.rmkLeaveT99);
-      if (!cell || !cell.querySelector('.rr-remark')) return;
-      if (state.overlay && !(state.rmk99 && state.rmk99.peek)) return;
-      if (state.rmk99 && state.rmk99.peek && state.rmk99.anchor === cell && state.overlay === 'pop') return;
-      clearTimeout(state.rmkHoverT99);
-      state.rmkHoverT99 = setTimeout(() => { if (cell.isConnected && cell.matches(':hover')) rmkOpen99(cell, cell.dataset.rmkCell, { peek: true }); }, 280);
-    });
-    const leave = () => {
-      clearTimeout(state.rmkHoverT99);
-      if (!(state.rmk99 && state.rmk99.peek && state.overlay === 'pop')) return;
-      clearTimeout(state.rmkLeaveT99);
-      state.rmkLeaveT99 = setTimeout(() => {
-        const pop = $('#pop'), a = state.rmk99 && state.rmk99.anchor;
-        if (!(state.rmk99 && state.rmk99.peek) || pop.matches(':hover') || (a && a.isConnected && a.matches(':hover'))) return;
-        pop.classList.remove('is-peek99'); closeOverlays(true);
-      }, 240);
-    };
-    view.addEventListener('mouseout', (e) => { if (e.target.closest('[data-rmk-cell]')) leave(); });
-    $('#pop').addEventListener('mouseleave', leave);
-    $('#pop').addEventListener('mouseenter', () => clearTimeout(state.rmkLeaveT99));
-    const onCard = (e) => {
-      const ro = e.target.closest('[data-rmk-open]'); if (ro && canEdit()) { const a = findAnchor() || ro; rmkOpen99(a, ro.dataset.rmkOpen, { add: false }); return; }
-      if (!state.rmk99) return;
-      const no = state.rmk99.no;
-      if (e.target.closest('#pop, #drawerBody') && e.target.closest('button, input, textarea, form')) rmkPin99();
-      const rm922 = e.target.closest('[data-rmk-rm922]'); if (rm922) { rmkSave99(rm922.dataset.no, rm922.dataset.rmkRm922, ''); return; }   // v2.9.22: one tap
-      const ed = e.target.closest('[data-rmk-edit]'); if (ed) { state.rmk99.edit = +ed.dataset.rmkEdit; state.rmk99.add = false; rmkRedraw99('rmkEdit99'); return; }
-      if (e.target.closest('[data-rmk-cancel]')) { state.rmk99.edit = null; rmkRedraw99(); return; }
-      const ad = e.target.closest('[data-rmk-add]'); if (ad) { state.rmk99.add = true; state.rmk99.edit = null; rmkRedraw99('remarkInput'); return; }
-      if (e.target.closest('[data-rmk-more]')) { state.rmk99.more = true; const j = findJob(no); if (j) loadFollowHistory(j); rmkRedraw99(); }
-    };
-    $('#pop').addEventListener('click', onCard);
-    $('#drawerBody').addEventListener('click', (e) => { if (state.overlay === 'sheet') onCard(e); });
-    const onSave = (e) => {
-      const f = e.target.closest('[data-rmk-save]'); if (!f) return;
-      e.preventDefault(); e.stopPropagation();
-      rmkSave99(f.dataset.no, f.dataset.rmkSave, ($('#rmkEdit99', f) || {}).value || '');
-    };
-    $('#pop').addEventListener('submit', onSave, true);
-    $('#drawerBody').addEventListener('submit', onSave, true);
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.id === 'rmkEdit99') { e.preventDefault(); const f = e.target.closest('form'); if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
-    });
-    // the keyboard on Follow-ups (laptop)
-    document.addEventListener('keydown', kbKey99);
-  }
   // the side panels' lists (Home counters) — one place for openList and the way back from a choice card
   function listEntry99(kind, m) {
     const map = {
@@ -6664,27 +5925,7 @@
     watch.forEach((w) => { const k = keyOf(w.j); let g = by.get(k); if (!g) { g = { j: w.j, lead: w, tasks: [] }; by.set(k, g); out.push(g); } g.tasks.push(w); });
     return out;
   }
-  // watchGroups910 — v2.9.11 version further down (TODAY + WEEKEND / a UAE holiday)
   const wtChip910 = (w) => '<span class="' + (w.level === 'urgent' ? 'chip chip-urgent' : 'chip chip-amber-dark') + '">' + (w.level === 'urgent' ? icon('alert', 12) : '') + esc(w.when) + '</span>';
-  function watchTile91(m, anim) {
-    const item = (w, more) => '<button type="button" class="wt li' + (more ? ' is-more' : '') + '" ' + wtAttr99(w) + '>' +   // one task: tap → its choice card (v2.9.9)
-      '<span class="wt-top"><span class="wt-job">' + changedDot(w.j) + esc(w.j.jobNo) + ownTag98(w.j) + '</span>' + wtChip910(w) + '</span>' +
-      '<span class="wt-what">' + esc(w.what) + '</span><span class="wt-cust">' + esc(w.j.customer || '—') + ' · ' + esc(nice(w.j.route)) + '</span></button>';
-    const many = (g, more) => '<div class="wt li is-multi910' + (more ? ' is-more' : '') + '">' +   // several: the job opens the job, each task its card
-      '<button type="button" class="wt-head910" data-job="' + esc(g.j.jobNo) + '"><span class="wt-top"><span class="wt-job">' + changedDot(g.j) + esc(g.j.jobNo) + ownTag98(g.j) + '</span><span class="wt-n910">' + g.tasks.length + ' TO DO</span></span>' +
-        '<span class="wt-cust">' + esc(g.j.customer || '—') + ' · ' + esc(nice(g.j.route)) + '</span></button>' +
-      '<span class="wt-tasks910">' + g.tasks.map((w) => '<button type="button" class="wt-t910" ' + wtAttr99(w) + '><span class="wt-what">' + esc(w.what) + '</span>' + wtChip910(w) + '</button>').join('') + '</span></div>';
-    const G = watchJobs910(m.watch);
-    let n = 0;
-    const body = watchGroups910(today0()).map(([id, label, f]) => {
-      const L = G.filter((g) => f(g.lead)).slice(0, LIST_MAX); if (!L.length) return '';
-      const head = '<div class="wt-gh is-' + id + (n >= 6 ? ' is-more' : '') + '">' + label + '<b>' + L.reduce((a, g) => a + g.tasks.length, 0) + '</b></div>';   // the group counts its tasks
-      return head + L.map((g) => (g.tasks.length > 1 ? many(g, n++ >= 6) : item(g.lead, n++ >= 6))).join('');
-    }).join('');
-    return '<section class="tile tile-ink t-watch' + anim + '" style="--d:250ms" aria-labelledby="watchTitle">' +
-      '<div class="tile-head"><h2 class="tile-title" id="watchTitle">TODAY’S WATCH</h2><span class="watch-sub">' + (m.watch.length ? m.watch.length + ' to do' : 'All clear') + '</span></div>' +
-      '<div class="tile-body">' + (body || empty('check', 'Nothing due in the next 3 days.')) + '</div>' + (G.length > 6 ? seeAll('watch', m.watch.length, true) : '') + '</section>';
-  }
   // the side panel: the same rows (white), grouped as on Home
   function watchPanel910(m, t0, row, main) {
     const tone = (w) => (w.level === 'urgent' ? 'red' : 'amber');
@@ -6714,14 +5955,6 @@
   function remarksToday(f, t0) { return (f.all || f.checks).filter((c) => c[2] && days(dayOf(c[0]), t0) === 0); }
   // The remarks of the newest day there is one: the day of the last check, or a later day with a remark on its own.
   function lastRemark(f) { return lastRemark922(f); }   // v2.9.22
-  function lastRemarkOld922(f) {
-    const all = f.all || f.checks;
-    let d0 = f.last ? +dayOf(f.last[0]) : null;
-    all.forEach((c) => { if (isNote910(c) && c[2]) { const d = +dayOf(c[0]); if (d0 === null || d > d0) d0 = d; } });
-    if (d0 === null) return null;
-    const list = all.filter((c) => c[2] && +dayOf(c[0]) === d0).sort((a, b) => b[0] - a[0]);
-    return list.length ? { text: list[0][2], n: list.length } : null;
-  }
   async function followNote910(no, text) {
     const j = findJob(no); if (!j || !canEditJob(j)) return;
     const K = keyOf(j);
@@ -6810,7 +6043,6 @@
   // ---------- a customer's active jobs: tap the customer's name on the job page (and the costing page) ----------
   const custKey910 = (s) => String(s || '').toUpperCase().replace(/\s+/g, ' ').trim();
   function custJobs910(j) { const k = custKey910(j && j.customer); return k ? state.jobs.filter((x) => x.active && custKey910(x.customer) === k) : []; }
-  // custBtn910 — v2.9.11 version further down (+ the customer briefing)
   const custCard910 = (no) => () => {
     const j = findJob(no); if (!j) return '';
     const t0 = today0(), L = custJobs910(j);
@@ -6834,30 +6066,6 @@
         : yours.concat(others).map(item).join('')) + '</div>' : '');
   };
 
-  function initV2910() {
-    const custOpen = (c) => !!(c && state.overlay === 'pop' && state.cust910 && popRender === state.cust910.render && state.cust910.no === c.dataset.cust910);
-    // the card closes on any tap outside it (before the click) — remember it was open, so tapping the name again closes it
-    window.addEventListener('pointerdown', (e) => { state.custWas910 = custOpen(e.target.closest && e.target.closest('[data-cust910]')); }, true);
-    document.addEventListener('click', (e) => {
-      const c = e.target.closest('[data-cust910]');
-      if (c) {
-        e.preventDefault(); e.stopPropagation();
-        if (state.custWas910) { state.custWas910 = false; if (custOpen(c)) closeOverlays(); return; }   // tapped again: it closes
-        if (custOpen(c)) { closeOverlays(); return; }   // (the keyboard)
-        const render = custCard910(c.dataset.cust910);
-        openPop(c, 'CUSTOMER', render);
-        state.cust910 = { no: c.dataset.cust910, render };
-        return;
-      }
-      const o = e.target.closest('[data-cust-open910]');
-      if (o) {
-        e.preventDefault(); e.stopPropagation();
-        const no = o.dataset.custOpen910, here = state.route && state.route.name === 'job' && String(state.route.jobNo).toUpperCase() === no.toUpperCase();
-        closeOverlays(true);
-        if (!here) openJob(no);
-      }
-    }, true);
-  }
 
   // ==================================================================== v2.9.11
   // Amal's next list (agreed 4 Nov 2026, "chambikko" 5 Nov):
@@ -6875,14 +6083,6 @@
   I.off911 = '<rect x="4" y="5.5" width="16" height="14" rx="3"/><path d="M4 10h16M9 13.5l6 4.5M15 13.5l-6 4.5"/>';
   I.handover911 = '<rect x="3.5" y="3.5" width="12" height="17" rx="2.5"/><path d="M7 8.5h5M7 12h4M13 16.5h7.5M17.5 13.5l3 3-3 3"/>';
 
-  function applyBoot911(boot) {
-    applyBoot923(boot);   // v2.9.23: flags · discharged on
-    if (Array.isArray(boot.holidays)) { state.hol911 = boot.holidays; holIx911 = null; offMemo911.clear(); }
-    if (boot.briefs && typeof boot.briefs === 'object') state.briefs911 = boot.briefs;
-    if (boot.waits && typeof boot.waits === 'object') state.waits911 = boot.waits;
-    if (Array.isArray(boot.waitNames)) state.waitNames911 = boot.waitNames;
-    if (boot.freeMem && typeof boot.freeMem === 'object') state.freeMem911 = boot.freeMem;
-  }
   const DAYS_LONG911 = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const dayTxt911 = (t) => { const d = dayOf(t); return DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MON91[d.getMonth()]; };   // a moment → "Tue 3 Nov" (Dubai)
   const isoTxt911 = (iso) => { const d = parseDate(iso); return d ? DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MON91[d.getMonth()] : iso; };
@@ -7208,7 +6408,6 @@
     return names.length === 1 && names[0].length <= 22 ? names[0].toUpperCase() : 'HOLIDAYS';
   }
   const dayLong911 = (d, t0) => DAYS_LONG911[addDays(t0 || today0(), d).getDay()];
-  function fri99(t0) { return off911(t0) > 0; }   // v2.9.11: Friday — or the day before UAE holidays
   function due99(t0) { return Math.max(1, off911(t0)); }
   const dayWord99 = (d, t0) => (d === 0 ? 'today' : off911(t0) && d >= 1 && d <= off911(t0) ? dayLong911(d, t0) : d === 1 ? 'tomorrow' : 'in ' + d + ' days');
   function watchGroups910(t0) {   // the days off after today are today's (Friday: the weekend, v2.9.9 · v2.9.11: UAE holidays)
@@ -7404,145 +6603,8 @@
     if (o.sz) { files.push({ name: 'word/_rels/header1.xml.rels', data: RELS(rel('rIdLogo', 'image', 'media/logo.png')) }); files.push({ name: 'word/media/logo.png', data: o.logo }); }
     return files;
   }
-  async function hoWord911old(owner) {   // v2.9.25: replaced by hoWord911 in Amal's layout (v2925.js)
-    owner = upq(owner || state.user);
-    if (!hoOwnerOk911(owner)) return;
-    const D = hoData911(owner); if (!D.jobs.length) { toast('No active jobs to put in the file'); return; }
-    const X = XL.X, t0 = D.t0, c = D.cover, me = owner === state.user;
-    const NAVY = '1C5179', INK = '0B1B2B', INK2 = '3E4C5E', MUTE = '6B7A8A', HAIR = 'DFE6ED', FOG = 'F3F6F9', RED = 'B42318', AMBER = 'B54708';
-    const W = 15138, COLS = [680, 1640, 2780, 2440, 2900, 2500, 2198];   // S.NO wide enough to stay on one line
-    const rPr = (o) => '<w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + (o.i ? '<w:i/><w:iCs/>' : '') + '<w:color w:val="' + (o.c || INK) + '"/>' + (o.sp ? '<w:spacing w:val="' + o.sp + '"/>' : '') + '<w:sz w:val="' + (o.sz || 18) + '"/><w:szCs w:val="' + (o.sz || 18) + '"/></w:rPr>';
-    const run = (t, o) => '<w:r>' + rPr(o || {}) + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
-    const para = (runs, o) => { o = o || {}; return '<w:p><w:pPr>' + (o.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 252) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : '') + '</w:pPr>' + runs + '</w:p>'; };
-    const cell = (w, content, o) => { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.border ? '<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/></w:tcBorders>' : '') + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="' + (o.v || 'top') + '"/></w:tcPr>' + content + '</w:tc>'; };
-    const tbl = (cols, head, rows) => '<w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:insideV w:val="nil"/></w:tblBorders>' +
-      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0420" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
-      '<w:tblGrid>' + cols.map((x) => '<w:gridCol w:w="' + x + '"/>').join('') + '</w:tblGrid>' +
-      '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' + head.map((h, i) => cell(cols[i], para(run(h, { b: true, c: INK2, sz: 14, sp: 10 }), { jc: i === 0 && h === 'S.NO' ? 'center' : 'left' }), { fill: FOG, border: true, v: 'bottom' })).join('') + '</w:tr>' + rows.join('') + '</w:tbl>';
-    const jobRow = (j, n) => {
-      const st = jobStatus91(j, t0), T = D.tasks.get(keyOf(j)) || [], last = hoLast911(j), w = waitOf911(j), f = followState(j, t0);
-      const where = para((st.hold ? run('On hold', { b: true, c: RED }) + run(' · ', { c: MUTE }) : '') + run(st.where, { b: true, c: NAVY }) + (st.eta ? run(' · ', { c: MUTE }) + run(st.eta, { b: true, c: NAVY }) : '')) + (st.rest.length ? para(run(st.rest.join(' · '), { c: INK2, sz: 16 }), { before: 30 }) : '');
-      const todo = T.length ? T.slice(0, 5).map((x, i) => para(run(x.what, { b: true, c: x.level === 'urgent' ? RED : AMBER, sz: 16 }) + run(' · ' + x.when, { c: INK2, sz: 16 }), { before: i ? 30 : 0 })).join('')
-        : (j.next && j.next.text ? para(run(j.next.text, { c: INK2 })) : para(run('—', { c: MUTE })));
-      const fu = (last ? para(run('“' + last[2] + '”', { i: true, c: INK })) + para(run((last[1] === state.user && me ? nice(owner) : nice(last[1])) + ' · ' + dayTxt911(last[0]), { c: MUTE, sz: 15 }), { before: 20 }) : para(run(lastCheckText(f, t0), { c: MUTE })))
-        + (w ? para(run('WAITING ON ' + upq(w[0]), { b: true, c: NAVY, sz: 15, sp: 6 }) + run((waitDays911(w) ? ' · ' + waitDays911(w) + (waitDays911(w) === 1 ? ' DAY' : ' DAYS') : ' · TODAY'), { c: NAVY, sz: 15 }), { before: 40 }) : '')
-        + para(run('Follow-up ' + f.label.toLowerCase(), { c: MUTE, sz: 15 }), { before: 20 });
-      const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—') + (j.fpod && canHaul928(j) ? ' → ' + portName91(j.fpod) : '');
-      return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
-        cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
-        cell(COLS[2], para(run(j.customer || '—')) + (briefOf911(j.customer) ? para(run('BRIEFING AT THE END', { b: true, c: '0E7C7B', sz: 13, sp: 6 }), { before: 30 }) : '')) +
-        cell(COLS[3], para(run(route, { c: INK2 })) + (String(j.vendor || '').trim() ? para(run(String(j.vendor).trim().toUpperCase(), { b: true, c: MUTE, sz: 14, sp: 6 }), { before: 20 }) : '')) +
-        cell(COLS[4], where) + cell(COLS[5], todo) + cell(COLS[6], fu) + '</w:tr>';
-    };
-    const head = ['S.NO', 'JOB NO.', 'CUSTOMER', 'ROUTE · LINE', 'WHERE IT STANDS', 'TO DO', 'LAST FOLLOW-UP'];
-    const day = t0.getDate() + ' ' + MON91[t0.getMonth()] + ' ' + t0.getFullYear();
-    const forTxt = c ? (me ? 'For ' + nice(c.cover) : 'From ' + nice(c.owner)) + ' · ' + covRange98(c) + (c.status === 'ASKED' ? ' (not accepted yet)' : '') : '';
-    let body = para(run(D.jobs.length + (D.jobs.length === 1 ? ' active job' : ' active jobs') + ' of ' + nice(owner), { b: true, sz: 20 }) + (forTxt ? run('   ·   ' + forTxt, { c: MUTE, sz: 18 }) : '') +
-      run('   ·   ' + D.needN + ' to do in the next 3 days   ·   ' + D.waiting + ' waiting on someone', { c: MUTE, sz: 18 }), { after: 60 });
-    let n = 0;
-    D.groups.forEach((g, gi) => {
-      body += para(run(g[1].charAt(0) + g[1].slice(1).toLowerCase().replace(/ — next 3 days/, ' — next 3 days'), { b: true, c: g[0] === 'need' ? RED : NAVY, sz: 24 }) + run('   ' + g[2].length + (g[2].length === 1 ? ' job' : ' jobs'), { c: MUTE, sz: 17 }), { keep: true, before: gi ? 360 : 240, after: 100 }) +
-        tbl(COLS, head, g[2].map((j) => jobRow(j, ++n)));
-    });
-    if (D.custs.length) {
-      const BC = [3300, 6838, 5000];
-      body += para(run('Customer briefings', { b: true, c: NAVY, sz: 24 }) + run('   ' + D.custs.length, { c: MUTE, sz: 17 }), { keep: true, before: 360, after: 100 }) +
-        tbl(BC, ['CUSTOMER', 'REQUIREMENTS', 'CONTACTS'], D.custs.map((k) => { const b = briefOf911(k);
-          return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + cell(BC[0], para(run(k, { b: true })) + para(run('Edited by ' + nice(b.by) + (b.at ? ' · ' + dayTxt911(b.at) : ''), { c: MUTE, sz: 15 }), { before: 30 })) +
-            cell(BC[1], b.req.length ? b.req.map((r, i) => para(run('•  ' + r, { c: INK }), { before: i ? 40 : 0 })).join('') : para(run('—', { c: MUTE }))) +
-            cell(BC[2], b.ct.length ? b.ct.map((x, i) => para(run(x[0] || 'Contact', { b: true }) + (x[1] ? run(' · ' + x[1], { c: INK2 }) : '') + run('   ' + x[2], { c: NAVY }), { before: i ? 40 : 0 })).join('') : para(run('—', { c: MUTE }))) + '</w:tr>'; }));
-    }
-    const logo = await costLogo(), sz = logo ? XL.pngSize(logo) : null;
-    const files = docXml911({ W, title: 'HAND-OVER', sub: (nice(owner) + ' · ' + day).toUpperCase() + (c ? ' · ' + (me ? 'FOR ' + c.cover : 'COVERED BY ' + c.cover) : ''), foot: 'ETHIX · Hand-over · ' + nice(owner) + ' · ' + day, body, logo, sz, docTitle: 'ETHIX hand-over ' + nice(owner) + ' ' + day });
-    try {
-      const blob = XL.zip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      const name = 'ETHIX_Hand-over_' + nice(owner).replace(/\s+/g, '-') + '_' + day.replace(/ /g, '-') + '.docx';
-      const url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
-      toast('Word file ready · ' + name);
-    } catch (e) { toast('The Word file could not be made: ' + e.message, { error: true }); }
-  }
 
   // ================================================================ wiring
-  function initV2911() {
-    // ---- hover cards (laptop): pointing opens after a moment, leaving closes; a click keeps it open. Phone: a tap.
-    const hoverable = () => usePop() && window.matchMedia && window.matchMedia('(hover: hover)').matches;
-    let hT = 0, hOpenT = 0, hWas = null;
-    const kinds = [
-      ['[data-brief911]', (el, pin) => openBrief911(el, pin), () => bfOpen911(), () => state.brief911],
-      ['[data-hol911]', (el, pin) => { const render = holCard911(el.dataset.hol911); keepFocus911(() => openPop(el, holKick911(el.dataset.hol911), render), pin); state.hol911p = { port: el.dataset.hol911, render, pinned: !!pin }; },
-        () => !!(state.overlay === 'pop' && state.hol911p && popRender === state.hol911p.render), () => state.hol911p]
-    ];
-    const kindOf = (el) => kinds.find((k) => el && el.closest && el.closest(k[0]));
-    const same = (k, el) => { const s = k[3](); if (!s) return false; const a = el.closest(k[0]); return k[0] === '[data-brief911]' ? s.no === a.dataset.brief911 : s.port === a.dataset.hol911; };
-    document.addEventListener('mouseover', (e) => {
-      if (!hoverable()) return;
-      if (e.target.closest && e.target.closest('#pop')) { clearTimeout(hT); return; }
-      const k = kindOf(e.target); if (!k) return;
-      clearTimeout(hT);
-      const el = e.target.closest(k[0]);
-      if (k[2]() && same(k, el)) return;
-      clearTimeout(hOpenT);
-      hOpenT = setTimeout(() => { if (el.matches(':hover') && !(state.overlay && state.overlay !== 'pop')) k[1](el, false); }, 220);
-    }, true);
-    document.addEventListener('mouseout', (e) => {
-      if (!hoverable()) return;
-      const k = kinds.find((x) => x[2]()); if (!k || k[3]().pinned) return;
-      const to = e.relatedTarget;
-      if (to && to.closest && (to.closest('#pop') || to.closest(k[0]))) return;
-      clearTimeout(hOpenT);
-      hT = setTimeout(() => { if (k[2]() && !k[3]().pinned && !$('#pop').matches(':hover')) closeOverlays(); }, 280);
-    }, true);
-    // the click: open and keep open — or, when it is already kept open, close (the tap outside closes it before the click)
-    window.addEventListener('pointerdown', (e) => {
-      const k = kindOf(e.target); hWas = null;
-      if (!k) return;
-      const el = e.target.closest(k[0]);
-      if (k[2]() && same(k, el)) { hWas = k[3]().pinned ? 'pinned' : 'hover'; if (hWas === 'hover') e.stopPropagation(); }
-    }, true);
-    document.addEventListener('click', (e) => {
-      const k = kindOf(e.target);
-      if (k) {
-        e.preventDefault(); e.stopPropagation(); clearTimeout(hOpenT); clearTimeout(hT);
-        const el = e.target.closest(k[0]);
-        if (hWas === 'pinned') { hWas = null; if (k[2]()) closeOverlays(); return; }
-        if (hWas === 'hover' && k[2]()) { k[3]().pinned = true; hWas = null; return; }
-        hWas = null;
-        k[1](el, true);
-        return;
-      }
-      const be = e.target.closest('[data-brief-edit911]'); if (be) { e.preventDefault(); briefEdit911(be.dataset.briefEdit911); return; }
-      const ac = e.target.closest('[data-bf-addct911]'); if (ac) { const F = briefCollect911(); if (F && F.ct.length < 6) { F.ct.push(['', '', '']); briefRedraw911(); const i = $('#bfN' + (F.ct.length - 1)); if (i) i.focus(); } return; }
-      const rm = e.target.closest('[data-bf-rm911]'); if (rm) { const F = briefCollect911(); if (F) { F.ct.splice(+rm.dataset.bfRm911, 1); if (!F.ct.length) F.ct.push(['', '', '']); briefRedraw911(); } return; }
-      const tag = e.target.closest('[data-wait911]'); if (tag) { e.preventDefault(); e.stopPropagation(); rmkOpen99(tag, tag.dataset.wait911, { add: false }); return; }
-      const ws = e.target.closest('[data-wo-set911]'); if (ws) { const no = ws.closest('[data-wo911]').dataset.wo911, cur = waitOf911(findJob(no)); if (!cur || upq(cur[0]) !== ws.dataset.woSet911) waitSet911(no, ws.dataset.woSet911); return; }
-      if (e.target.closest('[data-wo-clear911]')) { waitSet911(e.target.closest('[data-wo911]').dataset.wo911, ''); return; }
-      if (e.target.closest('[data-wo-add911]')) { state.woAdd911 = e.target.closest('[data-wo911]').dataset.wo911; refreshOverlay(); const i = $('#woName911'); if (i) i.focus(); return; }
-      if (e.target.closest('[data-wo-cancel911]')) { state.woAdd911 = null; refreshOverlay(); return; }
-      const wf = e.target.closest('[data-wf911]'); if (wf) { state.wf911 = state.wf911 === wf.dataset.wf911 ? '' : wf.dataset.wf911; rerender(); return; }
-      const fu = e.target.closest('[data-ft-use911]'); if (fu) { const i = $('[name="lineFree"]'); if (i) { i.value = fu.dataset.ftUse911; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); } return; }
-      const hw = e.target.closest('[data-ho-word911]'); if (hw) { hoWord911(hw.dataset.hoWord911); return; }
-      const nt = e.target.closest('[data-tab911]'); if (nt && nt.dataset.job) { const j = findJob(nt.dataset.job); if (j) state.voyageTab[j.jobNo] = nt.dataset.tab911; }
-    }, true);
-    document.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-hol911]')) { e.preventDefault(); e.target.click(); }
-    });
-    document.addEventListener('submit', (e) => {
-      if (e.target.closest('#briefForm911')) { e.preventDefault(); e.stopPropagation(); briefSave911(); return; }
-      const wn = e.target.closest('[data-wo-new911]');
-      if (wn) { e.preventDefault(); e.stopPropagation(); const v = (($('#woName911') || {}).value || '').replace(/\s+/g, ' ').trim(); const no = wn.closest('[data-wo911]').dataset.wo911; if (v) waitSet911(no, v); else { const i = $('#woName911'); if (i) i.focus(); } }
-    }, true);
-    document.addEventListener('input', (e) => {
-      const n = e.target.name;
-      if (!e.target.closest('#jobForm, #editForm')) return;
-      if (n === 'lineFree') { e.target.dataset.auto911 = ''; freeRun911(); }
-      else if (n === 'customer' || n === 'vendor' || n === 'type') freeRun911();
-    }, true);
-    document.addEventListener('change', (e) => { if (e.target.closest('#jobForm, #editForm') && ['type', 'customer', 'vendor'].includes(e.target.name)) freeRun911(); }, true);
-    const body = $('#drawerBody');
-    if (body && window.MutationObserver) new MutationObserver(() => freeWire911()).observe(body, { childList: true });
-  }
 
   // ================================================================ v2.9.12 — Amal's list of 6 Nov 2026 (Chambikko)
   //  1 every reminder always shown — after NEXT TWO WEEKS each later day has its own heading (the count = the list)
@@ -7580,7 +6642,6 @@
   const CHIP912 = { all: 'All', sail: 'Sailing', arr: 'Arriving', cut: 'Cutoffs', free: 'Free time' };
   const LEG912 = { sail: 'Sailing', arr: 'Arriving', cut: 'Cutoff', free: 'Free time ends' };
   const cutTime912 = (raw) => { const m = String(raw || '').match(/\b(\d{1,2}):(\d{2})\b/); return m ? ' ' + m[1].padStart(2, '0') + ':' + m[2] : ''; };
-  // calEvents912 — v2.9.13 version further down (done cutoffs too)
   // UAE public holidays: the whole HOLIDAYS tab (v2.9.12 Code.gs), else the six weeks every app has
   function holAE912(iso) {
     const all = state.holAE912;
@@ -7599,8 +6660,6 @@
     C.y = d.getFullYear(); C.m = d.getMonth();
     C.sel = (t0.getFullYear() === C.y && t0.getMonth() === C.m) ? isoOf(t0) : isoOf(d);
   }
-  // calDayList912 — v2.9.13 version further down (Open / Done ✓ / Missed)
-  // calHtml912 — v2.9.13 version further down (dot = open, ring = done)
   function calPaint912(keepFocus) {
     const box = $('#cal912 .c912-cal'); if (!box) return;
     const fa = document.activeElement, wasDay = fa && fa.closest && fa.closest('.c912-grid'), wasEl = fa && fa.closest && fa.closest('#cal912') ? (fa.dataset.c912F ? '[data-c912-f="' + fa.dataset.c912F + '"]' : fa.dataset.c912Mo ? '[data-c912-mo="' + fa.dataset.c912Mo + '"]' : fa.hasAttribute('data-c912-today') ? '[data-c912-today]' : '') : '';
@@ -7629,53 +6688,6 @@
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setTimeout(() => ov.remove(), reduce ? 0 : 220);
     if (!quiet && back && document.body.contains(back)) back.focus({ preventScroll: true });
-  }
-  function initCal912() {
-    document.addEventListener('click', (e) => {
-      const ob = e.target.closest('[data-act="cal912"]'); if (ob) { openCal912(ob); return; }
-      const ov = e.target.closest('.c912-ov'); if (!ov || !ov.id) return;
-      const C = cal912();
-      if (e.target === ov || e.target.closest('[data-c912-close]')) { closeCal912(); return; }
-      const jb = e.target.closest('[data-c912-job]'); if (jb) { closeCal912(true); openJob(jb.dataset.c912Job); return; }
-      const dy = e.target.closest('[data-c912-day]');
-      if (dy) { const iso = dy.dataset.c912Day, d = parseDate(iso); if (d && d.getMonth() !== C.m) calPick912(iso); else C.sel = iso; calPaint912(true); return; }
-      const mo = e.target.closest('[data-c912-mo]'); if (mo) { calMonth912(+mo.dataset.c912Mo); calPaint912(); return; }
-      if (e.target.closest('[data-c912-today]')) { calPick912(isoOf(today0())); calPaint912(); return; }
-      const fc = e.target.closest('[data-c912-f]'); if (fc) { C.f = fc.dataset.c912F; calPaint912(); return; }
-    });
-    // keyboard: Esc closes · arrows move the day · Page Up / Down the month · T today · Tab stays inside
-    document.addEventListener('keydown', (e) => {
-      const ov = $('#cal912'); if (!ov) return;
-      const C = cal912(), k = e.key;
-      if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeCal912(); return; }
-      if (k === 'Tab') {
-        const f = $$('#cal912 button:not([tabindex="-1"]), #cal912 .c912-d.is-sel').filter((x) => x.offsetParent !== null);
-        if (!f.length) return;
-        const i = f.indexOf(document.activeElement);
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i === -1)) { e.preventDefault(); f[0].focus(); }
-        return;
-      }
-      const inGrid = document.activeElement && document.activeElement.closest && document.activeElement.closest('.c912-grid');
-      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[k];
-      if (step && inGrid) { e.preventDefault(); calPick912(isoOf(addDays(parseDate(C.sel) || today0(), step))); calPaint912(true); return; }
-      if (k === 'PageUp' || k === 'PageDown') { e.preventDefault(); calMonth912(k === 'PageUp' ? -1 : 1); calPaint912(true); return; }
-      if ((k === 't' || k === 'T') && !e.metaKey && !e.ctrlKey) { calPick912(isoOf(today0())); calPaint912(true); }
-    }, true);
-    // phone: swipe the month sideways, pull the sheet down to close
-    let sx = 0, sy = 0, where = '';
-    document.addEventListener('touchstart', (e) => {
-      if (!$('#cal912') || !e.target.closest('#cal912')) { where = ''; return; }
-      const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
-      where = e.target.closest('.c912-grid') ? 'grid' : e.target.closest('[data-c912-grab], .c912-mh') ? 'grab' : '';
-    }, { passive: true });
-    document.addEventListener('touchend', (e) => {
-      if (!where || !$('#cal912')) return;
-      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (where === 'grid' && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) { calMonth912(dx < 0 ? 1 : -1); calPaint912(); }
-      else if (where === 'grab' && dy > 80 && Math.abs(dy) > Math.abs(dx)) closeCal912();
-      where = '';
-    }, { passive: true });
-    window.addEventListener('hashchange', () => closeCal912(true));
   }
 
   // ---------------------------------------------------------------- 3 · MISSING INFO (top of MY DAY)
@@ -7826,44 +6838,7 @@
     $$('.ct-row').forEach((r) => { if (lines.some((l) => l.id === r.dataset.line)) r.classList.add('is-new912'); });
     toast(lines.length + (lines.length === 1 ? ' charge' : ' charges') + ' copied from ' + src + ' · not saved yet', { action: { label: 'Undo', fn: () => { const C2 = costFor(j.jobNo); if (!C2 || !C2.draft) return; C2.draft.lines = before; C2.dirty = wasDirty; rerender(); } } });
   }
-  function initCopy912() {
-    $('#view').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-act="cost-copy912"]'); if (!b) return;
-      const r = state.route; if (!r || r.name !== 'costjob') return;
-      const j = findJob(r.jobNo), C = j && costFor(j.jobNo); if (!C || !C.draft || !costCanEdit(j, C.data)) return;
-      cpOpen912(b, j);
-    });
-    const onPop = (e) => {
-      if (!state.cp912) return;
-      const r = state.route, j = r && r.name === 'costjob' ? findJob(r.jobNo) : null; if (!j) return;
-      const pk = e.target.closest('[data-cp912]'); if (pk) { e.stopPropagation(); cpPick912(j, pk.dataset.cp912); return; }
-      if (e.target.closest('[data-cp912-back]')) { e.stopPropagation(); const P = cp912(); P.step = 'pick'; P.data = null; refreshOverlay(); const q = $('#cp912Q'); if (q && !isTouch()) q.focus(); return; }
-      const md = e.target.closest('[data-cp912-mode]'); if (md) { e.stopPropagation(); cp912().mode = md.dataset.cp912Mode; refreshOverlay(); return; }
-      if (e.target.closest('[data-cp912-use]')) { e.stopPropagation(); cpUse912(j); }
-    };
-    $('#pop').addEventListener('click', onPop, true);
-    $('#drawerBody').addEventListener('click', onPop, true);
-    const onInput = (e) => {
-      if (!e.target || e.target.id !== 'cp912Q' || !state.cp912) return;
-      const r = state.route, j = r && r.name === 'costjob' ? findJob(r.jobNo) : null; if (!j) return;
-      state.cp912.q = e.target.value; const L = $('#cp912List'); if (L) L.innerHTML = cpList912(j);
-    };
-    $('#pop').addEventListener('input', onInput);
-    $('#drawerBody').addEventListener('input', onInput);
-    const onKey = (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'cp912Q') { e.preventDefault(); const f = $('#cp912List [data-cp912]'); if (f) f.click(); } };
-    $('#pop').addEventListener('keydown', onKey);
-    $('#drawerBody').addEventListener('keydown', onKey);
-  }
 
-  function applyBoot912(boot) { if (boot && Array.isArray(boot.holAE)) state.holAE912 = boot.holAE; }
-  function initV2912() {
-    initCal912();
-    initCopy912();
-    $('#view').addEventListener('click', (e) => {
-      const f = e.target.closest('[data-mi912-fill]'); if (f) { e.stopPropagation(); fill912(f.dataset.mi912Fill, f.dataset.mi912F); return; }
-      if (e.target.closest('[data-mi912-more]')) { e.stopPropagation(); state.mi912All = !state.mi912All; rerender(); }
-    }, true);
-  }
 
   // ==================================================================== v2.9.13 — admin and safety (6 Nov 2026)
   // 5 System health · 6 the yearly archive · 7 the problem log · 8 customer names tidy-up (admin) · 9 calendar cutoffs open / done
@@ -7915,13 +6890,6 @@
     if (d) { P913.down = null; if (!d.quiet) p913Push({ t: d.t, fn: d.fn, job: d.job, what: (d.slow ? 'No answer from Google in time' : 'No connection') + ' — worked again after ' + dur913(Date.now() - d.t) }); }
     if (P913.q.length) setTimeout(p913Flush, fn === 'ethixSignIn' ? 4000 : 600);
   }
-  const call0913 = api.call;
-  api.call = async function (fn, args = [], opts = {}) {
-    let r;
-    try { r = await call0913.call(this, fn, args, opts); } catch (e) { p913Fail(fn, args, e); throw e; }
-    if (fn !== 'ethixLogProblem') p913Ok(fn);
-    return r;
-  };
   function p913Err(msg, where) {
     msg = String(msg || '').replace(/^Uncaught\s+/, '').replace(/^(Error|TypeError|ReferenceError|RangeError|SyntaxError):\s*/, '');
     if (P913.errs >= 3 || !msg || P913.seen[msg] || /ResizeObserver|^Script error/i.test(msg)) return;
@@ -8136,45 +7104,6 @@
     catch (e) { N.data.groups = was; rerender(); if (e.kind !== 'auth') toast(e.message, { error: true }); }
   }
 
-  function initV2913() {
-    document.addEventListener('click', (e) => {
-      if (!isAdmin()) return;
-      const h = e.target.closest('[data-h913]');
-      if (h) {
-        const a = h.dataset.h913, H = h913();
-        if (a === 'refresh') loadHealth913(true);
-        else if (a === 'tabs') { H.all = !H.all; rerender(); }
-        else if (a === 'more') { H.more = true; rerender(); }
-        else if (a === 'copy') { const t = copyText913(); (async () => { let ok = false; try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); ok = true; } } catch (x) { ok = false; }
-          if (!ok) { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;'; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (x) { ok = false; } ta.remove(); }
-          toast(ok ? 'Copied — paste it to Claude' : 'Could not copy', ok ? {} : { error: true }); })(); }
-        else if (a === 'det') openPop(h, 'PROBLEM', () => detPop913(+h.dataset.i));
-        else if (a === 'arch') openPop(h, 'YEARLY ARCHIVE', archPop913);
-        else if (a === 'arch-go') runArch913();
-        return;
-      }
-      const N = nm913(), t = e.target;
-      const tab = t.closest('[data-n913-tab]'); if (tab) { N.tab = tab.dataset.n913Tab; rerender(); return; }
-      const op = t.closest('[data-n913-open]'); if (op) { N.open[op.dataset.n913Open] = true; rerender(); const i = $('[data-n913-g="' + op.dataset.n913Open + '"] .nm913-o'); if (i) i.focus(); return; }
-      const pk = t.closest('[data-n913-pick]');
-      if (pk && N.data) {
-        const g = N.data.groups.find((x) => x.key === pk.dataset.n913Pick); if (!g || N.busy) return;
-        N.pick[g.key] = g.names[+pk.dataset.i].name; delete N.keep[g.key]; rerender();
-        const b = $('[data-n913-g="' + g.key + '"] .nm913-o.is-on'); if (b) b.focus(); return;
-      }
-      const go = t.closest('[data-n913-go]'); if (go) { mergeNames913(go.dataset.n913Go); return; }
-      const no = t.closest('[data-n913-not]'); if (no) { notSame913(no.dataset.n913Not); return; }
-      if (t.closest('[data-n913-reload]')) { N.err = ''; loadNames913(); rerender(); }
-    });
-    document.addEventListener('input', (e) => {
-      const f = e.target.closest && e.target.closest('[data-n913-keep]'); if (!f || !isAdmin()) return;
-      const N = nm913(), k = f.dataset.n913Keep, v = f.value.toUpperCase();
-      if (f.value !== v) { const p = f.selectionStart; f.value = v; try { f.setSelectionRange(p, p); } catch (x) { /* ignore */ } }
-      N.keep[k] = v;
-      $$('[data-n913-g="' + k + '"] .nm913-o').forEach((o) => { const on = o.querySelector('b').textContent === v.replace(/\s+/g, ' ').trim(); o.classList.toggle('is-on', on); o.setAttribute('aria-checked', on); });
-    });
-    document.addEventListener('keydown', (e) => { const f = e.target.closest && e.target.closest('[data-n913-keep]'); if (f && e.key === 'Enter') { e.preventDefault(); mergeNames913(f.dataset.n913Keep); } });
-  }
 
   // -------------------------------------------------------------------- 6 · a job in the yearly archive: read-only, marked
   const arch913Tag = (j) => (j && j.closed && j.closed.arch ? '<span class="arch913" title="In the yearly archive — read-only">' + icon('arch913', 12) + esc(j.closed.arch) + '</span>' : '');
@@ -8291,15 +7220,11 @@
     return { k: fix(h.k, HK914), t: fix(h.t, HT914), h: (Array.isArray(h.h) ? h.h : []).filter((x, i, s) => (HK914.includes(x) || HT914.includes(x)) && s.indexOf(x) === i) };
   }
   const homeKey914 = (H) => JSON.stringify({ k: H.k, t: H.t, h: H.h });
-  function applyBoot914(boot) {
-    if (!H914.on && !H914.timer) { H914.home = boot.home914 || null; H914.savedKey = homeKey914(home914()); }
-  }
   const ctl914 = (id, hid) => '<span class="a914-ctl"><button type="button" class="a914-eye' + (hid ? ' is-on' : '') + '" data-a914-eye="' + id + '" aria-pressed="' + hid + '" aria-label="' + (hid ? 'Show ' : 'Hide ') + esc(hName914(id)) + '" title="' + (hid ? 'Hidden — show it' : 'Hide') + '">' + icon('eye914', 15) + '</button>' +
     '<button type="button" class="a914-grip" data-a914-grip="' + id + '" aria-label="Move ' + esc(hName914(id)) + ' — drag it, or use the arrow keys" title="Drag to move">' + icon('grip914', 16) + '</button></span>';
   // the five counters (v2.9.1) in this person's order; hidden ones only in Arrange mode
   function kpiTiles91(m, anim) {
-    const t0 = today0(), wk = addDays(t0, 6), H = home914(), on = H914.on;
-    const holdSoon = m.hold.filter((j) => j.etd && j.etd >= t0 && j.etd <= wk).length;
+    const H = home914(), on = H914.on;
     const D = {
       active: ['ACTIVE JOBS', m.active.length, m.atSea.length + ' at sea now', false],
       costing: ['COSTING DUE', m.costingDue.length, m.costing.length ? 'of ' + m.costing.length + ' pending' : 'nothing pending', false],   // v2.9.9: what is due now
@@ -8458,59 +7383,7 @@
     e.preventDefault();
     a914Place(D); a914Hit(D); a914Edge(D);
   }
-  function initArrange914() {
-    document.addEventListener('pointerdown', (e) => {
-      const g = e.target.closest && e.target.closest('[data-a914-grip]');
-      if (!g || !H914.on || H914.drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      const el = g.closest('[data-h914]'); if (!el) return;
-      e.preventDefault();
-      const r = el.getBoundingClientRect();
-      H914.drag = { id: el.dataset.h914, el, grp: HK914.includes(el.dataset.h914) ? 'k' : 't', pid: e.pointerId, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, ox: e.clientX - r.left, oy: e.clientY - r.top, live: false, last: null };
-      window.addEventListener('pointermove', a914PMove, { passive: false }); window.addEventListener('pointerup', a914End); window.addEventListener('pointercancel', a914End);
-    });
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest && e.target.closest('[data-a914]');
-      if (a) {
-        const k = a.dataset.a914;
-        if (k === 'on') { arrange914(true); return; }
-        if (k === 'done') { arrange914(false); return; }
-        if (k === 'reset') {
-          const was = H914.home;
-          H914.home = null; rerender(); a914Dirty();
-          toast('Home is back to the standard layout', { action: { label: 'Undo', fn: () => { H914.home = was; rerender(); a914Dirty(); } } });
-        }
-        return;
-      }
-      const eye = e.target.closest && e.target.closest('[data-a914-eye]');
-      if (eye && H914.on) {
-        const id = eye.dataset.a914Eye, H = home914(), i = H.h.indexOf(id), hid = i < 0;
-        if (hid) H.h.push(id); else H.h.splice(i, 1);
-        H914.home = H;
-        const el = eye.closest('[data-h914]'); if (el) el.classList.toggle('is-hid914', hid);
-        eye.classList.toggle('is-on', hid); eye.setAttribute('aria-pressed', hid);
-        eye.setAttribute('aria-label', (hid ? 'Show ' : 'Hide ') + hName914(id)); eye.title = hid ? 'Hidden — show it' : 'Hide';
-        a914Dirty();
-      }
-    });
-    document.addEventListener('keydown', (e) => {
-      if (!H914.on) return;
-      const g = e.target.closest && e.target.closest('[data-a914-grip]');
-      if (g && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
-        e.preventDefault();
-        const id = g.dataset.a914Grip, H = home914(), arr = HK914.includes(id) ? H.k : H.t;
-        a914Move(id, arr.indexOf(id) + (/Left|Up/.test(e.key) ? -1 : 1));
-        g.focus({ preventScroll: true });
-        return;
-      }
-      if (e.key === 'Escape' && !H914.drag && !state.overlay) { e.preventDefault(); arrange914(false); }
-    });
-    window.addEventListener('hashchange', () => { if (H914.on && !/^#\/(home)?$/.test(location.hash || '#/')) arrange914(false); });
-  }
 
-  function initV2914() {
-    initArrange914();
-    try { ['ethix.v2.pk914', 'ethix.v2.pk914no'].forEach((k) => localStorage.removeItem(k)); sessionStorage.removeItem('ethix.pk914out'); } catch (e) { /* private mode */ }   // v2.9.16: Face ID removed
-  }
 
   // ==================================================================== v2.9.15 / v2.9.16 — Document reader (Customer Service)
   // Drop invoices / packing lists (PDF, scan, phone photo, several at once). Pages become pictures here (pdf.js, on this
@@ -8759,7 +7632,6 @@
         if (m && !/TOTAL/i.test(m[1]) && T.total === null && Math.abs(n(m[2]) * n(m[3]) - n(m[4])) <= Math.max(0.02, n(m[4]) * 0.0006)) { res.lines.push({ hs: '', desc: m[1].trim(), origin: '', qty: n(m[2]), unit, value: n(m[4]), sure: true }); return; }
         if (!res.lines.length) return;
         const t = s.match(/^(.*?)[\s:=})\]-]*(?:USD|US\$|\$)?\s*(\d[\d,]*\.\d{2})$/); if (!t) return;
-        const sum = res.lines.reduce((a, x) => a + x.value, 0);
         if (/SUB[- ]?TOTAL/i.test(t[1]) || (T.goods === null && T.total === null && !/[A-Za-z]{3}/.test(t[1]))) T.goods = n(t[2]);   // the numbers under the rows
         else if (/^(GRAND\s+|NET\s+)?TOTAL\b/i.test(t[1])) T.total = n(t[2]);
         else if (/FREIGHT|INSURANCE|DISCOUNT|\bVAT\b/i.test(t[1])) { if (T.total !== null && T.goods === null) { T.goods = T.total; T.total = null; } T.charges.push({ what: t[1].replace(/[^A-Za-z ]/g, ' ').replace(/\s+/g, ' ').trim(), n: n(t[2]) }); }
@@ -9703,12 +8575,6 @@
     const T = pages.map(blTx919).join('\n'), U = T.toUpperCase(), rows = blRows919(T);
     const cells = U.split('\n').flatMap((l) => l.trim().split(/\s{3,}/)).map((c) => c.trim()).filter((c) => c.length >= 3 && c.length <= 90);
     return { pages, T, U, N: blNorm919(T), tok: new Set(U.split(/[^A-Z0-9]+/).filter(Boolean)), cells, keys: new Set(blWords920(T).map((x) => x.k)), rows, cns: [...new Set([...rows.keys(), ...blCns919(U)])], hs: blHs919(U), pk: blPk919(U, rows), w: blWts919(T) };
-  }
-  function blHas919(D, line) {   // is this line on the BL? word for word, or every word of it (the BL wraps lines its own way)
-    const n = blNorm919(line); if (!n) return true;
-    if (D.N.includes(n)) return true;
-    const w = line.toUpperCase().split(/[^A-Z0-9]+/).filter((x) => x.length >= 2);
-    return w.length > 0 && w.every((x) => D.tok.has(x));
   }
   function blNear919(D, line) {   // the BL's closest line (for "the BL has …")
     const n = line.toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); let best = null;
@@ -10672,58 +9538,819 @@
   // v2.9.16: Face ID / fingerprint unlock is gone — older HISTORY rows that mention it still read well
   const pkOldWords916 = (s) => String(s || '').toLowerCase().replace(/face id \/ touch id|face id|touch id|windows hello|iphone|ipad|android|windows|mac\b/g, (w) => ({ 'face id / touch id': 'Face ID / Touch ID', 'face id': 'Face ID', 'touch id': 'Touch ID', 'windows hello': 'Windows Hello', iphone: 'iPhone', ipad: 'iPad', android: 'Android', windows: 'Windows', mac: 'Mac' })[w] || w);
 
-  function initV2915() {
-    const inp = document.createElement('input');
-    inp.type = 'file'; inp.multiple = true; inp.accept = 'application/pdf,.pdf,image/*,.xls,.xlsx,.xlsm,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv'; inp.id = 'rd915In'; inp.hidden = true; inp.setAttribute('aria-hidden', 'true');
-    inp.addEventListener('change', () => { rdAdd915(inp.files); inp.value = ''; });
-    document.body.appendChild(inp);
-    const onPage = () => state.signedIn && state.route && state.route.name === 'reader';
-    document.addEventListener('click', (e) => {
-      const b = e.target.closest && e.target.closest('[data-rd915]'); if (!b || !onPage()) return;
-      const a = b.dataset.rd915, M = RD.M || rdMerge915();
-      if (a === 'pick') inp.click();
-      else if (a === 'read') rdRead915('groq');
-      else if (a === 'smart') rdRead915('smart');
-      else if (a === 'gaps') rdRead915('gaps');
-      else if (a === 'pg') rdTick916(b.dataset.p);
-      else if (a === 'tab') { RD.tab = b.dataset.t; RD.tabSet = true; rerender(); const t = $('.rd915-tab.is-on'); if (t) t.focus({ preventScroll: true }); }
-      else if (a === 'rm') { RD.files = RD.files.filter((f) => String(f.id) !== b.dataset.f); RD.msg = null; rerender(); }
-      else if (a === 'clear') { rd915Clear(); rerender(); }
-      else if (a === 'cp') { const f = M.F[b.dataset.k] || M.cards.find((c) => c.k === b.dataset.k); if (f && f.v) rdCopy915(f.v, b); }
-      else if (a === 'line') { const l = M.lines[+b.dataset.i]; if (l) rdCopy915(rdLineText915(l, M.cur), b); }
-      else if (a === 'page') { const x = M.text[+b.dataset.i]; if (x) rdCopy915(x.text, b); }
-      else if (a === 'dt') { const v = dtFlat917(RD.D || dtBuild917(M), b.dataset.k); if (v) rdCopy915(v, b); }   // v2.9.17: FOR DUBAI TRADE
-      else if (a === 'dtv') { if (b.dataset.v) rdCopy915(b.dataset.v, b); }
-      else if (a === 'dtl') { const x = (RD.D || dtBuild917(M)).lines.flatMap((g) => g.items)[+b.dataset.i]; if (x) rdCopy915(dtLineText917(x), b); }
-      else if (a === 'blp') { RD.paste = true; rerender(); const t = $('#bl919Si'); if (t) t.focus(); }   // v2.9.19: BL CHECK
-      else if (a === 'blx') { RD.paste = false; rerender(); }
-      else if (a === 'blok' || a === 'blun' || a === 'blck' || a === 'blsw') blAct921(a, b);   // v2.9.21: Not a problem · Undo · Show what was checked · Swap
-      else if (a === 'blu') { const t = $('#bl919Si'); if (blPaste919(t && t.value)) { RD.paste = false; RD.tab = 'bl'; RD.tabSet = true; rerender(); toast('SI added — checking the BL against it.'); } else { toast('Paste the SI text first.'); if (t) t.focus(); } }
-      else if (a === 'all') {
-        const t = RD.tab === 'bl' ? (RD.BL || blBuild919(M)).text || '' : RD.tab === 'boe' ? dtAllText917(RD.D || dtBuild917(M)) : RD.tab === 'text' ? M.text.map((x) => '— ' + x.kind.toUpperCase() + ' · ' + x.p.f.name + ' · p' + x.p.n + ' —\n' + x.text).join('\n\n') : rdSiText915(M);
-        if (t) rdCopy915(t, b);
-      }
-    });
-    document.addEventListener('keydown', (e) => {   // the tabs: arrow keys move between them
-      if (!onPage() || !e.target.classList || !e.target.classList.contains('rd915-tab') || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
-      const ids = ['si', 'boe', 'bl', 'text'], i = ids.indexOf(RD.tab);
-      RD.tab = ids[(i + (e.key === 'ArrowRight' ? 1 : 3)) % 4]; RD.tabSet = true; rerender(); e.preventDefault();
-      const t = $('.rd915-tab.is-on'); if (t) t.focus({ preventScroll: true });
-    });
-    let over = 0;
-    const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
-    window.addEventListener('dragenter', (e) => { if (!onPage() || !hasFiles(e)) return; over++; document.body.classList.add('rd915-over'); });
-    window.addEventListener('dragleave', () => { if (over > 0 && --over === 0) document.body.classList.remove('rd915-over'); });
-    window.addEventListener('dragover', (e) => { if (onPage() && hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
-    window.addEventListener('drop', (e) => { over = 0; document.body.classList.remove('rd915-over'); if (!onPage() || !hasFiles(e)) return; e.preventDefault(); rdAdd915(e.dataTransfer.files); });
-    document.addEventListener('paste', (e) => {
-      if (!onPage() || !e.clipboardData) return;
-      const fs = [...(e.clipboardData.files || [])]; if (!fs.length) return;
-      e.preventDefault(); rdAdd915(fs);
-    });
-  }
 
   // -------------------------------------------------------------------- start
+  // the taps and keys of the later pages, one block each, in the order they were added: an earlier one can stop a later one
+  function initTaps() {
+    {   // ---------- close, reopen, closed jobs
+      const view = $('#view');
+      // before the voyage's own handlers: the "Completed" stop and its CLOSE JOB button open the close dialog
+      view.addEventListener('click', (e) => {
+        const r = state.route;
+        if (!r || r.name !== 'job' || !canEditJob(findJob(r.jobNo))) return;
+        const st = e.target.closest('[data-stop="completed"]');
+        const j = findJob(r.jobNo);
+        if (st && j && !j.closed && j.status !== 'COMPLETED' && j.status !== 'CANCELLED') { e.stopImmediatePropagation(); openClose(r.jobNo); }
+      }, true);
+      view.addEventListener('click', (e) => {
+        const r = state.route;
+        if (e.target.closest('[data-act="ready-list"]')) { state.jobsUi.status = 'ready'; state.jobsUi.limit = 120; go('#/jobs'); return; }
+        if (!r || r.name !== 'job') return;
+        if (e.target.closest('[data-act="close-job"]') && canEditJob(findJob(r.jobNo))) { openClose(r.jobNo); return; }
+        if (e.target.closest('[data-act="reopen"]') && canEdit() && mayEdit911(findJob(r.jobNo))) { reopenJob(r.jobNo); }
+      });
+      // choosing Completed / Cancelled anywhere (status card, quick update) goes through Close job
+      const intercept = (e) => {
+        const b = e.target.closest('[data-set="status"]');
+        if (!b || !['COMPLETED', 'CANCELLED'].includes(b.dataset.val)) return;
+        const r = state.route; if (!r || r.name !== 'job' || !canEditJob(findJob(r.jobNo))) return;
+        const j = findJob(r.jobNo); if (!j || j.closed) return;
+        e.stopImmediatePropagation(); e.preventDefault();
+        openClose(r.jobNo, { reason: b.dataset.val === 'CANCELLED' ? 'Cancelled' : '' });
+      };
+      $('#pop').addEventListener('click', intercept, true);
+      $('#drawerBody').addEventListener('click', intercept, true);
+      // the close dialog
+      const body = $('#drawerBody');
+      body.addEventListener('click', (e) => {
+        if (state.overlay !== 'close' || !state.closeForm) return;
+        const F = state.closeForm;
+        if (e.target.closest('[data-act="form-cancel"]')) { closeOverlays(); return; }
+        const t = e.target.closest('[data-cl-reason]'); if (!t) return;
+        F.note = ($('#clNote') || {}).value || F.note; const o = $('#clOther'); if (o) F.other = o.value;
+        F.reason = t.dataset.clReason;
+        const y = body.scrollTop; body.innerHTML = closeForm(); body.scrollTop = y;
+        if (F.reason === 'Other') { const x = $('#clOther'); if (x) x.focus(); }
+      });
+      body.addEventListener('input', (e) => {
+        if (state.overlay !== 'close' || !state.closeForm) return;
+        if (e.target.id === 'clNote') state.closeForm.note = e.target.value;
+        if (e.target.id === 'clOther') { state.closeForm.other = e.target.value; const s = $('#formSubmit'); if (s) s.disabled = !e.target.value.trim(); }
+      });
+      body.addEventListener('submit', (e) => { if (state.overlay === 'close') { e.preventDefault(); submitClose(); } });
+      // Jobs → Closed jobs: load when chosen, search on the server as you type
+      view.addEventListener('change', (e) => { if (e.target.id === 'jobsStatus' && e.target.value === 'closed') loadArchive(); });
+      view.addEventListener('input', (e) => {
+        if (e.target.id !== 'jobsSearch' || state.jobsUi.status !== 'closed') return;
+        clearTimeout(state.archiveTimer); state.archiveTimer = setTimeout(loadArchive, 380);
+      });
+    }
+    {   // ---------- costing
+      const view = $('#view');
+      // costing stop, its MARK DONE, the Home "COSTING DUE" tile → the costing page
+      view.addEventListener('click', (e) => {
+        const r = state.route;
+        const st = e.target.closest('[data-stop="costing"]');
+        if (st && r && r.name === 'job') { const j = findJob(r.jobNo); if (j && canCostSee(j)) { e.stopImmediatePropagation(); go('#/costing/' + encodeURIComponent(j.jobNo)); } }
+      }, true);
+      document.addEventListener('click', (e) => {
+        const c = e.target.closest('[data-cost]');
+        if (c && state.signedIn) { e.preventDefault(); closeOverlays(true); go('#/costing/' + encodeURIComponent(c.dataset.cost)); }
+      });
+      view.addEventListener('click', (e) => {
+        const r = state.route; if (!r) return;
+        if (r.name === 'job' && e.target.closest('[data-act="duplicate"]')) { duplicateJob(r.jobNo); return; }
+        if (r.name === 'costing') {
+          const tb = e.target.closest('[data-cost-tab]'); if (tb) { state.costUi.tab = tb.dataset.costTab; rerender(); return; }
+          return;
+        }
+        if (r.name !== 'costjob') return;
+        const j = findJob(r.jobNo); const C = j && costFor(j.jobNo);
+        if (e.target.closest('[data-act="back"]')) { if (state.navDepth > 0) history.back(); else go('#/costing'); return; }
+        if (!j) return;
+        if (e.target.closest('[data-act="cost-retry"]')) { state.cost = null; rerender(); return; }
+        if (!C || !C.draft) return;
+        if (e.target.closest('[data-act="cost-save"]')) { saveCost(j); return; }
+        if (e.target.closest('[data-act="cost-done"]')) { costDone(j); return; }
+        if (e.target.closest('[data-act="cost-unlock"]')) { costUnlock(j); return; }
+        if (e.target.closest('[data-act="cost-quote925"]')) { quoteCost925(j); return; }   // v2.9.25
+        if (e.target.closest('[data-act="cost-xlsx"]')) { exportCost(j); return; }
+        if (e.target.closest('[data-act="cost-log"]')) { C.showLog = !C.showLog; rerender(); return; }
+        if (e.target.closest('[data-act="cost-add"]')) { addCostLine(j, ''); return; }
+        const qc = e.target.closest('[data-quick-charge]'); if (qc) { addCostLine(j, qc.dataset.quickCharge); return; }
+        const un = e.target.closest('[data-unnote]'); if (un) { C.draft.notes.splice(+un.dataset.unnote, 1); C.dirty = C.dirty || true; rerender(); return; }
+        if (!costCanEdit(j, C.data)) return;
+        const cur = e.target.closest('[data-cur]');
+        if (cur) {
+          const row = cur.closest('[data-line]'); const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
+          const k = cur.dataset.cur.charAt(0);
+          setCur(l, k, l[k + 'c'] === 'USD' ? 'AED' : 'USD');
+          C.dirty = true; rerender();
+          const r = document.getElementById('cl_' + l.id + '_' + k + (l[k + 'c'] === 'USD' ? 'x' : 'r')); if (r) r.focus();
+          return;
+        }
+        const del = e.target.closest('[data-del]');
+        if (del) {
+          const i = C.draft.lines.findIndex((x) => x.id === del.dataset.del); if (i < 0) return;
+          const gone = C.draft.lines.splice(i, 1)[0]; C.dirty = true; rerender();
+          if (gone.charge || gone.br || gone.sr) toast('Removed ' + (gone.charge || 'the line'), { action: { label: 'Undo', fn: () => { const C2 = costFor(j.jobNo); if (!C2) return; C2.draft.lines.splice(Math.min(i, C2.draft.lines.length), 0, gone); C2.dirty = true; rerender(); } } });
+        }
+      });
+      view.addEventListener('input', (e) => {
+        const r = state.route; if (!r) return;
+        if (r.name === 'costing' && e.target.id === 'costSearch') { state.costUi.q = e.target.value; state.costFocus = true; rerender(); state.costFocus = false; return; }
+        if (r.name !== 'costjob') return;
+        const f = e.target.dataset && e.target.dataset.f; if (!f) return;
+        const row = e.target.closest('[data-line]'); const j = findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!row || !C || !C.draft) return;
+        const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
+        if (f === 'basis' || f === 'sb') return;
+        l[f] = e.target.value;
+        if (f === 'qty' || f === 'sq') sQtyInput924(l, f);   // v2.9.24
+        if (['qty', 'br', 'sr', 'sq'].includes(f)) e.target.classList.toggle('is-bad', isNaN(num6(e.target.value)));
+        if (f === 'bx' || f === 'sx') { e.target.classList.toggle('is-bad', !!e.target.value.trim() && !fxOk(e.target.value)); if (f === 'bx') l.bxAuto = false; }
+        costDirty(j);
+      });
+      view.addEventListener('change', (e) => {
+        const r = state.route; if (!r || r.name !== 'costjob') return;
+        const f = e.target.dataset && e.target.dataset.f; if (!f) return;
+        const row = e.target.closest('[data-line]'); const j = findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!row || !C || !C.draft) return;
+        const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
+        if (f === 'basis') { l.basis = e.target.value; l.qty = costQtyFor(j, l.basis, l.qty); const q = document.getElementById('cl_' + l.id + '_qty'); if (q) q.value = l.qty; sFollow924(l); costDirty(j); return; }
+        if (f === 'charge') {
+          const was = l.charge;
+          l.charge = upq(e.target.value); e.target.value = l.charge;
+          if (l.charge && l.charge !== was) {
+            const before = JSON.stringify(l), extra = chargeRule(j, l);
+            if (extra) C.draft.lines.splice(C.draft.lines.indexOf(l) + 1, 0, extra);
+            if (extra || JSON.stringify(l) !== before) { C.dirty = true; rerender(); const r = document.getElementById('cl_' + l.id + '_br'); if (r) r.focus(); }
+          }
+        }
+        if (f === 'vendor') { l.vendor = upq(e.target.value); e.target.value = l.vendor; if (vendorRule(l)) { C.dirty = true; rerender(); } }
+      });
+      view.addEventListener('submit', (e) => {
+        const fm = e.target.closest('[data-act="cost-note"]'); if (!fm) return;
+        e.preventDefault();
+        const r = state.route; const j = r && findJob(r.jobNo); const C = j && costFor(j.jobNo); if (!C || !C.draft) return;
+        const inp = $('#costNote'); const t = inp.value.trim(); if (!t) return;
+        C.draft.notes.unshift(t.slice(0, 500)); C.dirty = true; inp.value = ''; rerender();
+        toast('Note added — it is saved with the costing');
+      });
+      view.addEventListener('keydown', (e) => {
+        const r = state.route; if (!r || r.name !== 'costjob') return;
+        if (e.key === 'Enter' && e.target.dataset && e.target.dataset.f === 'sr') {
+          const j = findJob(r.jobNo), C = j && costFor(j.jobNo); if (!C) return;
+          const row = e.target.closest('[data-line]'); const lines = C.draft.lines;
+          if (row && lines.length && lines[lines.length - 1].id === row.dataset.line) { e.preventDefault(); addCostLine(j, ''); }
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (!state.signedIn || !(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== 's') return;
+        const r = state.route; if (!r || r.name !== 'costjob') return;
+        e.preventDefault();
+        const j = findJob(r.jobNo); if (j) saveCost(j);
+      });
+      // the suggestions under list boxes follow what is typed
+      const LISTS = ['dlCustomers', 'dlVendors', 'dlPorts', 'dlCharges', 'dlSales'];
+      const onList = (e) => { const t = e.target; if (t && t.tagName === 'INPUT' && LISTS.includes(t.getAttribute('list'))) fillList(t); };
+      document.addEventListener('input', onList, true);
+      document.addEventListener('focusin', onList, true);
+      window.addEventListener('beforeunload', (e) => { if (state.cost && state.cost.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    {   // ---------- names remembered, the lists under the boxes
+      const view = $('#view');
+      view.addEventListener('scroll', () => { if (state.route && state.route.name === 'costjob' && !slimRaf) slimRaf = requestAnimationFrame(() => { slimRaf = 0; costSlimSync(); }); }, { passive: true });
+      view.addEventListener('click', (e) => {
+        const r = state.route; if (!r || r.name !== 'notif') return;
+        if (e.target.closest('[data-act="notif-more"]')) { notifOlder(); return; }
+        const q = e.target.closest('[data-enq]'); if (q) { const id = q.dataset.enq; go('#/enquiries'); setTimeout(() => openEnquiry(id), 40); }
+      });
+      $('#drawerBody').addEventListener('click', (e) => {
+        const u = e.target.closest('[data-cut-use]'); if (!u || state.overlay !== 'form') return;
+        const f = u.closest('form'), el = f && f.querySelector('[name="' + u.dataset.cutUse + '"]'); if (!el) return;
+        el.value = u.dataset.v; flashField(el);
+        const dg = (f.querySelector('[name="dg"]') || {}).value === 'DG', plan = f._cut || {};
+        const kept = ['edCut', 'siCut', 'dgCut'].filter((k) => { const x = f.querySelector('[name="' + k + '"]'); return x && x.value && plan[k] && x.value !== plan[k] && (k !== 'dgCut' || dg); });
+        showCutHint(f, plan, kept, dg);
+      });
+      $('#drawerBody').addEventListener('change', (e) => {
+        if (state.overlay !== 'form') return;
+        const f = e.target.form; if (!f || (f.id !== 'jobForm' && f.id !== 'editForm')) return;
+        if (['etd', 'dg', 'type'].includes(e.target.name)) autoCuts(f);
+        if (['eta', 'dg'].includes(e.target.name)) autoPortFree(f);
+      });
+    }
+    {   // ---------- transfer, dates
+      setInterval(tickClocks, 20000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClocks(); });
+      document.addEventListener('click', (e) => {
+        const tb = e.target.closest('[data-transfer]');
+        if (tb && canEditJob(findJob(tb.dataset.transfer))) { state.transfer8 = null; openPop(tb, 'CUSTOMER SERVICE', transferMenu(tb.dataset.transfer)); return; }
+        const to = e.target.closest('[data-transfer-to]');
+        if (to && state.transfer8) { const n = $('#transferNote'); if (n) state.transfer8.note = n.value; state.transfer8.to = to.dataset.transferTo; refreshOverlay(); const b = document.querySelector('[data-transfer-form] [data-primary]'); if (b) b.focus(); }
+      });
+      document.addEventListener('submit', (e) => {
+        const f = e.target.closest('[data-transfer-form]'); if (!f) return;
+        e.preventDefault();
+        const T = state.transfer8; if (!T || !T.to) return;
+        const n = $('#transferNote');
+        doTransfer8(f.dataset.transferForm, T.to, n ? n.value.trim() : T.note);
+      });
+    }
+    {   // ---------- Home
+      // the port offices move with the clock
+      setInterval(() => { const po = $('#portOffices'); if (po && state.route && state.route.name === 'home') { po.outerHTML = portOffices(''); fitPorts91(); } }, 60000);
+      window.addEventListener('resize', () => { if (state.route && state.route.name === 'home') fitPorts91(); });
+      document.addEventListener('click', (e) => {
+        if (!state.signedIn) return;
+        const op = e.target.closest('[data-fl-open]'); if (op) { closeOverlays(true); openJob(op.dataset.flOpen); return; }
+        const pc = e.target.closest('[data-port91]'); if (pc) { openPop(pc, 'OVERSEAS OFFICE', portJobsPop91(pc.dataset.port91)); return; }
+        const pa = e.target.closest('[data-act="offices-all"]'); if (pa) { openOffices93(pa); return; }
+        if (e.target.closest('[data-act="changed"]')) { openPop(e.target.closest('[data-act="changed"]'), 'MY DAY', changedMenu()); return; }
+        if (e.target.closest('[data-act="seen-all"]')) {
+          const keep = state.seen; state.seen = { _base: Date.now() }; closeOverlays(true); rerender();
+          api.call('ethixSeenAll').then((r) => { if (r && r.seen) state.seen = r.seen; }).catch(() => { state.seen = keep; rerender(); });
+          toast('All marked as seen'); return;
+        }
+        if (e.target.closest('[data-act="rem-late"]')) { go('#/follow-ups'); return; }
+        if (e.target.closest('[data-act="jobs-word"]')) { jobsWord91(); return; }
+        const wo = e.target.closest('[data-wk-off]'); if (wo) { state.wkOff93 = +wo.dataset.wkOff || 0; state.wkDay92 = ''; rerender(); return; }
+        const wd = e.target.closest('[data-wkday]');
+        if (wd) { state.wkDay92 = wd.dataset.wkday && wd.dataset.wkday !== state.wkDay92 ? wd.dataset.wkday : ''; rerender(); return; }
+        const ra = e.target.closest('[data-act="rem-add"]'); if (ra && canNote()) { remOpenForm(ra, null, ra.dataset.remJob || ''); return; }
+        const rd = e.target.closest('[data-rem-done]'); if (rd) { const r = (state.reminders || []).find((x) => x.id === rd.dataset.remDone); if (r) remDone(r.id, r.status !== 'DONE'); return; }
+        const re = e.target.closest('[data-rem-edit]'); if (re) { const r = (state.reminders || []).find((x) => x.id === re.dataset.remEdit); if (r) remOpenForm(re, r); return; }
+        const rday = e.target.closest('[data-rem-day]'); if (rday && state.remForm) { state.remForm.due = rday.dataset.remDay; refreshOverlay(); return; }
+        const rrep = e.target.closest('[data-rem-rep]'); if (rrep && state.remForm) { state.remForm.repeat = rrep.dataset.remRep; refreshOverlay(); return; }
+        const rsz = e.target.closest('[data-rem-snooze]'); if (rsz && state.remForm) { const d = addDays(today0(), +rsz.dataset.remSnooze); const F = Object.assign({}, state.remForm, { due: isoOf(d) }); remSave(F, 'Snoozed'); return; }
+        const rdl = e.target.closest('[data-rem-del]'); if (rdl) { remDelete(rdl.dataset.remDel); return; }
+      });
+      document.addEventListener('input', (e) => {
+        const F = state.remForm, id = e.target.id;
+        if (F && ['remText', 'remDue', 'remTime', 'remJob'].includes(id)) { F[{ remText: 'text', remDue: 'due', remTime: 'time', remJob: 'job' }[id]] = e.target.value; if (id === 'remDue') refreshOverlay(); }
+      });
+      document.addEventListener('submit', (e) => {
+        const f = e.target.closest('[data-rem-form]'); if (!f) return;
+        e.preventDefault();
+        if (state.remForm) remSave(state.remForm);
+      });
+    {   // ---------- plans, remarks, copy
+      // tap a job number: copied (before any row opens the job)
+      document.addEventListener('click', (e) => {
+        const c = e.target.closest('[data-copy]'); if (!c || !state.signedIn) return;
+        e.preventDefault(); e.stopPropagation(); copyText93(c.dataset.copy, c);
+      }, true);
+      document.addEventListener('keydown', (e) => {
+        const c = e.target.closest && e.target.closest('[data-copy]'); if (!c || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault(); e.stopPropagation(); copyText93(c.dataset.copy, c);
+      }, true);
+      document.addEventListener('click', (e) => {
+        if (!state.signedIn) return;
+        const pg = e.target.closest('[data-po-page]'); if (pg) { state.poHold93 = Date.now() + 15000; showPorts93(+pg.dataset.poPage, true); return; }
+        const mb = e.target.closest('.more-bar[data-more-scroll]'); if (mb) { const b = mb.previousElementSibling; if (b) b.scrollBy({ top: b.clientHeight * 0.8, behavior: 'smooth' }); return; }
+        if (e.target.closest('[data-act="dnote"]')) { const j = state.route && findJob(state.route.jobNo); if (j) dnOpen927(j, e.target.closest('[data-act="dnote"]')); return; }   // v2.9.27: the sheet first
+        if (e.target.closest('[data-act="remarks93"]')) { const j = state.route && findJob(state.route.jobNo); if (j) openPop(e.target.closest('[data-act="remarks93"]'), 'REMARKS', remarksPop93(j.jobNo)); return; }
+        if (e.target.closest('[data-act="remarks-more"]')) { const p = $('#vhRemarks'); if (p) { p.classList.toggle('is-open'); remarksFit93(); } return; }
+        const rc = e.target.closest('[data-remarks-clear]'); if (rc) { saveRemarks93(rc.dataset.remarksClear, ''); return; }
+        const pin = e.target.closest('[data-plan-in]'); if (pin) { const f = pin.closest('[data-plan-date]'), inp = f && f.querySelector('#evOn93'); if (inp) { inp.value = isoOf(addDays(today0(), +pin.dataset.planIn)); $$('[data-plan-in]', f).forEach((b) => b.classList.toggle('is-on', b === pin)); } return; }
+      });
+      document.addEventListener('submit', (e) => {
+        const rf = e.target.closest('[data-remarks-form]');
+        if (rf) { e.preventDefault(); saveRemarks93(rf.dataset.remarksForm, ($('#rmText93') || {}).value); return; }
+        const pf = e.target.closest('[data-plan-date]');
+        if (pf) { e.preventDefault(); setPlanDate93(pf.dataset.planDate, ($('#evOn93') || {}).value, pf.dataset.base); }
+      });
+      document.addEventListener('change', (e) => { if (e.target.name === 'switchBl' && e.target.form && e.target.form.id === 'editForm') swForm93(e.target.form); });
+      // the office pages turn by themselves (not while pointed at, focused or just touched; never with reduced motion)
+      const calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+      setInterval(() => {
+        if (calm.matches || document.hidden || !state.route || state.route.name !== 'home' || (state.poPages93 || 1) < 2 || (state.poHold93 || 0) > Date.now()) return;
+        if (document.querySelector('#portOffices:hover, #portOffices:focus-within')) return;
+        showPorts93(((state.poPage93 || 0) + 1) % state.poPages93, true);
+      }, 6000);
+      document.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('#portOffices')) state.poHold93 = Date.now() + 15000; }, { passive: true });
+      // Home: one screen on tall screens, flowing on short ones; the "N more" bars follow the rows in sight
+      window.addEventListener('resize', () => { homeMode93(); remarksFit93(); fitPorts9281(); });
+      document.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('tile-body')) moreBars93(); }, true);
+    }
+    }
+    }
+    {   // ---------- cover, BL numbers, invoice
+      const body = $('#drawerBody');
+      // costing fetched ahead when the pointer rests on a costing button or row
+      document.addEventListener('pointerover', (e) => {
+        const c = e.target.closest && e.target.closest('[data-cost]'); if (!c || !state.signedIn) return;
+        clearTimeout(state.costHoverT98);
+        state.costHoverT98 = setTimeout(() => costAhead98(c.dataset.cost), 150);
+      }, { passive: true });
+      document.addEventListener('click', (e) => {
+        if (!state.signedIn) return;
+        // BL numbers: edit from the job page
+        const b = e.target.closest('[data-act="bl98"]');
+        if (b && state.route && state.route.name === 'job') { const j = findJob(state.route.jobNo); if (j && canEditJob(j)) { state.blDraft98 = null; openPop(b, blWord98(j).toUpperCase() + ' NUMBERS', blPop98(j.jobNo)); setTimeout(() => { const i = $('#blIn98'); if (i) i.focus(); }, 40); } return; }
+        const bx = e.target.closest('[data-bln-x]');
+        if (bx) { const box = bx.closest('[data-bln]'); const list = blRead98(box).filter((x) => x !== bx.dataset.blnX); if (state.blDraft98) state.blDraft98.list = list; blDraw98(box, list, (box.querySelector('.bln-in') || {}).value || ''); return; }
+        // invoice
+        const ib = e.target.closest('[data-inv]');
+        if (ib) { openPop(ib, 'INVOICE', invPop98(ib.dataset.inv)); return; }
+        const is = e.target.closest('[data-inv-set]');
+        if (is) { invSave98(is.dataset.no, is.dataset.invSet); return; }
+        // cover
+        const cn = e.target.closest('[data-cov-new]'); if (cn) { covOpen98(cn.dataset.covNew); return; }
+        const cy = e.target.closest('[data-cov-yes]'); if (cy) { covAnswer98(cy.dataset.covYes, true); return; }
+        const cd = e.target.closest('[data-cov-no]'); if (cd) { covAnswer98(cd.dataset.covNo, false); return; }
+        const ce = e.target.closest('[data-cov-end]'); if (ce) { covEnd98(ce.dataset.covEnd); return; }
+        const cl = e.target.closest('[data-cov-later]'); if (cl) { state.covLater98 = (state.covLater98 || []).concat(cl.dataset.covLater); covReq98(); rerender(); return; }
+        // the delay form: tap the new date → the calendar
+        const pk = e.target.closest('.dl-pick input[type="date"]');
+        if (pk && typeof pk.showPicker === 'function') { try { pk.showPicker(); } catch (er) { /* the browser opens it itself */ } }
+      });
+      body.addEventListener('click', (e) => {
+        if (state.overlay !== 'cover') return;
+        const F = state.covForm98; if (!F) return;
+        if (e.target.closest('[data-act="form-cancel"]')) { closeOverlays(); return; }
+        const w = e.target.closest('[data-cov-who]'), l = e.target.closest('[data-cov-len]');
+        if (!w && !l) return;
+        F.note = ($('#cvNote') || {}).value || F.note;
+        if (w) F.who = w.dataset.covWho;
+        if (l) { const a = parseDate(F.start) || today0(); F.end = isoOf(addDays(a, +l.dataset.covLen - 1)); }
+        const y = body.scrollTop; body.innerHTML = covForm98(); body.scrollTop = y;
+      });
+      body.addEventListener('change', (e) => {
+        if (state.overlay === 'cover' && state.covForm98 && (e.target.id === 'cvStart' || e.target.id === 'cvEnd')) {
+          const F = state.covForm98; F.note = ($('#cvNote') || {}).value || F.note;
+          if (e.target.id === 'cvStart') { const n = F.start && F.end ? days(parseDate(F.start), parseDate(F.end)) : 0; F.start = e.target.value || F.start; if (F.start) F.end = isoOf(addDays(parseDate(F.start), Math.max(0, n))); }
+          else F.end = e.target.value && e.target.value >= F.start ? e.target.value : F.start;
+          const y = body.scrollTop; body.innerHTML = covForm98(); body.scrollTop = y;
+          return;
+        }
+        if (state.overlay === 'delay' && e.target.matches('[data-dl-date]')) {   // a new ETD / ETA picked → the days, and delayed or preponed
+          const F = state.delayForm; const j = F && findJob(F.no); if (!j) return;
+          const k = e.target.dataset.dlDate, from = j[k], to = parseDate(e.target.value);
+          if (!from || !to) return;
+          const n = days(from, to);
+          if (n === 0) { toast('That is the same date as now — pick another day.', { error: true }); }
+          else {
+            const other = $('#dlOther'); if (other) F.other = other.value; const note = $('#dlNote'); if (note) F.note = note.value;
+            const dir = n < 0 ? 'early' : 'late';
+            if (dir !== F.dir) { F.dir = dir; F.reason = ''; }
+            F.days = Math.min(90, Math.abs(n)); F.move[k] = true; F.moveSet98 = true;
+            if (Math.abs(n) > 90) toast('Up to 90 days at a time — set to 90.', { error: true });
+          }
+          const y = body.scrollTop; body.innerHTML = delayForm(); body.scrollTop = y;
+        }
+      });
+      body.addEventListener('submit', (e) => {
+        if (state.overlay !== 'cover' || e.target.id !== 'coverForm') return;
+        e.preventDefault(); covSubmit98();
+      });
+      // the chips box for BL numbers (Edit details and the job page)
+      document.addEventListener('keydown', (e) => {
+        const inp = e.target.closest && e.target.closest('.bln-in'); if (!inp) return;
+        const box = inp.closest('[data-bln]');
+        if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
+          if (!inp.value.trim()) { if (e.key !== 'Enter') e.preventDefault(); return; }
+          e.preventDefault(); const err = blTake98(box); const nb = document.querySelector('#' + inp.id); blErr98((nb && nb.closest('[data-bln]')) || box, err);
+          if (state.blDraft98 && nb) state.blDraft98.list = blRead98(nb.closest('[data-bln]'));
+        } else if (e.key === 'Backspace' && !inp.value) {
+          const list = blRead98(box); if (!list.length) return;
+          e.preventDefault(); list.pop(); if (state.blDraft98) state.blDraft98.list = list; blDraw98(box, list, '');
+        }
+      });
+      document.addEventListener('paste', (e) => {
+        const inp = e.target.closest && e.target.closest('.bln-in'); if (!inp) return;
+        const txt = (e.clipboardData && e.clipboardData.getData('text')) || '';
+        if (!/[,;\n\r]/.test(txt)) return;
+        e.preventDefault(); inp.value = (inp.value + ',' + txt); const box = inp.closest('[data-bln]'); const err = blTake98(box);
+        const nb = document.querySelector('#' + inp.id); blErr98((nb && nb.closest('[data-bln]')) || box, err);
+      });
+      document.addEventListener('focusout', (e) => {
+        const inp = e.target.closest && e.target.closest('.bln-in'); if (!inp || !inp.value.trim() || state.blDrawing98) return;
+        const to = e.relatedTarget;
+        if (to && to.closest && to.closest('[data-bln-x]')) return;
+        const box = inp.closest('[data-bln]'); if (!box) return;
+        const err = blTake98(box); const nb = document.querySelector('#' + inp.id); blErr98((nb && nb.closest('[data-bln]')) || box, err);
+        if (state.blDraft98 && nb) state.blDraft98.list = blRead98(nb.closest('[data-bln]'));
+      });
+      $('#pop').addEventListener('submit', (e) => {
+        const f = e.target.closest('[data-bl-form]');
+        if (f) {
+          e.preventDefault();
+          if (!blFlush98(f)) return;
+          const j = findJob(f.dataset.blForm); if (!j) return;
+          const v = blRead98(f.querySelector('[data-bln]')).join(', ');
+          state.blDraft98 = null; closeOverlays();
+          if (v === blList98(j.blNo).join(', ')) return;
+          saveJob(j.jobNo, { blNo: v }, { toast: v ? blWord98(j) + ' numbers saved' : blWord98(j) + ' numbers cleared' });
+          return;
+        }
+        const m = e.target.closest('[data-adm-mail]');
+        if (m && isAdmin()) {
+          e.preventDefault();
+          const v = ($('#admMail98') || {}).value.trim(), err = $('#admMail98_err');
+          if (v && !mailOk98(v)) { if (err) err.textContent = 'That does not look like an email address.'; return; }
+          closeOverlays(); adminCall('ethixAdminEmail', [m.dataset.admMail, v], v ? 'Work email saved for ' + m.dataset.admMail : 'Work email removed');
+        }
+      });
+      $('#pop').addEventListener('click', (e) => {
+        const c = e.target.closest('[data-adm-mail-clear]'); if (!c || !isAdmin()) return;
+        closeOverlays(); adminCall('ethixAdminEmail', [c.dataset.admMailClear, ''], 'Work email removed');
+      });
+      window.addEventListener('hashchange', () => setTimeout(covReq98, 0));
+    }
+    {   // ---------- follow-up remarks
+      // the capsule holds while the mouse is on it
+      const pill = $('#savePill');
+      if (pill) {
+        pill.addEventListener('mouseenter', () => { state.pillHover99 = true; if (pill.classList.contains('is-done')) clearTimeout(state.pillT98); });
+        pill.addEventListener('mouseleave', () => { state.pillHover99 = false; if (pill.classList.contains('is-done') && !pill.hidden) pillTimer99(1600); });
+      }
+      // tap a task (TODAY'S WATCH, the SI / ED panel's chips) → its choice card; before the row's own "open the job"
+      document.addEventListener('click', (e) => {
+        const q = e.target.closest('[data-q99]');
+        if (q) { e.preventDefault(); e.stopPropagation(); quickOpen99(q); return; }
+        const qb = e.target.closest('[data-q99-back]');
+        if (qb) { e.preventDefault(); e.stopPropagation(); const P = state.quick99; state.quick99 = null; if (P && P.panel) { popRender = listRender99(P.kind); $('#drawerKicker').textContent = P.kicker || ''; $('#drawerBody').innerHTML = popRender(); state.overlay = 'drawer'; } return; }
+        const qo = e.target.closest('[data-q99-open]');
+        if (qo) { e.preventDefault(); e.stopPropagation(); openJob(qo.dataset.q99Open); return; }
+      }, true);
+      document.addEventListener('keydown', (e) => {
+        const q = e.target.closest && e.target.closest('[data-q99]');
+        if (q && q.tagName !== 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); quickOpen99(q); }
+      }, true);
+      // Follow-ups: the remark button, the remark on the row (tap it, or hover on a laptop), the card's own buttons
+      const view = $('#view');
+      view.addEventListener('click', (e) => {
+        const ro = e.target.closest('[data-rmk-open]');
+        if (ro && canEdit()) { e.stopPropagation(); rmkOpen99(ro, ro.dataset.rmkOpen, { add: false }); return; }
+        const cell = e.target.closest('[data-rmk-cell]');
+        if (cell && e.target.closest('.rr-remark')) {
+          e.stopPropagation();
+          if (state.overlay === 'pop' && state.rmk99 && state.rmk99.peek && state.rmk99.no === findJob(cell.dataset.rmkCell).jobNo) { rmkPin99(); return; }
+          rmkOpen99(cell, cell.dataset.rmkCell, { add: false });
+        }
+      });
+      view.addEventListener('mouseover', (e) => {
+        if (!usePop() || !state.route || state.route.name !== 'round') return;
+        const cell = e.target.closest('[data-rmk-cell]');
+        clearTimeout(state.rmkLeaveT99);
+        if (!cell || !cell.querySelector('.rr-remark')) return;
+        if (state.overlay && !(state.rmk99 && state.rmk99.peek)) return;
+        if (state.rmk99 && state.rmk99.peek && state.rmk99.anchor === cell && state.overlay === 'pop') return;
+        clearTimeout(state.rmkHoverT99);
+        state.rmkHoverT99 = setTimeout(() => { if (cell.isConnected && cell.matches(':hover')) rmkOpen99(cell, cell.dataset.rmkCell, { peek: true }); }, 280);
+      });
+      const leave = () => {
+        clearTimeout(state.rmkHoverT99);
+        if (!(state.rmk99 && state.rmk99.peek && state.overlay === 'pop')) return;
+        clearTimeout(state.rmkLeaveT99);
+        state.rmkLeaveT99 = setTimeout(() => {
+          const pop = $('#pop'), a = state.rmk99 && state.rmk99.anchor;
+          if (!(state.rmk99 && state.rmk99.peek) || pop.matches(':hover') || (a && a.isConnected && a.matches(':hover'))) return;
+          pop.classList.remove('is-peek99'); closeOverlays(true);
+        }, 240);
+      };
+      view.addEventListener('mouseout', (e) => { if (e.target.closest('[data-rmk-cell]')) leave(); });
+      $('#pop').addEventListener('mouseleave', leave);
+      $('#pop').addEventListener('mouseenter', () => clearTimeout(state.rmkLeaveT99));
+      const onCard = (e) => {
+        const ro = e.target.closest('[data-rmk-open]'); if (ro && canEdit()) { const a = findAnchor() || ro; rmkOpen99(a, ro.dataset.rmkOpen, { add: false }); return; }
+        if (!state.rmk99) return;
+        const no = state.rmk99.no;
+        if (e.target.closest('#pop, #drawerBody') && e.target.closest('button, input, textarea, form')) rmkPin99();
+        const rm922 = e.target.closest('[data-rmk-rm922]'); if (rm922) { rmkSave99(rm922.dataset.no, rm922.dataset.rmkRm922, ''); return; }   // v2.9.22: one tap
+        const ed = e.target.closest('[data-rmk-edit]'); if (ed) { state.rmk99.edit = +ed.dataset.rmkEdit; state.rmk99.add = false; rmkRedraw99('rmkEdit99'); return; }
+        if (e.target.closest('[data-rmk-cancel]')) { state.rmk99.edit = null; rmkRedraw99(); return; }
+        const ad = e.target.closest('[data-rmk-add]'); if (ad) { state.rmk99.add = true; state.rmk99.edit = null; rmkRedraw99('remarkInput'); return; }
+        if (e.target.closest('[data-rmk-more]')) { state.rmk99.more = true; const j = findJob(no); if (j) loadFollowHistory(j); rmkRedraw99(); }
+      };
+      $('#pop').addEventListener('click', onCard);
+      $('#drawerBody').addEventListener('click', (e) => { if (state.overlay === 'sheet') onCard(e); });
+      const onSave = (e) => {
+        const f = e.target.closest('[data-rmk-save]'); if (!f) return;
+        e.preventDefault(); e.stopPropagation();
+        rmkSave99(f.dataset.no, f.dataset.rmkSave, ($('#rmkEdit99', f) || {}).value || '');
+      };
+      $('#pop').addEventListener('submit', onSave, true);
+      $('#drawerBody').addEventListener('submit', onSave, true);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.id === 'rmkEdit99') { e.preventDefault(); const f = e.target.closest('form'); if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
+      });
+      // the keyboard on Follow-ups (laptop)
+      document.addEventListener('keydown', kbKey99);
+    }
+    {   // ---------- the watch, a customer's jobs
+      const custOpen = (c) => !!(c && state.overlay === 'pop' && state.cust910 && popRender === state.cust910.render && state.cust910.no === c.dataset.cust910);
+      // the card closes on any tap outside it (before the click) — remember it was open, so tapping the name again closes it
+      window.addEventListener('pointerdown', (e) => { state.custWas910 = custOpen(e.target.closest && e.target.closest('[data-cust910]')); }, true);
+      document.addEventListener('click', (e) => {
+        const c = e.target.closest('[data-cust910]');
+        if (c) {
+          e.preventDefault(); e.stopPropagation();
+          if (state.custWas910) { state.custWas910 = false; if (custOpen(c)) closeOverlays(); return; }   // tapped again: it closes
+          if (custOpen(c)) { closeOverlays(); return; }   // (the keyboard)
+          const render = custCard910(c.dataset.cust910);
+          openPop(c, 'CUSTOMER', render);
+          state.cust910 = { no: c.dataset.cust910, render };
+          return;
+        }
+        const o = e.target.closest('[data-cust-open910]');
+        if (o) {
+          e.preventDefault(); e.stopPropagation();
+          const no = o.dataset.custOpen910, here = state.route && state.route.name === 'job' && String(state.route.jobNo).toUpperCase() === no.toUpperCase();
+          closeOverlays(true);
+          if (!here) openJob(no);
+        }
+      }, true);
+    }
+    {   // ---------- briefing, waiting on, hand-over
+      // ---- hover cards (laptop): pointing opens after a moment, leaving closes; a click keeps it open. Phone: a tap.
+      const hoverable = () => usePop() && window.matchMedia && window.matchMedia('(hover: hover)').matches;
+      let hT = 0, hOpenT = 0, hWas = null;
+      const kinds = [
+        ['[data-brief911]', (el, pin) => openBrief911(el, pin), () => bfOpen911(), () => state.brief911],
+        ['[data-hol911]', (el, pin) => { const render = holCard911(el.dataset.hol911); keepFocus911(() => openPop(el, holKick911(el.dataset.hol911), render), pin); state.hol911p = { port: el.dataset.hol911, render, pinned: !!pin }; },
+          () => !!(state.overlay === 'pop' && state.hol911p && popRender === state.hol911p.render), () => state.hol911p]
+      ];
+      const kindOf = (el) => kinds.find((k) => el && el.closest && el.closest(k[0]));
+      const same = (k, el) => { const s = k[3](); if (!s) return false; const a = el.closest(k[0]); return k[0] === '[data-brief911]' ? s.no === a.dataset.brief911 : s.port === a.dataset.hol911; };
+      document.addEventListener('mouseover', (e) => {
+        if (!hoverable()) return;
+        if (e.target.closest && e.target.closest('#pop')) { clearTimeout(hT); return; }
+        const k = kindOf(e.target); if (!k) return;
+        clearTimeout(hT);
+        const el = e.target.closest(k[0]);
+        if (k[2]() && same(k, el)) return;
+        clearTimeout(hOpenT);
+        hOpenT = setTimeout(() => { if (el.matches(':hover') && !(state.overlay && state.overlay !== 'pop')) k[1](el, false); }, 220);
+      }, true);
+      document.addEventListener('mouseout', (e) => {
+        if (!hoverable()) return;
+        const k = kinds.find((x) => x[2]()); if (!k || k[3]().pinned) return;
+        const to = e.relatedTarget;
+        if (to && to.closest && (to.closest('#pop') || to.closest(k[0]))) return;
+        clearTimeout(hOpenT);
+        hT = setTimeout(() => { if (k[2]() && !k[3]().pinned && !$('#pop').matches(':hover')) closeOverlays(); }, 280);
+      }, true);
+      // the click: open and keep open — or, when it is already kept open, close (the tap outside closes it before the click)
+      window.addEventListener('pointerdown', (e) => {
+        const k = kindOf(e.target); hWas = null;
+        if (!k) return;
+        const el = e.target.closest(k[0]);
+        if (k[2]() && same(k, el)) { hWas = k[3]().pinned ? 'pinned' : 'hover'; if (hWas === 'hover') e.stopPropagation(); }
+      }, true);
+      document.addEventListener('click', (e) => {
+        const k = kindOf(e.target);
+        if (k) {
+          e.preventDefault(); e.stopPropagation(); clearTimeout(hOpenT); clearTimeout(hT);
+          const el = e.target.closest(k[0]);
+          if (hWas === 'pinned') { hWas = null; if (k[2]()) closeOverlays(); return; }
+          if (hWas === 'hover' && k[2]()) { k[3]().pinned = true; hWas = null; return; }
+          hWas = null;
+          k[1](el, true);
+          return;
+        }
+        const be = e.target.closest('[data-brief-edit911]'); if (be) { e.preventDefault(); briefEdit911(be.dataset.briefEdit911); return; }
+        const ac = e.target.closest('[data-bf-addct911]'); if (ac) { const F = briefCollect911(); if (F && F.ct.length < 6) { F.ct.push(['', '', '']); briefRedraw911(); const i = $('#bfN' + (F.ct.length - 1)); if (i) i.focus(); } return; }
+        const rm = e.target.closest('[data-bf-rm911]'); if (rm) { const F = briefCollect911(); if (F) { F.ct.splice(+rm.dataset.bfRm911, 1); if (!F.ct.length) F.ct.push(['', '', '']); briefRedraw911(); } return; }
+        const tag = e.target.closest('[data-wait911]'); if (tag) { e.preventDefault(); e.stopPropagation(); rmkOpen99(tag, tag.dataset.wait911, { add: false }); return; }
+        const ws = e.target.closest('[data-wo-set911]'); if (ws) { const no = ws.closest('[data-wo911]').dataset.wo911, cur = waitOf911(findJob(no)); if (!cur || upq(cur[0]) !== ws.dataset.woSet911) waitSet911(no, ws.dataset.woSet911); return; }
+        if (e.target.closest('[data-wo-clear911]')) { waitSet911(e.target.closest('[data-wo911]').dataset.wo911, ''); return; }
+        if (e.target.closest('[data-wo-add911]')) { state.woAdd911 = e.target.closest('[data-wo911]').dataset.wo911; refreshOverlay(); const i = $('#woName911'); if (i) i.focus(); return; }
+        if (e.target.closest('[data-wo-cancel911]')) { state.woAdd911 = null; refreshOverlay(); return; }
+        const wf = e.target.closest('[data-wf911]'); if (wf) { state.wf911 = state.wf911 === wf.dataset.wf911 ? '' : wf.dataset.wf911; rerender(); return; }
+        const fu = e.target.closest('[data-ft-use911]'); if (fu) { const i = $('[name="lineFree"]'); if (i) { i.value = fu.dataset.ftUse911; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); } return; }
+        const hw = e.target.closest('[data-ho-word911]'); if (hw) { hoWord911(hw.dataset.hoWord911); return; }
+        const nt = e.target.closest('[data-tab911]'); if (nt && nt.dataset.job) { const j = findJob(nt.dataset.job); if (j) state.voyageTab[j.jobNo] = nt.dataset.tab911; }
+      }, true);
+      document.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-hol911]')) { e.preventDefault(); e.target.click(); }
+      });
+      document.addEventListener('submit', (e) => {
+        if (e.target.closest('#briefForm911')) { e.preventDefault(); e.stopPropagation(); briefSave911(); return; }
+        const wn = e.target.closest('[data-wo-new911]');
+        if (wn) { e.preventDefault(); e.stopPropagation(); const v = (($('#woName911') || {}).value || '').replace(/\s+/g, ' ').trim(); const no = wn.closest('[data-wo911]').dataset.wo911; if (v) waitSet911(no, v); else { const i = $('#woName911'); if (i) i.focus(); } }
+      }, true);
+      document.addEventListener('input', (e) => {
+        const n = e.target.name;
+        if (!e.target.closest('#jobForm, #editForm')) return;
+        if (n === 'lineFree') { e.target.dataset.auto911 = ''; freeRun911(); }
+        else if (n === 'customer' || n === 'vendor' || n === 'type') freeRun911();
+      }, true);
+      document.addEventListener('change', (e) => { if (e.target.closest('#jobForm, #editForm') && ['type', 'customer', 'vendor'].includes(e.target.name)) freeRun911(); }, true);
+      const body = $('#drawerBody');
+      if (body && window.MutationObserver) new MutationObserver(() => freeWire911()).observe(body, { childList: true });
+    }
+    {   // ---------- the month calendar, copy a costing
+    {   // ---------- the month calendar
+      document.addEventListener('click', (e) => {
+        const ob = e.target.closest('[data-act="cal912"]'); if (ob) { openCal912(ob); return; }
+        const ov = e.target.closest('.c912-ov'); if (!ov || !ov.id) return;
+        const C = cal912();
+        if (e.target === ov || e.target.closest('[data-c912-close]')) { closeCal912(); return; }
+        const jb = e.target.closest('[data-c912-job]'); if (jb) { closeCal912(true); openJob(jb.dataset.c912Job); return; }
+        const dy = e.target.closest('[data-c912-day]');
+        if (dy) { const iso = dy.dataset.c912Day, d = parseDate(iso); if (d && d.getMonth() !== C.m) calPick912(iso); else C.sel = iso; calPaint912(true); return; }
+        const mo = e.target.closest('[data-c912-mo]'); if (mo) { calMonth912(+mo.dataset.c912Mo); calPaint912(); return; }
+        if (e.target.closest('[data-c912-today]')) { calPick912(isoOf(today0())); calPaint912(); return; }
+        const fc = e.target.closest('[data-c912-f]'); if (fc) { C.f = fc.dataset.c912F; calPaint912(); return; }
+      });
+      // keyboard: Esc closes · arrows move the day · Page Up / Down the month · T today · Tab stays inside
+      document.addEventListener('keydown', (e) => {
+        const ov = $('#cal912'); if (!ov) return;
+        const C = cal912(), k = e.key;
+        if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeCal912(); return; }
+        if (k === 'Tab') {
+          const f = $$('#cal912 button:not([tabindex="-1"]), #cal912 .c912-d.is-sel').filter((x) => x.offsetParent !== null);
+          if (!f.length) return;
+          const i = f.indexOf(document.activeElement);
+          if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i === f.length - 1 || i === -1)) { e.preventDefault(); f[0].focus(); }
+          return;
+        }
+        const inGrid = document.activeElement && document.activeElement.closest && document.activeElement.closest('.c912-grid');
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[k];
+        if (step && inGrid) { e.preventDefault(); calPick912(isoOf(addDays(parseDate(C.sel) || today0(), step))); calPaint912(true); return; }
+        if (k === 'PageUp' || k === 'PageDown') { e.preventDefault(); calMonth912(k === 'PageUp' ? -1 : 1); calPaint912(true); return; }
+        if ((k === 't' || k === 'T') && !e.metaKey && !e.ctrlKey) { calPick912(isoOf(today0())); calPaint912(true); }
+      }, true);
+      // phone: swipe the month sideways, pull the sheet down to close
+      let sx = 0, sy = 0, where = '';
+      document.addEventListener('touchstart', (e) => {
+        if (!$('#cal912') || !e.target.closest('#cal912')) { where = ''; return; }
+        const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+        where = e.target.closest('.c912-grid') ? 'grid' : e.target.closest('[data-c912-grab], .c912-mh') ? 'grab' : '';
+      }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        if (!where || !$('#cal912')) return;
+        const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+        if (where === 'grid' && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) { calMonth912(dx < 0 ? 1 : -1); calPaint912(); }
+        else if (where === 'grab' && dy > 80 && Math.abs(dy) > Math.abs(dx)) closeCal912();
+        where = '';
+      }, { passive: true });
+      window.addEventListener('hashchange', () => closeCal912(true));
+    }
+    {   // ---------- copy a costing
+      $('#view').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-act="cost-copy912"]'); if (!b) return;
+        const r = state.route; if (!r || r.name !== 'costjob') return;
+        const j = findJob(r.jobNo), C = j && costFor(j.jobNo); if (!C || !C.draft || !costCanEdit(j, C.data)) return;
+        cpOpen912(b, j);
+      });
+      const onPop = (e) => {
+        if (!state.cp912) return;
+        const r = state.route, j = r && r.name === 'costjob' ? findJob(r.jobNo) : null; if (!j) return;
+        const pk = e.target.closest('[data-cp912]'); if (pk) { e.stopPropagation(); cpPick912(j, pk.dataset.cp912); return; }
+        if (e.target.closest('[data-cp912-back]')) { e.stopPropagation(); const P = cp912(); P.step = 'pick'; P.data = null; refreshOverlay(); const q = $('#cp912Q'); if (q && !isTouch()) q.focus(); return; }
+        const md = e.target.closest('[data-cp912-mode]'); if (md) { e.stopPropagation(); cp912().mode = md.dataset.cp912Mode; refreshOverlay(); return; }
+        if (e.target.closest('[data-cp912-use]')) { e.stopPropagation(); cpUse912(j); }
+      };
+      $('#pop').addEventListener('click', onPop, true);
+      $('#drawerBody').addEventListener('click', onPop, true);
+      const onInput = (e) => {
+        if (!e.target || e.target.id !== 'cp912Q' || !state.cp912) return;
+        const r = state.route, j = r && r.name === 'costjob' ? findJob(r.jobNo) : null; if (!j) return;
+        state.cp912.q = e.target.value; const L = $('#cp912List'); if (L) L.innerHTML = cpList912(j);
+      };
+      $('#pop').addEventListener('input', onInput);
+      $('#drawerBody').addEventListener('input', onInput);
+      const onKey = (e) => { if (e.key === 'Enter' && e.target && e.target.id === 'cp912Q') { e.preventDefault(); const f = $('#cp912List [data-cp912]'); if (f) f.click(); } };
+      $('#pop').addEventListener('keydown', onKey);
+      $('#drawerBody').addEventListener('keydown', onKey);
+    }
+      $('#view').addEventListener('click', (e) => {
+        const f = e.target.closest('[data-mi912-fill]'); if (f) { e.stopPropagation(); fill912(f.dataset.mi912Fill, f.dataset.mi912F); return; }
+        if (e.target.closest('[data-mi912-more]')) { e.stopPropagation(); state.mi912All = !state.mi912All; rerender(); }
+      }, true);
+    }
+    {   // ---------- system health, names
+      document.addEventListener('click', (e) => {
+        if (!isAdmin()) return;
+        const h = e.target.closest('[data-h913]');
+        if (h) {
+          const a = h.dataset.h913, H = h913();
+          if (a === 'refresh') loadHealth913(true);
+          else if (a === 'tabs') { H.all = !H.all; rerender(); }
+          else if (a === 'more') { H.more = true; rerender(); }
+          else if (a === 'copy') { const t = copyText913(); (async () => { let ok = false; try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(t); ok = true; } } catch (x) { ok = false; }
+            if (!ok) { const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;'; document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (x) { ok = false; } ta.remove(); }
+            toast(ok ? 'Copied — paste it to Claude' : 'Could not copy', ok ? {} : { error: true }); })(); }
+          else if (a === 'det') openPop(h, 'PROBLEM', () => detPop913(+h.dataset.i));
+          else if (a === 'arch') openPop(h, 'YEARLY ARCHIVE', archPop913);
+          else if (a === 'arch-go') runArch913();
+          return;
+        }
+        const N = nm913(), t = e.target;
+        const tab = t.closest('[data-n913-tab]'); if (tab) { N.tab = tab.dataset.n913Tab; rerender(); return; }
+        const op = t.closest('[data-n913-open]'); if (op) { N.open[op.dataset.n913Open] = true; rerender(); const i = $('[data-n913-g="' + op.dataset.n913Open + '"] .nm913-o'); if (i) i.focus(); return; }
+        const pk = t.closest('[data-n913-pick]');
+        if (pk && N.data) {
+          const g = N.data.groups.find((x) => x.key === pk.dataset.n913Pick); if (!g || N.busy) return;
+          N.pick[g.key] = g.names[+pk.dataset.i].name; delete N.keep[g.key]; rerender();
+          const b = $('[data-n913-g="' + g.key + '"] .nm913-o.is-on'); if (b) b.focus(); return;
+        }
+        const go = t.closest('[data-n913-go]'); if (go) { mergeNames913(go.dataset.n913Go); return; }
+        const no = t.closest('[data-n913-not]'); if (no) { notSame913(no.dataset.n913Not); return; }
+        if (t.closest('[data-n913-reload]')) { N.err = ''; loadNames913(); rerender(); }
+      });
+      document.addEventListener('input', (e) => {
+        const f = e.target.closest && e.target.closest('[data-n913-keep]'); if (!f || !isAdmin()) return;
+        const N = nm913(), k = f.dataset.n913Keep, v = f.value.toUpperCase();
+        if (f.value !== v) { const p = f.selectionStart; f.value = v; try { f.setSelectionRange(p, p); } catch (x) { /* ignore */ } }
+        N.keep[k] = v;
+        $$('[data-n913-g="' + k + '"] .nm913-o').forEach((o) => { const on = o.querySelector('b').textContent === v.replace(/\s+/g, ' ').trim(); o.classList.toggle('is-on', on); o.setAttribute('aria-checked', on); });
+      });
+      document.addEventListener('keydown', (e) => { const f = e.target.closest && e.target.closest('[data-n913-keep]'); if (f && e.key === 'Enter') { e.preventDefault(); mergeNames913(f.dataset.n913Keep); } });
+    }
+    {   // ---------- Arrange Home
+    {   // ---------- Arrange Home
+      document.addEventListener('pointerdown', (e) => {
+        const g = e.target.closest && e.target.closest('[data-a914-grip]');
+        if (!g || !H914.on || H914.drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        const el = g.closest('[data-h914]'); if (!el) return;
+        e.preventDefault();
+        const r = el.getBoundingClientRect();
+        H914.drag = { id: el.dataset.h914, el, grp: HK914.includes(el.dataset.h914) ? 'k' : 't', pid: e.pointerId, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, ox: e.clientX - r.left, oy: e.clientY - r.top, live: false, last: null };
+        window.addEventListener('pointermove', a914PMove, { passive: false }); window.addEventListener('pointerup', a914End); window.addEventListener('pointercancel', a914End);
+      });
+      document.addEventListener('click', (e) => {
+        const a = e.target.closest && e.target.closest('[data-a914]');
+        if (a) {
+          const k = a.dataset.a914;
+          if (k === 'on') { arrange914(true); return; }
+          if (k === 'done') { arrange914(false); return; }
+          if (k === 'reset') {
+            const was = H914.home;
+            H914.home = null; rerender(); a914Dirty();
+            toast('Home is back to the standard layout', { action: { label: 'Undo', fn: () => { H914.home = was; rerender(); a914Dirty(); } } });
+          }
+          return;
+        }
+        const eye = e.target.closest && e.target.closest('[data-a914-eye]');
+        if (eye && H914.on) {
+          const id = eye.dataset.a914Eye, H = home914(), i = H.h.indexOf(id), hid = i < 0;
+          if (hid) H.h.push(id); else H.h.splice(i, 1);
+          H914.home = H;
+          const el = eye.closest('[data-h914]'); if (el) el.classList.toggle('is-hid914', hid);
+          eye.classList.toggle('is-on', hid); eye.setAttribute('aria-pressed', hid);
+          eye.setAttribute('aria-label', (hid ? 'Show ' : 'Hide ') + hName914(id)); eye.title = hid ? 'Hidden — show it' : 'Hide';
+          a914Dirty();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (!H914.on) return;
+        const g = e.target.closest && e.target.closest('[data-a914-grip]');
+        if (g && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+          e.preventDefault();
+          const id = g.dataset.a914Grip, H = home914(), arr = HK914.includes(id) ? H.k : H.t;
+          a914Move(id, arr.indexOf(id) + (/Left|Up/.test(e.key) ? -1 : 1));
+          g.focus({ preventScroll: true });
+          return;
+        }
+        if (e.key === 'Escape' && !H914.drag && !state.overlay) { e.preventDefault(); arrange914(false); }
+      });
+      window.addEventListener('hashchange', () => { if (H914.on && !/^#\/(home)?$/.test(location.hash || '#/')) arrange914(false); });
+    }
+      try { ['ethix.v2.pk914', 'ethix.v2.pk914no'].forEach((k) => localStorage.removeItem(k)); sessionStorage.removeItem('ethix.pk914out'); } catch (e) { /* private mode */ }   // v2.9.16: Face ID removed
+    }
+    {   // ---------- the document reader
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.multiple = true; inp.accept = 'application/pdf,.pdf,image/*,.xls,.xlsx,.xlsm,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv'; inp.id = 'rd915In'; inp.hidden = true; inp.setAttribute('aria-hidden', 'true');
+      inp.addEventListener('change', () => { rdAdd915(inp.files); inp.value = ''; });
+      document.body.appendChild(inp);
+      const onPage = () => state.signedIn && state.route && state.route.name === 'reader';
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest && e.target.closest('[data-rd915]'); if (!b || !onPage()) return;
+        const a = b.dataset.rd915, M = RD.M || rdMerge915();
+        if (a === 'pick') inp.click();
+        else if (a === 'read') rdRead915('groq');
+        else if (a === 'smart') rdRead915('smart');
+        else if (a === 'gaps') rdRead915('gaps');
+        else if (a === 'pg') rdTick916(b.dataset.p);
+        else if (a === 'tab') { RD.tab = b.dataset.t; RD.tabSet = true; rerender(); const t = $('.rd915-tab.is-on'); if (t) t.focus({ preventScroll: true }); }
+        else if (a === 'rm') { RD.files = RD.files.filter((f) => String(f.id) !== b.dataset.f); RD.msg = null; rerender(); }
+        else if (a === 'clear') { rd915Clear(); rerender(); }
+        else if (a === 'cp') { const f = M.F[b.dataset.k] || M.cards.find((c) => c.k === b.dataset.k); if (f && f.v) rdCopy915(f.v, b); }
+        else if (a === 'line') { const l = M.lines[+b.dataset.i]; if (l) rdCopy915(rdLineText915(l, M.cur), b); }
+        else if (a === 'page') { const x = M.text[+b.dataset.i]; if (x) rdCopy915(x.text, b); }
+        else if (a === 'dt') { const v = dtFlat917(RD.D || dtBuild917(M), b.dataset.k); if (v) rdCopy915(v, b); }   // v2.9.17: FOR DUBAI TRADE
+        else if (a === 'dtv') { if (b.dataset.v) rdCopy915(b.dataset.v, b); }
+        else if (a === 'dtl') { const x = (RD.D || dtBuild917(M)).lines.flatMap((g) => g.items)[+b.dataset.i]; if (x) rdCopy915(dtLineText917(x), b); }
+        else if (a === 'blp') { RD.paste = true; rerender(); const t = $('#bl919Si'); if (t) t.focus(); }   // v2.9.19: BL CHECK
+        else if (a === 'blx') { RD.paste = false; rerender(); }
+        else if (a === 'blok' || a === 'blun' || a === 'blck' || a === 'blsw') blAct921(a, b);   // v2.9.21: Not a problem · Undo · Show what was checked · Swap
+        else if (a === 'blu') { const t = $('#bl919Si'); if (blPaste919(t && t.value)) { RD.paste = false; RD.tab = 'bl'; RD.tabSet = true; rerender(); toast('SI added — checking the BL against it.'); } else { toast('Paste the SI text first.'); if (t) t.focus(); } }
+        else if (a === 'all') {
+          const t = RD.tab === 'bl' ? (RD.BL || blBuild919(M)).text || '' : RD.tab === 'boe' ? dtAllText917(RD.D || dtBuild917(M)) : RD.tab === 'text' ? M.text.map((x) => '— ' + x.kind.toUpperCase() + ' · ' + x.p.f.name + ' · p' + x.p.n + ' —\n' + x.text).join('\n\n') : rdSiText915(M);
+          if (t) rdCopy915(t, b);
+        }
+      });
+      document.addEventListener('keydown', (e) => {   // the tabs: arrow keys move between them
+        if (!onPage() || !e.target.classList || !e.target.classList.contains('rd915-tab') || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+        const ids = ['si', 'boe', 'bl', 'text'], i = ids.indexOf(RD.tab);
+        RD.tab = ids[(i + (e.key === 'ArrowRight' ? 1 : 3)) % 4]; RD.tabSet = true; rerender(); e.preventDefault();
+        const t = $('.rd915-tab.is-on'); if (t) t.focus({ preventScroll: true });
+      });
+      let over = 0;
+      const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+      window.addEventListener('dragenter', (e) => { if (!onPage() || !hasFiles(e)) return; over++; document.body.classList.add('rd915-over'); });
+      window.addEventListener('dragleave', () => { if (over > 0 && --over === 0) document.body.classList.remove('rd915-over'); });
+      window.addEventListener('dragover', (e) => { if (onPage() && hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+      window.addEventListener('drop', (e) => { over = 0; document.body.classList.remove('rd915-over'); if (!onPage() || !hasFiles(e)) return; e.preventDefault(); rdAdd915(e.dataTransfer.files); });
+      document.addEventListener('paste', (e) => {
+        if (!onPage() || !e.clipboardData) return;
+        const fs = [...(e.clipboardData.files || [])]; if (!fs.length) return;
+        e.preventDefault(); rdAdd915(fs);
+      });
+    }
+  }
   function start() {
     if (savedSession()) document.body.classList.add('is-resuming');
     initSignin();
@@ -10733,16 +10360,7 @@
     initForms();
     initPeople();
     initPhase4();
-    initV25();
-    initV26();
-    initV298();
-    initV299();
-    initV2910();
-    initV2911();
-    initV2912();
-    initV2913();
-    initV2914();
-    initV2915();
+    initTaps();
     if (savedSession()) resumeSession(); else cacheWipe927();   // v2.9.27: nothing stays after sign-out
   }
 
@@ -10750,7 +10368,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.28.4';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.29';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobPage: 'Open a job, one trip', ethixJobStory: 'Open a job',
@@ -10864,13 +10482,6 @@
   }
 
   // ---------- 5 · INVOICE on the job sheet (the same status as on the costing — one field) ----------
-  function invLine922(j) {
-    if (!j || j.mode === 'misc' && !j.costing) return '';
-    const s = invOf98(j); if (s.na) return '';
-    const can = canEditJob(j);
-    return '<div class="vh-bl vh-inv922"><span class="vh-rm-k">INVOICE</span>' +
-      (can ? '<button type="button" class="inv-btn" data-inv="' + esc(j.jobNo) + '" aria-label="Invoice: ' + esc(s.label) + (s.open ? '. Change' : '') + '">' + invChip98(s) + (s.open ? icon('chevron', 13) : '') + '</button>' : invChip98(s)) + '</div>';
-  }
 
   // ---------- 6 · Home search: closed jobs too (asked only while typing, view only) ----------
   const CS922 = { hits: {}, t: 0 };
@@ -11063,11 +10674,6 @@
   const busy923 = (P, K) => (P[K] || 0) > 0;
 
   // ---------- the start-up: flags and discharge dates (a change still on its way stays as it is on this screen) ----------
-  function applyBoot923(boot) {
-    const keep = (old, neu, P) => { const out = Object.assign({}, neu); Object.keys(P).forEach((K) => { if (!busy923(P, K)) return; if (old[K]) out[K] = old[K]; else delete out[K]; }); return out; };
-    if (boot.flags && typeof boot.flags === 'object') state.flags923 = keep(state.flags923 || {}, boot.flags, state.fPend923);
-    if (boot.disch && typeof boot.disch === 'object') state.disch923 = keep(state.disch923 || {}, boot.disch, state.dPend923);
-  }
   const flagsOf923 = (j) => (j && state.flags923[keyOf(j)]) || [];
   const canFlag923 = (j) => !!j && !j.closed && canEditJob(j);
   const at923 = (t) => (t ? fmt(dxb(t)) + ' ' + hm(t) : '');   // "18 DEC 14:02" — Dubai
@@ -11075,17 +10681,7 @@
   const needs923 = (e, what) => (/not available|unknown/i.test((e && e.message) || '') ? what + ' needs the v2.9.23 Code.gs update.' : (e && e.message) || 'Not saved.');
 
   // ---------- 1 · FLAGS ----------
-  function flagBar923(j) {
-    const F = flagsOf923(j); if (!F.length) return '';
-    const can = canFlag923(j);
-    return '<section class="fbar923" aria-label="Flags on this job">' +
-      F.map((f) => '<div class="fb-row923' + (/^T/.test(f[0]) ? ' is-saving923' : '') + '"><span class="fb-ic923">' + icon('flag923', 15) + '</span>' +
-        '<span class="fb-txt923">' + esc(f[1]) + '</span><span class="fb-meta923">' + esc(by923(f[2]).toUpperCase()) + ' · ' + esc(at923(f[3])) + '</span>' +
-        (can && !/^T/.test(f[0]) ? '<button type="button" class="fb-clear923" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '">' + icon('check', 14) + '<span>Clear</span></button>' : '') + '</div>').join('') +
-      (can && F.length < FLAG_MAX923 ? '<button type="button" class="fb-add923" data-fl-add923="' + esc(j.jobNo) + '">' + icon('plus', 13) + 'Add a flag</button>' : '') + '</section>';
-  }
   // "+ Add flag" beside "+ Add remarks" (no new button in the action row: nothing moves); with flags, the bar has its own
-  const flagLink923 = (j) => (canFlag923(j) && !flagsOf923(j).length ? '<button type="button" class="vh-rm-add fl-link923" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it">' + icon('flag923', 13) + 'Add flag</button>' : '');
   function flagTag923(j) {   // the Follow-ups row (stays when the row is ticked)
     const F = flagsOf923(j); if (!F.length) return '';
     const last = F[F.length - 1];
@@ -11181,14 +10777,6 @@
     return '<span class="pt923" title="' + esc('Still open: ' + open.map((s) => s.name).join(' · ')) + '">' + open.slice(0, 2).map((s) => '<i>' + esc(name(s)) + '</i>').join('') + (open.length > 2 ? '<i class="is-n923">+' + (open.length - 2) + '</i>' : '') + '</span>';
   }
   const clockRow923 = (j, t0) => (clockJob923(j, t0) ? '<span class="ck-row923">' + clockChips923(j, t0) + '</span>' + pendTags923(j) : '');
-  function dischLine923(j) {   // the job sheet: DISCHARGED ON + the clock
-    if (j.closed || !CLOCK_TYPES923.includes(j.type) || !j.eta || j.eta > today0()) return '';
-    const D = dischOf923(j), can = canFlag923(j), t0 = today0();
-    const val = D && D.at ? fmt(D.at, true) : 'Add date';
-    return '<div class="vh-bl vh-dis923"><span class="vh-rm-k">DISCHARGED ON</span>' +
-      (can ? '<button type="button" class="dis-btn923' + (D ? '' : ' is-empty923') + '" data-dis923="' + esc(j.jobNo) + '" aria-label="' + esc('Discharged on: ' + (D && D.at ? fmt(D.at, true) : 'not set') + '. Change') + '">' + (D ? '' : icon('plus', 12)) + esc(val) + (D ? icon('chevron', 13) : '') + '</button>' : '<span class="dis-ro923">' + esc(D && D.at ? val : '—') + '</span>') + dischConfirm928(j, D) +
-      (clockJob923(j, t0) ? '<span class="ck-row923">' + lineChip928(j, t0) + freeChip923(j.portFreeEnd, true, t0) + '</span>' : '') + '</div>';
-  }
   const dischPop923 = (no) => () => {
     const j = findJob(no); if (!j) return '';
     const D = dischOf923(j), max = iso(today0()), min = j.eta ? iso(addDays(j.eta, -3)) : '';
@@ -11790,22 +11378,6 @@
   I.quote925 = '<path d="M7 3.5h7.5L19 8v11.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19.5V5A1.5 1.5 0 0 1 7.5 3.5z"/><path d="M14 3.5V8h5"/><path d="M9.5 12.5h6M9.5 16h4"/>';
 
   // ---------- 2 · FLAGS: chips under the customer line ----------
-  const fWhen925 = (t) => (t ? (fmt(dxb(t)) + ' ' + hm(t)).toUpperCase() : '');
-  function flagChips925(j) {
-    if (j.closed) return '';
-    const F = flagsOf923(j), can = canFlag923(j);
-    if (!F.length && !can) return '';
-    // no flag yet: the dashed "+ Flag" chip sits in the line of "+ Add remarks" (as v2.9.23's link: nothing below moves)
-    if (!F.length) return '<button type="button" class="vh-rm-add fc-add925 is-solo925" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it">' + icon('plus', 11) + '<span>Flag</span></button>';
-    const chip = (f) => {
-      const saving = /^T/.test(f[0]);
-      return '<span class="fc925' + (saving ? ' is-saving925' : '') + '" role="listitem"><span class="fc-ic925" aria-hidden="true">' + icon('flag923', 12) + '</span>' +
-        '<span class="fc-txt925">' + esc(f[1]) + '</span><span class="fc-meta925">' + esc(by923(f[2]).toUpperCase() + ' · ' + fWhen925(f[3])) + '</span>' +
-        (can && !saving ? '<button type="button" class="fc-ok925" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '" title="Clear">' + icon('check', 13) + '</button>' : '') + '</span>';
-    };
-    const add = can && F.length < FLAG_MAX923 ? '<button type="button" class="fc-add925" data-fl-add923="' + esc(j.jobNo) + '" title="A to-do that stays on the job until someone clears it">' + icon('plus', 12) + '<span>Flag</span></button>' : '';
-    return '<div class="fchips925" role="list" aria-label="Flags on this job">' + F.map(chip).join('') + add + '</div>';
-  }
 
   // ---------- 3 · FOLLOW-UPS: the note and the flag, one neat column ----------
   function rrPair925(j, f) {
@@ -12258,7 +11830,7 @@
   const phone9282 = () => matchMedia('(max-width: 759px)').matches;
   const sheetOf9282 = () => (phone9282() ? document.querySelector('.isl926.is-open, .gi926.is-open:not(.is-out9282)') : null);
   function sheet9282(el, open) {
-    const gl = el.hasAttribute('data-gi926'), pill = el.querySelector('.isl-pill'), a = (open ? pill : el).getBoundingClientRect(), H = innerHeight, bx = el.querySelector('.isl-box');
+    const gl = el.hasAttribute('data-gi926'), pill = el.querySelector('.isl-pill'), a = (open ? pill : el).getBoundingClientRect(), bx = el.querySelector('.isl-box');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches || !el.animate, ghost = !open && !still ? el.cloneNode(true) : null, y = bx ? bx.scrollTop : 0;
     const cr = el.closest('.crumbs'); if (cr) cr.classList.remove('reveal');   // a finished entrance would hold the sheet inside the row
     const st = el.parentElement && el.parentElement.querySelector(':scope > .still93'); if (st) st.remove();
@@ -12593,14 +12165,6 @@
     state.raw927 = boot;
     setTimeout(bootSave927, 0);
     return copy927(boot);
-  }
-  function applyBoot927(boot) {
-    if (boot.dn927 && typeof boot.dn927 === 'object') {
-      const keep = {}; Object.keys(state.dnBusy927).forEach((K) => { if (state.dnBusy927[K] > 0 && state.dns927[K]) keep[K] = state.dns927[K]; });
-      state.dns927 = Object.assign({}, boot.dn927, keep);
-    }
-    const since = state.bootAsk922 || 0;   // a job saved while this reload was on its way: the saved row stays
-    Object.keys(state.fresh927).forEach((K) => { const f = state.fresh927[K]; if (f.at >= since && state.rowMap.has(K)) state.rowMap.set(K, f.row); else if (f.at < since) delete state.fresh927[K]; });
   }
 
   // ---------- 2 · the reload ----------
@@ -13074,23 +12638,6 @@
     if (surrLater928(j)) { const s = surrSay928(j, t0); h += tag(s.red, 'key928', 'Surrender BL', s.d === null || s.d < 0 ? s.when : 'ETA ' + fmt(j.eta), 'Surrender later — follow up with the customer. Clears when it is marked as surrendered.'); }
     if (doOn928(j)) { const s = doSay928(j, t0); h += tag(s.red, 'flag923', s.t, s.when.toLowerCase(), 'DO valid till ' + fmt(j.doValid, true) + '. ' + doUse9282(j) + '. Clears with the delivery date.'); }
     return h;
-  }
-  function more928(j) {   // the job sheet: surrender, DO validity, and what can be added
-    if (j.mode === 'misc') return '';
-    const t0 = today0(), can = canEditJob(j) && !j.closed, no = esc(j.jobNo), out = [], add = [];
-    if (surrOn928(j)) {
-      const S = surrDone928(j);
-      if (S) out.push('<div class="vh-bl x928"><span class="vh-rm-k">SURRENDER BL</span><span class="ck923 is-ok928">' + IOK926 + 'SURRENDERED · ' + fmt(S, true) + '</span>' + (can ? '<button type="button" class="link-btn quiet" data-surr928="later" data-no="' + no + '">Undo</button>' : '') + '</div>');
-      else if (j.surr === 'LATER') { const s = surrSay928(j, t0); out.push('<div class="vh-bl x928"><span class="vh-rm-k">SURRENDER BL</span><span class="ck923 ' + (s.red ? 'is-over923' : 'is-soon923') + '">LATER · ' + esc(s.when.toUpperCase()) + '</span>' + (can ? '<button type="button" class="cf928" data-surr928="done" data-no="' + no + '">' + IOK926 + 'Mark surrendered</button><button type="button" class="link-btn quiet" data-surr928="off" data-no="' + no + '">Remove</button>' : '') + '</div>'); }
-      else if (can) add.push('<button type="button" class="vh-rm-add" data-surr928="later" data-no="' + no + '">' + icon('plus', 14) + 'Surrender BL later</button>');
-    }
-    if (j.cat === 'IMPORT') {
-      if (j.doValid) { const s = doSay928(j, t0), live = doOn928(j);
-        out.push('<div class="vh-bl x928"><span class="vh-rm-k">DO VALID TILL</span>' + (can ? '<button type="button" class="dis-btn923" data-dov928="' + no + '" aria-label="' + esc('DO valid till ' + fmt(j.doValid, true) + '. Change') + '">' + esc(fmt(j.doValid, true)) + icon('chevron', 13) + '</button>' : '<span class="dis-ro923">' + esc(fmt(j.doValid, true)) + '</span>') + (live ? '<span class="ck923 ' + (s.red ? 'is-over923' : 'is-soon923') + '">' + esc((s.d < 0 ? 'EXPIRED ' : '') + s.when.toUpperCase()) + '</span>' : '') + '</div>'); }
-      else if (can && !j.delivery) add.push('<button type="button" class="vh-rm-add" data-dov928="' + no + '">' + icon('plus', 14) + 'DO validity</button>');
-    }
-    if (can && canEdit()) add.push('<button type="button" class="rj-open928" data-rj928="open" data-no="' + no + '" title="Bill of lading, delivery order, ED / BOE — or drop the file on this page">' + icon('scan928', 15) + '<span>Read a document</span><em>BETA</em></button>');
-    return out.join('') + (add.length ? '<div class="add928">' + add.join('') + '</div>' : '');
   }
   const doPop928 = (no, ask) => () => {
     const j = findJob(no); if (!j) return '';
@@ -13799,20 +13346,29 @@
     if (op.kind === 'close') return op.sent ? op : null;
     return op.prev && !op.prev.sent && !op.prev.done ? null : op;
   }
-  (function () {
-    const call = api.call.bind(api);
-    api.call = function (fn, args, opts) {
-      const w = WRITES9284.includes(fn), K = (w || READS9284.includes(fn)) && args && args[0] ? String(args[0]).trim().toUpperCase() : '';
-      if (!K || (opts && opts.now9284)) return call(fn, args, opts);
-      const op = ahead9284(K), send = () => call(fn, args, opts), p = op ? op.p.then(send, send) : send();
-      if (!w) return p;
-      const follow = fn.startsWith('ethixFollow'); if (follow) delete state.old9284[K];
-      if (op) return p;
-      const S = FLY9284.get(K) || new Set(), bad = () => { if (!follow) state.bad9284[K] = Date.now(); }; FLY9284.set(K, S);
-      const t = p.then((r) => { if (r && r.ok === false) bad(); }, bad).then(() => { S.delete(t); }); S.add(t);
-      return p;
+  // Every question to Google goes through here: what is asked about a job waits for its close or reopen · the app's link goes with the first load ·
+  // what was lost on the way is kept for the problem log · a change of a job is known until it has landed (a close waits for it).
+  api.call = function (fn, args = [], opts = {}) {
+    const trip = async () => {
+      let a = Array.isArray(args) ? args.slice() : [], r;
+      if (fn === 'ethixSignIn' && a.length === 3) a.push(APP_URL98);
+      if (fn === 'ethixBootstrap' && !a.length && !state.urlSent98) a = [APP_URL98];
+      try { r = await api.send(fn, a, opts); } catch (e) { p913Fail(fn, args, e); throw e; }
+      if (fn === 'ethixBootstrap') state.urlSent98 = true;
+      if (fn === 'ethixCostingLock' && r && Array.isArray(r.header) && r.header.length) { state.header = r.header; state.ix = mapHeaders(r.header); rebuildJobs(); }   // a new column learnt from "costing done"
+      if (fn !== 'ethixLogProblem') p913Ok(fn);
+      return r;
     };
-  })();
+    const w = WRITES9284.includes(fn), K = (w || READS9284.includes(fn)) && args && args[0] ? String(args[0]).trim().toUpperCase() : '';
+    if (!K || (opts && opts.now9284)) return trip();
+    const op = ahead9284(K), p = op ? op.p.then(trip, trip) : trip();
+    if (!w) return p;
+    const follow = fn.startsWith('ethixFollow'); if (follow) delete state.old9284[K];
+    if (op) return p;
+    const S = FLY9284.get(K) || new Set(), bad = () => { if (!follow) state.bad9284[K] = Date.now(); }; FLY9284.set(K, S);
+    const t = p.then((r) => { if (r && r.ok === false) bad(); }, bad).then(() => { S.delete(t); }); S.add(t);
+    return p;
+  };
   async function quiet9284(K, before) {   // everything already on its way for this job has landed
     if (before) { try { await before; } catch (e) { /* its own message */ } }
     for (let n = 0; n < 20; n++) {
@@ -13993,6 +13549,7 @@
     const K = keyOf(j), row = rowFor(K), ch = delayDates9284(j, d), after = (k) => (ch[k] ? toSheetDisplay(k, ch[k]) : cell9284(row, k)), n = Math.abs(d.days);
     const op = { id: d.id, K, no: j.jobNo, d, ch, t0: Date.now(), shown: true, done: false, ok: false, undone: false, back: null,
       rec: { id: d.id, t: Date.now(), days: d.days, where: d.where, reason: d.reason, note: d.note, by: state.user, etdBefore: cell9284(row, 'etd'), etdAfter: after('etd'), etaBefore: cell9284(row, 'eta'), etaAfter: after('eta') } };
+    ['siCut', 'edCut', 'dgCut'].forEach((k) => { if (ch[k]) (op.rec.cuts = op.rec.cuts || {})[k] = [toSheetDisplay(k, iso(j[k])), after(k)]; });   // v2.9.29: Undo puts them back too
     const before = state.saving.get(K);
     state.dl9284.set(op.id, op); delays9284(K, state.delays[K]);
     if (Object.keys(ch).length) state.pending.set(K, Object.assign({}, state.pending.get(K) || {}, ch));
@@ -14033,6 +13590,7 @@
   function backDates9284(op) {   // a delay taken back: ETD and ETA go back too, when nobody changed them since (as Google does)
     const row = state.rowMap.get(op.K), b = {};
     ['etd', 'eta'].forEach((k) => { if (op.ch[k] && cell9284(row, k) === toSheetDisplay(k, op.ch[k])) b[k] = asInput(k, op.rec[k + 'Before']); });
+    if (b.etd) Object.keys(op.rec.cuts || {}).forEach((k) => { if (cell9284(row, k) === op.rec.cuts[k][1]) b[k] = asInput(k, op.rec.cuts[k][0]); });   // the cutoffs belong to the ETD
     op.back = b; if (Object.keys(b).length) state.pending.set(op.K, Object.assign({}, state.pending.get(op.K) || {}, b));
   }
   function undoDelay9284(op) {
@@ -14071,17 +13629,6 @@
   }
 
   // ---------- a reload that was asked before these landed: the screen stays as it is ----------
-  function applyBoot9284() {
-    const asked = state.bootAsk922 || 0;
-    state.ops9284.forEach((op, K) => {
-      if (op.done && op.doneAt < asked) { state.ops9284.delete(K); return; }   // Google's own list has it now
-      if (op.kind === 'close') { if (off9284(K)) cut9284(op); }
-      else if ((!op.done || op.ok) && !state.rowMap.has(K) && op.row) { state.rowMap.set(K, op.row); state.order.push(K); }
-    });
-    const seen = {};
-    state.dl9284.forEach((op, id) => { if (op.done && op.doneAt < asked) state.dl9284.delete(id); else seen[op.K] = 1; });
-    Object.keys(seen).forEach((K) => delays9284(K, state.delays[K]));
-  }
 
   // ---------- the job page in one call ----------
   function page9284(no, K) {   // → its notes; the costing and the older checks are put aside for when they are asked for. null = the old way
