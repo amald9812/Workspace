@@ -1,6 +1,6 @@
 /* =============================================================================
    ETHIX v2 — APP (sign-in, Home, Jobs, voyage, new job, people, notifications,
-   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island, speed, delivery note, inland haulage, auto-fill, the voyage in glass, the job page on one screen — v2.9.28.2)
+   enquiries, follow-ups, delays, close & archive, costing, reminders, cover, system health, arrange Home, document reader, for Dubai Trade, BL check, view access, speed, flags, costing E, quote, not billed, the island, speed, delivery note, inland haulage, auto-fill, the voyage in glass, the job page on one screen, free time in its box — v2.9.28.3)
    Talks to the same Apps Script backend as the current app. Nothing is stored
    on the device except the names on the sign-in screen and a few view choices.
    ============================================================================= */
@@ -1228,7 +1228,7 @@
     const dg = j.dg === 'DG' && j.dgCut && j.cat === 'EXPORT' && !(j.etd && j.etd <= t0) ? '<div class="vh-dg' + (dgDone ? ' is-done' : '') + '">' + (dgDone ? 'DGPC ' + esc(j.dgpc) : 'DG CUTOFF ' + fmt(j.dgCut)) + '</div>' : '';
     return '<section class="vhero' + luxCls9281() + ' is-' + mode + (j.hold ? ' is-hold' : '') + (j.arrived ? ' is-arrived' : '') + (j.atSea || cw ? ' is-moving' : '') + '" style="--o:' + w[0] + '%;--s:' + w[1] + '%;--d:' + w[2] + '%' + luxCss9281(w) + '" aria-label="' + esc('Voyage for job ' + j.jobNo + ' from ' + (j.pol || 'origin') + ' to ' + (j.pod || 'destination') + ': ' + vt.kicker.toLowerCase()) + '">' +
       sky9281() + '<div class="vh-sky">' +
-        '<div class="vh-port vh-pol"><div class="kicker">ORIGIN · POL</div><div class="vh-name">' + esc(j.pol || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'o') || '\u00a0') + '</div>' + portClock(j.pol, 'hero') + dg + '</div>' +
+        '<div class="vh-port vh-pol"><div class="kicker">ORIGIN · POL</div><div class="vh-name">' + esc(j.pol || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'o') || (portZone(j.pol) ? '' : '\u00a0')) + '</div>' + portClock(j.pol, 'hero') + dg + '</div>' +
         '<div class="vh-mid"><div class="kicker">' + esc(vt.kicker) + '</div><div class="vh-name">' + esc(vt.title) + '</div><div class="vh-date">' + esc(vt.sub) + '</div></div>' +
         '<div class="vh-port vh-pod"><div class="kicker">DESTINATION · POD</div><div class="vh-name">' + esc(j.pod || '—') + '</div><div class="vh-date">' + esc(portLine(j, 'd')) + '</div>' + portClock(j.pod, 'hero') + fpodBlock928(j) + '</div>' +
         '<span class="crane crane-o" aria-hidden="true"><i></i><b></b></span><span class="crane crane-d" aria-hidden="true"><i></i><b></b></span>' +
@@ -4677,11 +4677,16 @@
     return { time: hhmm(o.t), tone: 'closed', state: o.hol ? 'HOLIDAY' : 'CLOSED', more: 'closed' + (o.hol ? ' today — ' + o.hol : '') + ' · opens ' + (o.toOpen < 1440 && o.opensDow === (o.t.dow + (o.t.h >= h9 ? 1 : 0)) % 7 ? (o.t.h >= h9 ? 'tomorrow' : 'today') : DOW[o.opensDow]) + ' ' + o9 + ' (in ' + durTxt(o.toOpen).toLowerCase() + ')', o };
   }
   const clockTitle = (port, z, c) => 'Local time at ' + upq(port) + ' — ' + c.more + '. Office hours ' + hrsTxt(z) + ', ' + weekTxt(z) + '.';
+  const say93 = (c) => {   // v2.9.28.3: what the clock says beside the time
+    const o = c.more.match(/opens (\S+) (\d\d:\d\d)/), k = c.more.match(/closes (\d\d:\d\d)/);
+    if (c.state === 'HOLIDAY') return 'HOLIDAY, BACK ' + DOW[c.o.opensDow].slice(0, 3).toUpperCase();
+    return o ? 'OPENS ' + (o[1] === 'today' || o[1] === 'tomorrow' ? '' : o[1].slice(0, 3).toUpperCase() + ' ') + o[2] : k && c.state === 'OPEN' ? 'OPEN TILL ' + k[1] : c.state;
+  };
   // The live clock under a port name on the job page (ticks by itself).
   function portClock(port, where) {
     const z = portZone(port); if (!z) return '';
     const c = clockBits(z); if (!c) return '';
-    return '<div class="pclock pc-' + where + ' is-' + c.tone + '" data-clock="' + esc(port) + '" title="' + esc(clockTitle(port, z, c)) + '">' + icon('clock', 12) + '<b>' + c.time + '</b><span>' + esc(c.state) + '</span></div>';
+    return '<div class="pclock pc-' + where + ' is-' + c.tone + '" data-clock="' + esc(port) + '" title="' + esc(clockTitle(port, z, c)) + '"><b>' + c.time + '</b><span>' + esc(say93(c)) + '</span></div>';
   }
   // Follow-ups: the port whose office matters now — origin before sailing, destination after.
   function clockPort(j, t0) { if (j.mode === 'misc') return ''; return j.atSea || j.arrived || (j.etd && j.etd <= t0) || cndWay95(j, t0) ? j.pod : j.pol; }   // v2.9.5: CND on its way in
@@ -4704,7 +4709,7 @@
       const z = portZone(el.dataset.clock); const c = z && clockBits(z, now); if (!c) return;
       el.classList.remove('is-open', 'is-amber', 'is-closed'); el.classList.add('is-' + c.tone);
       const b = el.querySelector('b'); if (b) b.textContent = c.time;
-      const s = el.dataset.mini ? null : el.querySelector('span'); if (s) s.textContent = c.state;
+      const s = el.dataset.mini ? null : el.querySelector('span'); if (s) s.textContent = say93(c);
       el.title = clockTitle(el.dataset.clock, z, c);
     });
   }
@@ -10793,7 +10798,7 @@
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.28.2';   // the problem log and the speed log say the build
+  const V922 = 'v2.9.28.3';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobStory: 'Open a job',
@@ -12197,7 +12202,7 @@
     const top = glow ? { x: glow, red: glow.red } : pool[0] || (vis.length ? { x: vis.slice().sort((p, q) => q.f[3] - p.f[3])[0], red: false } : { a: null, red: false });
     const total = A.length + vis.length, more = Math.max(0, total - (top.a || top.x ? 1 : 0));
     let pill;
-    if (top.a) pill = '<span class="isl-ic">' + ICL926 + '</span><span class="isl-k">' + esc(top.a.t) + '</span><span class="isl-cd">' + esc(top.a.when) + '</span><span class="isl-s">' + esc(top.a.sub) + '</span>';
+    if (top.a) pill = '<span class="isl-ic">' + ICL926 + '</span><span class="isl-k">' + esc(top.a.t) + '</span><span class="isl-cd">' + esc(top.a.when) + '</span><span class="isl-s">' + esc(top.a.sub).replace(/( · .+)$/, '<i class="isl-pl">$1</i>') + '</span>';
     else if (top.x) {
       const f = top.x.f;
       pill = '<span class="isl-ic">' + IFL926 + '</span><span class="isl-t">' + esc(f[1]) + '</span>' + (glow ? '<span class="isl-new">NEW · ' + esc(nice(f[2]).toUpperCase()) + '</span>' : top.x.d !== null ? '<span class="isl-cd">' + esc(top.x.d < 0 ? when926(top.x.d) : 'Due ' + when926(top.x.d).toLowerCase()) + '</span>' : '<span class="isl-s">' + esc(by923(f[2]).toUpperCase() + ' · ' + at923(f[3])) + '</span>');
@@ -12226,41 +12231,76 @@
       (can && FI.length < FLAG_MAX923 ? '<button type="button" class="isl-add" data-fl-add923="' + esc(j.jobNo) + '">' + IPL926 + '<span>Flag</span></button>' : !can ? '<div class="isl-ro">' + esc(j.cs ? 'READ ONLY · ' + j.cs + ' OR THEIR COVER CHANGES FLAGS' : 'READ ONLY') + '</div>' : '') + '</div>';
     const open = ISL926.open === K;
     return '<div class="isl926' + (top.red ? ' is-red' : '') + (open ? ' is-open' : '') + (glow ? ' is-glow' : '') + '" data-isl926="' + esc(K) + '">' +
-      '<button type="button" class="isl-pill" data-isl-pill aria-expanded="' + open + '" title="Alerts and flags (F)">' + pill + '</button>' + box + '</div>';
+      '<button type="button" class="isl-pill" data-isl-pill aria-expanded="' + open + '" aria-label="Alerts and flags" aria-keyshortcuts="F">' + pill + '</button>' + box + '</div>';
   }
-  // the morph: the same element grows from the pill into the box (and back) — a spring, or a plain change with Reduce motion
+  // v2.9.28.3 — the movement of every island on the laptop. One shape goes from the pill's place to the box's place and back: the icon stays
+  // the same icon, the pill's words give way to the box's words, the rows are there from the start and the shape uncovers them. It never
+  // leaves its place, is never empty and never shows a scrollbar on the way; a click in the middle turns it round from where it is.
+  const SPR93 = (() => {   // a spring as linear(): one soft overshoot of about 1 %
+    const z = 0.84, w = 8.4, wd = w * Math.sqrt(1 - z * z), n = 28, p = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, v = 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t)); p.push(i === n ? 1 : +v.toFixed(4)); }
+    const s = 'linear(' + p.join(',') + ')'; return window.CSS && CSS.supports && CSS.supports('animation-timing-function', s) ? s : 'cubic-bezier(.22,1.1,.36,1)';
+  })();
+  const still93 = (el, on) => { el.style.transform = on ? 'none' : ''; el.style.transition = on ? 'none' : ''; };   // measured without the small lift under the mouse
+  function place93(el, on) {   // the global one floats over its line; a placeholder keeps the line still
+    if (!el.hasAttribute('data-gi926') || el.classList.contains('is-dock')) return;
+    const ph = el.previousElementSibling, has = ph && ph.classList.contains('gi-ph');
+    if (!on) { if (has) ph.remove(); el.style.left = el.style.top = ''; return; }
+    still93(el, true); const r = el.getBoundingClientRect(), L = el.parentElement.getBoundingClientRect(); still93(el, false);
+    if (!has) { const s = document.createElement('span'); s.className = 'gi-ph'; s.style.width = r.width + 'px'; s.style.height = r.height + 'px'; el.before(s); }
+    el.style.left = Math.max(0, Math.min(r.left - L.left - 8, Math.max(0, L.width - 440))) + 'px'; el.style.top = (r.top + r.height / 2 - L.top - 27) + 'px';
+  }
+  function state93(el, open) {
+    el.classList.toggle('is-open', open); el.querySelector('.isl-pill').setAttribute('aria-expanded', String(open));
+    if (el.hasAttribute('data-gi926')) ISL926.gOpen = open; else ISL926.open = open ? el.dataset.isl926 : '';
+  }
+  function morph93(el, open) {
+    const pill = el.querySelector('.isl-pill'), box = el.querySelector('.isl-box'), hd = box.querySelector('.isl-hd'), hic = hd.querySelector('.isl-ic'), hk = hd.querySelector('.isl-hk'), hx = hd.querySelector('.isl-x'), pic = pill.querySelector('.isl-ic');
+    const rows = [...box.children].filter((x) => x !== hd), was = el.__m93, op = (e) => +getComputedStyle(e).opacity, at = (e) => { const r = e.getBoundingClientRect(), q = el.getBoundingClientRect(); return { x: r.left - q.left, y: r.top - q.top, s: r.width }; };
+    // where it is now (it may be on its way)
+    const from = el.getBoundingClientRect(), r0 = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, from.height / 2), ic0 = was ? at(hic) : null;
+    const o0 = { pill: was ? op(pill) : open ? 1 : 0, hk: was ? op(hk) : open ? 0 : 1, rows: was && rows[0] ? op(rows[0]) : open ? 0 : 1 };
+    if (was) was.end();
+    // the two ends, measured where they really stand
+    if (el.classList.contains('is-open')) { el.classList.remove('is-open'); place93(el, false); }
+    still93(el, true); const P = el.getBoundingClientRect(), ip = at(pic), pw = Math.ceil(pill.getBoundingClientRect().width) + 1, ph = pill.offsetHeight; still93(el, false);
+    place93(el, true); el.classList.add('is-open');
+    const B = el.getBoundingClientRect(), ib = at(hic), y = box.scrollTop, bh = box.offsetHeight, to = open ? B : P;
+    rows.forEach((x) => { x.style.width = x.offsetWidth + 'px'; });
+    state93(el, open); el.classList.add('m93'); pill.style.width = pw + 'px'; pill.style.height = ph + 'px'; box.style.height = bh + 'px';
+    const O = el.offsetParent || document.documentElement, q = O.getBoundingClientRect(), g = (r) => ({ left: r.left - q.left - O.clientLeft + 'px', top: r.top - q.top - O.clientTop + 'px', width: r.width + 'px', height: r.height + 'px' });
+    const shade = (big) => 'inset 0 1px 0 rgba(255, 255, 255, 0.85), ' + (big ? '0 24px 54px rgba(11, 27, 43, 0.22), 0 4px 12px rgba(181, 71, 8, 0.16)' : '0 3px 8px rgba(247, 144, 9, 0.2), 0 1px 2px rgba(181, 71, 8, 0.12)');
+    const D = open ? 520 : 360, E = open ? SPR93 : 'cubic-bezier(.32,.72,.12,1)', L = [], an = (e, k, duration, delay, easing) => L.push(e.animate(k, { duration, delay: delay || 0, easing: easing || 'linear', fill: 'both' }));
+    const main = el.animate([Object.assign(g(from), { borderRadius: r0 + 'px', boxShadow: shade(!open) }), Object.assign(g(to), { borderRadius: (open ? 26 : P.height / 2) + 'px', boxShadow: shade(open) })], { duration: D, easing: E, fill: 'both' });
+    const fade = (e, o, inD, inDelay, outD, outDelay) => an(e, [{ opacity: o }, { opacity: open ? 1 : 0 }], open ? inD : outD, open ? inDelay : outDelay);
+    // the icon travels; when the pill has another one (the clock), they change over on the way
+    const same = pic.innerHTML === hic.innerHTML, icT = (a) => ({ transform: 'translate(' + (a.x - ib.x) + 'px,' + (a.y - ib.y) + 'px) scale(' + a.s / ib.s + ')' });
+    pic.style.visibility = same ? 'hidden' : ''; an(hic, [icT(ic0 || (open ? ip : ib)), icT(open ? ib : ip)], D, 0, E); if (!same) fade(hic, open && !was ? 0 : 1, 110, 0, 130, 120);
+    an(pill, [{ opacity: o0.pill }, { opacity: open ? 0 : 1 }], open ? 110 : 130, open ? 0 : 120);
+    fade(hk, o0.hk, 130, 50, 120, 20);
+    const X = [{ opacity: 0, transform: 'scale(.4) rotate(-90deg)' }, { opacity: 1, transform: 'none' }]; an(hx, open ? X : X.reverse(), open ? 300 : 140, open ? 60 : 0, 'cubic-bezier(.2,.8,.2,1)');
+    const sk = document.createElement('i'); sk.className = 'sk93'; el.prepend(sk);   // the pill's own colour (red when overdue) gives way to the box's amber
+    an(sk, [{ opacity: open && !was ? 1 : 0 }, { opacity: open ? 0 : 1 }], open ? 200 : 180, open ? 0 : 130);
+    const up = [{ transform: 'translateY(-14px)' }, { transform: 'none' }];
+    rows.forEach((x) => { fade(x, o0.rows, 110, 20, 130, 80); if (!(open && was)) an(x, open ? up : up.slice().reverse(), D, 0, open ? 'cubic-bezier(.2,.8,.2,1)' : E); });
+    const me = { end() {
+      if (el.__m93 !== me) return; el.__m93 = null; main.onfinish = null; [main].concat(L).forEach((a) => a.cancel()); el.classList.remove('m93'); sk.remove();
+      pill.style.width = pill.style.height = box.style.height = pic.style.visibility = ''; rows.forEach((x) => { x.style.width = ''; });
+      if (open) box.scrollTop = y; else place93(el, false);
+    } };
+    el.__m93 = me; main.onfinish = me.end;
+  }
   function islSet926(el, open) {
     if (!el || el.classList.contains('is-open') === open) return;
     if (phone9282()) { sheet9282(el, open); return; }   // v2.9.28.2
-    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const gl = el.hasAttribute('data-gi926'), pr = gl && !el.classList.contains('is-open') ? el.querySelector('.isl-pill').getBoundingClientRect() : null;
-    const r0 = pr || el.getBoundingClientRect();
-    if (!gl && !reduce) ISL926.anim = { k: el.dataset.isl926, open, w: r0.width, h: r0.height, at: Date.now() };
-    if (gl && !el.classList.contains('is-dock')) {   // a chip in the line: open, it floats over the page from there and a placeholder keeps the line still
-      if (open) { const rc = el.getBoundingClientRect(), ph = document.createElement('span'); ph.className = 'gi-ph'; ph.style.width = rc.width + 'px'; ph.style.height = rc.height + 'px'; el.before(ph);
-        const line = el.parentElement, lw = line ? line.getBoundingClientRect() : r0; el.style.left = Math.max(0, Math.min(r0.left - lw.left, Math.max(0, lw.width - 440))) + 'px'; el.style.top = (r0.top - lw.top - 6) + 'px'; }
-      else { const ph = el.previousElementSibling; if (ph && ph.classList.contains('gi-ph')) ph.remove(); el.style.left = ''; el.style.top = ''; }
-    }
-    el.classList.toggle('is-open', open);
-    const p = el.querySelector('[data-isl-pill], [data-gi-pill]'); if (p) p.setAttribute('aria-expanded', String(open));
-    if (el.hasAttribute('data-gi926')) ISL926.gOpen = open; else ISL926.open = open ? el.dataset.isl926 : '';
-    if (reduce || !el.animate) return;
-    if (gl && !open) {   // the global one must not take room while it shrinks: a floating copy of the box shrinks into the pill
-      const p2 = el.querySelector('.isl-pill'), pr2 = p2 ? p2.getBoundingClientRect() : r1g(el);
-      const ghost = document.createElement('div'); ghost.className = 'gi926 is-open gi-ghost'; ghost.setAttribute('aria-hidden', 'true');
-      ghost.style.cssText = 'position:fixed;left:' + r0.left + 'px;top:' + r0.top + 'px;width:' + r0.width + 'px;height:' + r0.height + 'px;margin:0;z-index:70;pointer-events:none;';
-      document.body.appendChild(ghost);
-      const an = ghost.animate([{ left: r0.left + 'px', top: r0.top + 'px', width: r0.width + 'px', height: r0.height + 'px', borderRadius: '28px', opacity: 1 },
-        { left: pr2.left + 'px', top: pr2.top + 'px', width: pr2.width + 'px', height: pr2.height + 'px', borderRadius: '999px', opacity: 0.35 }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
-      an.onfinish = an.oncancel = () => ghost.remove();
-      if (p2 && p2.animate) p2.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 380 });
-      return;
-    }
-    const r1 = el.getBoundingClientRect();
-    el.animate([{ width: r0.width + 'px', height: r0.height + 'px', borderRadius: open ? '22px' : '28px' }, { width: r1.width + 'px', height: r1.height + 'px', borderRadius: open ? '28px' : '22px' }],
-      { duration: open ? 520 : 380, easing: open ? 'cubic-bezier(.28,1.3,.4,1)' : 'cubic-bezier(.4,0,.2,1)' });
+    if (el.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) { morph93(el, open); return; }
+    if (open) { place93(el, true); state93(el, true); } else { state93(el, false); place93(el, false); }
   }
-  const r1g = (e) => e.getBoundingClientRect();
+  function grow93() {   // the job was drawn again with its island open (a flag came or went): the box takes its new height softly
+    const el = document.querySelector('#view .isl926.is-open'), h0 = ISL926.h93, k0 = ISL926.k93; ISL926.h93 = el ? el.offsetHeight : 0; ISL926.k93 = el ? el.dataset.isl926 : '';
+    if (!el || !h0 || k0 !== ISL926.k93 || Math.abs(h0 - ISL926.h93) < 3 || phone9282() || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.classList.add('grow93'); const n = el.animate([{ height: h0 + 'px' }, { height: ISL926.h93 + 'px' }], { duration: 300, easing: 'cubic-bezier(.32,.72,.12,1)' }); n.onfinish = n.oncancel = () => el.classList.remove('grow93');
+  }
   // v2.9.28.2 — the phone: one bottom sheet for both islands. It opens upwards from the pill, the page behind is dimmed (body::after);
   // swipe down, the arrow or a tap outside closes it. What is open is read from the page itself, never kept in a second place.
   const phone9282 = () => matchMedia('(max-width: 759px)').matches;
@@ -12269,27 +12309,28 @@
     const gl = el.hasAttribute('data-gi926'), pill = el.querySelector('.isl-pill'), a = (open ? pill : el).getBoundingClientRect(), H = innerHeight, bx = el.querySelector('.isl-box');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches || !el.animate, ghost = !open && !still ? el.cloneNode(true) : null, y = bx ? bx.scrollTop : 0;
     const cr = el.closest('.crumbs'); if (cr) cr.classList.remove('reveal');   // a finished entrance would hold the sheet inside the row
+    const st = el.parentElement && el.parentElement.querySelector(':scope > .still93'); if (st) st.remove();
+    if (open && !gl && pill) { const c = el.cloneNode(false); c.classList.add('still93'); c.removeAttribute('data-isl926'); c.setAttribute('aria-hidden', 'true'); c.innerHTML = '<span class="isl-pill">' + pill.innerHTML + '</span>'; el.after(c); }   // v2.9.28.3
     el.classList.toggle('is-open', open); if (pill) pill.setAttribute('aria-expanded', String(open)); if (gl) ISL926.gOpen = open; else ISL926.open = open ? el.dataset.isl926 : '';
     const dy = +(el.dataset.dy || 0); delete el.dataset.dy; el.style.transform = '';
     if (open && bx) bx.scrollTop = 0;
     if (still) return;
     const ease = 'cubic-bezier(.32,.72,0,1)';
-    if (open && gl) {   // from the pill above the tab bar: it grows, the list appears when there is room for it
-      const b = el.getBoundingClientRect(); bx.style.width = b.width + 'px'; bx.style.marginLeft = 'calc(50% - ' + (b.width / 2) + 'px)';
-      const n = el.animate([{ left: a.left + 'px', right: (innerWidth - a.right) + 'px', bottom: (H - a.bottom) + 'px', height: a.height + 'px', borderRadius: '18px', background: '#FDC75B' }, { background: '#F7FAFC', offset: 0.3 },
-        { left: b.left + 'px', right: (innerWidth - b.right) + 'px', bottom: (H - b.bottom) + 'px', height: b.height + 'px', borderRadius: '30px', background: '#F7FAFC' }], { duration: 440, easing: ease });
-      n.onfinish = n.oncancel = () => { bx.style.width = bx.style.marginLeft = ''; };
-      bx.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 300 });
-    } else if (open) el.animate([{ transform: 'translateY(' + (el.offsetHeight + 20) + 'px)' }, { transform: 'none' }], { duration: 400, easing: ease });
-    else {   // a copy slides away while the page is already free
+    if (open) {   // v2.9.28.3: the sheet rises, the pill above the tab bar steps back
+      el.animate([{ transform: 'translateY(' + (el.offsetHeight + 20) + 'px)' }, { transform: 'none' }], { duration: 480, easing: ease });
+      if (gl) {
+        const c = document.createElement('div'); c.className = 'gi926 is-dock out93'; c.setAttribute('aria-hidden', 'true'); c.innerHTML = pill.outerHTML; document.body.appendChild(c);
+        const n = c.animate([{ opacity: 1, transform: 'translateX(-50%) scale(1)' }, { opacity: 0, transform: 'translateX(-50%) scale(.86)' }], { duration: 170, easing: 'ease-out', fill: 'forwards' }); n.onfinish = n.oncancel = () => c.remove();
+      }
+    } else {   // a copy slides away while the page is already free
       const w = document.createElement('div'); w.className = 'sheet9282'; w.setAttribute('aria-hidden', 'true');
       ghost.className = (gl ? 'gi926' : 'isl926') + ' is-open is-out9282'; ['data-gi926', 'data-isl926'].forEach((x) => ghost.removeAttribute(x));
       ghost.style.cssText = 'left:' + a.left + 'px;top:' + (a.top - dy) + 'px;width:' + a.width + 'px;height:' + a.height + 'px;right:auto;bottom:auto;';
       w.appendChild(ghost); document.body.appendChild(w); const gb = ghost.querySelector('.isl-box'); if (gb) gb.scrollTop = y;
       w.animate([{ backgroundColor: 'rgba(11, 27, 43, 0.42)' }, { backgroundColor: 'rgba(11, 27, 43, 0)' }], { duration: 300, fill: 'forwards' });
-      const n = ghost.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(' + (a.height + 60) + 'px)' }], { duration: 320, easing: 'cubic-bezier(.4,0,.7,.9)', fill: 'forwards' });
+      const n = ghost.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(' + (a.height + 60) + 'px)' }], { duration: 400, easing: ease, fill: 'forwards' });
       n.onfinish = n.oncancel = () => w.remove();
-      if (gl) el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: 480 });
+      if (gl) el.animate([{ opacity: 0, transform: 'translateX(-50%) scale(.86)' }, { opacity: 1, transform: 'translateX(-50%) scale(1)' }], { duration: 320, delay: 140, easing: ease, fill: 'backwards' });
     }
   }
   {
@@ -12375,7 +12416,7 @@
     const nf = L.filter((x) => !x.al).length, na = L.length - nf, late = L.filter((x) => x.red).length;
     const parts = [nf ? nf + (nf === 1 ? ' flag' : ' flags') : '', na ? na + (na === 1 ? ' alert' : ' alerts') : ''].filter(Boolean).join(' · ');
     const rows = L.slice(0, 12).map((x) => '<button type="button" class="gi-r' + (x.red ? ' is-late' : '') + '" data-gi-go="' + esc(x.j.jobNo) + '"><span class="gi-no">' + esc(x.j.jobNo) + '</span><span class="isl-rt">' + esc(x.t) + '</span><span class="isl-rm">' + esc((x.w ? x.w.toUpperCase() + ' · ' : '') + x.m) + '</span><span class="gi-go" aria-hidden="true">›</span></button>').join('');
-    return '<div class="gi926' + (ISL926.gOpen ? ' is-open' : '') + '" data-gi926><button type="button" class="isl-pill" data-gi-pill aria-expanded="' + ISL926.gOpen + '" title="Flags and alerts on your jobs"><span class="isl-ic">' + IFL926 + '</span><span class="gi-n">' + esc(parts) + '</span><span class="gi-c">' + L.length + '</span>' +
+    return '<div class="gi926' + (ISL926.gOpen ? ' is-open' : '') + '" data-gi926><button type="button" class="isl-pill" data-gi-pill aria-expanded="' + ISL926.gOpen + '" aria-label="Flags and alerts on your jobs"><span class="isl-ic">' + IFL926 + '</span><span class="gi-n">' + esc(parts) + '</span><span class="gi-c">' + L.length + '</span>' +
         (late ? '<span class="gi-late"><b>' + late + '</b><span> overdue</span></span>' : '') + '<span class="isl-dot"></span></button>' +
       '<div class="isl-box"><div class="isl-hd"><span class="isl-ic">' + IFL926 + '</span><span class="isl-hk"><b>Flags and alerts</b><span>YOUR JOBS · ' + esc(parts.toUpperCase()) + (late ? ' · ' + late + ' OVERDUE' : '') + '</span><i>' + esc(parts) + (late ? '<em>' + late + ' overdue</em>' : '') + '</i></span><button type="button" class="isl-x" data-gi-close aria-label="Close">' + IUP926 + '</button></div>' + rows +
         (L.length > 12 ? '<div class="isl-ro">AND ' + (L.length - 12) + ' MORE · FOLLOW-UPS SHOWS EVERY JOB</div>' : '') + '</div></div>';
@@ -12387,26 +12428,21 @@
     document.querySelectorAll('.gi926:not(.is-out9282)').forEach((x) => { if (!line || x.parentElement !== host) x.remove(); });
     if (!line) return;
     const old = host.querySelector(':scope > .gi926'), h = gIsland926();
-    if (!h) { if (old) old.remove(); return; }
+    if (!h) { if (old) old.remove(); host.querySelectorAll(':scope > .gi-ph').forEach((x) => x.remove()); return; }
     const d = document.createElement('div'); d.innerHTML = h; const el = d.firstElementChild; if (dock) el.classList.add('is-dock');
     const head = !dock && line.closest('.page-head'), act = head && head.querySelector('.head-actions, .page-actions, .head-side');
     const before = head ? [Math.round(head.getBoundingClientRect().height), act ? Math.round(act.getBoundingClientRect().top) : 0] : null;
     const y82 = old && old.classList.contains('is-open') ? (old.querySelector('.isl-box') || {}).scrollTop : 0;
+    if (!dock) { el.classList.remove('is-open'); host.querySelectorAll(':scope > .gi-ph').forEach((x) => x.remove()); }   // v2.9.28.3: measured closed; an open one is put back over its place below
     if (old) old.replaceWith(el); else host.appendChild(el);
     if (y82) el.querySelector('.isl-box').scrollTop = y82;   // v2.9.28.2: a refresh keeps the place in the open list
     if (before) {   // the full chip would push the head (a wider line wraps the actions) → the compact one: flag · count · overdue
       const after = [Math.round(head.getBoundingClientRect().height), act ? Math.round(act.getBoundingClientRect().top) : 0];
       if (after[0] !== before[0] || after[1] !== before[1]) el.classList.add('is-compact');
     }
+    if (!dock && ISL926.gOpen) { place93(el, true); el.classList.add('is-open'); if (y82) el.querySelector('.isl-box').scrollTop = y82; }
   }
-  function islResume926() {   // the job sheet was redrawn while the island was opening / closing: the new one finishes the move
-    const A = ISL926.anim; if (!A || Date.now() - A.at > 480) return;
-    const el = document.querySelector('#view .isl926[data-isl926="' + (window.CSS && CSS.escape ? CSS.escape(A.k) : A.k) + '"]');
-    if (!el || el.__islAnim || !el.animate) return;
-    el.__islAnim = 1; const left = 480 - (Date.now() - A.at), r1 = el.getBoundingClientRect();
-    if (left > 60) el.animate([{ width: A.w + 'px', height: A.h + 'px' }, { width: r1.width + 'px', height: r1.height + 'px' }], { duration: left, easing: A.open ? 'cubic-bezier(.28,1.3,.4,1)' : 'cubic-bezier(.4,0,.2,1)' });
-  }
-  try { const v = document.getElementById('view'); if (v && window.MutationObserver) new MutationObserver(() => { gMount926(); islResume926(); }).observe(v, { childList: true, subtree: false }); } catch (e) { /* the global island is extra */ }
+  try { const v = document.getElementById('view'); if (v && window.MutationObserver) new MutationObserver(() => { gMount926(); grow93(); }).observe(v, { childList: true, subtree: false }); } catch (e) { /* the global island is extra */ }
 
   // ---------- taps · press and hold · F ----------
   document.addEventListener('click', (e) => {
@@ -13567,8 +13603,23 @@
   const cell9281 = (k, v, s, cls) => '<div class="cb-cell' + (cls ? ' ' + cls : '') + '"><span class="cb-k">' + esc(k.toUpperCase()) + '</span><span class="cb-v">' + v + '</span><span class="cb-s">' + (s || ' ') + '</span></div>';
   const ago9281 = (n) => (n === 0 ? 'TODAY' : n === 1 ? 'YESTERDAY' : n > 0 ? n + ' DAYS AGO' : 'IN ' + -n + (n === -1 ? ' DAY' : ' DAYS'));
   const blSub9281 = (j) => { const n = blList98(j.blNo).length; return (n > 1 ? n + ' ' + blWord98(j).toUpperCase() + 'S' : '') + (j.bl ? (n > 1 ? ' · ' : '') + blSay9282(j, j.bl) : ''); };
+  // v2.9.28.3 — free time in the box: until the delivery the last free day and what is left; after it, on which free day the cargo was
+  // delivered (or how many days late), for the costing. Only what the job has: no number, no cell. The arrival day is day 1; with an FPOD the
+  // line's time starts there.
+  function freeCells93(j, t0) {
+    if (j.cat !== 'IMPORT') return [];
+    const D = (n) => n + (n === 1 ? ' DAY' : ' DAYS');
+    return [['PORT', j.portFreeRaw, j.portFreeEnd, j.eta], ['LINE', j.lineFreeRaw, j.lineFreeEnd, arrAt928(j)]].map(([w, raw, end, from]) => {
+      const total = /^\d{1,3}$/.test(String(raw || '').trim()) ? +raw : end && from ? days(from, end) + 1 : 0; if (!total) return '';
+      const say = total + (total === 1 ? ' day' : ' days'), way = w === 'LINE' && j.inHaul, cell = (k, v, s, c) => cell9281(w + ' FREE ' + k, v, esc(s), 'is-ft93' + (c || ''));
+      if (!end) return cell('TIME', say, j.delivery ? 'DELIVERED' : 'FROM ARRIVAL');
+      if (j.delivery) { const n = days(from, j.delivery) + 1; return n > total ? cell('TIME', say, 'DELIVERED ' + D(n - total) + ' LATE', ' is-late') : cell('TIME', say, n < 1 ? 'DELIVERED IN TIME' : 'DELIVERED ON DAY ' + n); }
+      if (!j.arrived || way) return cell('TIME', say, (way ? 'FROM ' + j.fpod + ', ' : '') + 'TILL ' + fmt(end));
+      const left = days(t0, end); return cell('TILL', esc(fmt(end)), left < 0 ? 'OVER BY ' + D(-left) : left === 0 ? 'LAST DAY' : D(left) + ' LEFT', left < 0 ? ' is-late' : left <= 2 ? ' is-soon93' : '');
+    }).filter(Boolean);
+  }
   function strip9281(j) {
-    const t0 = today0(), can = canEditJob(j) && !j.closed, no = esc(j.jobNo), C = [];
+    const t0 = today0(), can = canEditJob(j) && !j.closed, no = esc(j.jobNo), C = [], Z = [];   // Z: the arrival dates (v2.9.28.3)
     if (j.mode !== 'misc') {   // BL no.: the number copies itself; +9 opens the list
       const L = blList98(j.blNo), w = blWord98(j), long = L[0] && L[0].length > 18;
       C.push(cell9281(w + ' NO.', L.length ? '<button type="button" class="bn9281' + (long ? ' is-long' : '') + '" data-blc9281="' + esc(L[0]) + '" title="Copy ' + esc(L[0]) + '" aria-label="' + esc(w + ' no. ' + L[0] + '. Copy') + '">' + esc(L[0]) + '</button>' + (L.length > 1 ? '<button type="button" class="bm9281" data-blm9281="' + no + '" aria-haspopup="dialog" aria-label="' + esc('All ' + L.length + ' ' + w + ' numbers') + '">+' + (L.length - 1) + '</button>' : '') + (can ? pen9281('bl98', 'Edit the ' + w + ' numbers') : '')
@@ -13581,11 +13632,12 @@
     }
     if (!j.closed && CLOCK_TYPES923.includes(j.type) && j.eta && j.eta <= t0) {
       const D = dischOf923(j), on = D && D.at, cf = dischConfirm928(j, D);
-      C.push(cell9281('DISCHARGED ON', canFlag923(j) ? '<button type="button" class="' + (on ? 'mn9281' : 'ad9281') + '" data-dis923="' + no + '" aria-label="' + esc('Discharged on: ' + (on ? fmt(D.at, true) : 'not set') + '. Change') + '">' + (on ? esc(fmt(D.at)) : 'Add date') + '</button>' : on ? esc(fmt(D.at)) : '—', cf || (on ? ago9281(days(D.at, t0)) : 'ARRIVED ' + fmt(j.eta)), 'is-dis9281'));
+      Z.push(cell9281('DISCHARGED ON', canFlag923(j) ? '<button type="button" class="' + (on ? 'mn9281' : 'ad9281') + '" data-dis923="' + no + '" aria-label="' + esc('Discharged on: ' + (on ? fmt(D.at, true) : 'not set') + '. Change') + '">' + (on ? esc(fmt(D.at)) : 'Add date') + '</button>' : on ? esc(fmt(D.at)) : '—', cf || (on ? ago9281(days(D.at, t0)) : 'ARRIVED ' + fmt(j.eta)), 'is-dis9281'));
     }
+    Z.push(...freeCells93(j, t0));
     if (doBox9282(j, can)) {   // v2.9.28.2: from the approval of the DO until the delivery
       const d = j.doValid ? doSay928(j, t0) : null, v = j.doValid ? esc(fmt(j.doValid)) : 'Add date';
-      C.push(cell9281('DO VALID TILL', can ? '<button type="button" class="' + (j.doValid ? 'mn9281' : 'ad9281') + '" data-dov928="' + no + '" title="' + doUse9282(j) + '" aria-label="' + esc('DO valid till ' + (j.doValid ? fmt(j.doValid, true) : 'not set') + '. Change') + '">' + v + '</button>' : v, !d ? 'DO APPROVED' : d.d < 0 ? 'EXPIRED ' + ago9281(-d.d) : d.d === 0 ? 'LAST DAY' : d.d + (d.d === 1 ? ' DAY LEFT' : ' DAYS LEFT'), 'is-dov9281' + (d && d.red ? ' is-late' : '')));
+      Z.push(cell9281('DO VALID TILL', can ? '<button type="button" class="' + (j.doValid ? 'mn9281' : 'ad9281') + '" data-dov928="' + no + '" title="' + doUse9282(j) + '" aria-label="' + esc('DO valid till ' + (j.doValid ? fmt(j.doValid, true) : 'not set') + '. Change') + '">' + v + '</button>' : v, !d ? 'DO APPROVED' : d.d < 0 ? 'EXPIRED ' + ago9281(-d.d) : d.d === 0 ? 'LAST DAY' : d.d + (d.d === 1 ? ' DAY LEFT' : ' DAYS LEFT'), 'is-dov9281' + (d && d.red ? ' is-late' : '')));
     }
     if (surrOn928(j)) {
       const S = surrDone928(j), q = (a, t) => '<button type="button" class="sb9281" data-surr928="' + a + '" data-no="' + no + '">' + t + '</button>';
@@ -13596,8 +13648,9 @@
     const fill = can && canEdit() && fillOn9282(j) ? '<button type="button" class="rj-open928" data-rj928="open" data-no="' + no + '" title="BL, delivery order, ED / BOE. Several together, or drop them on this page">' + icon('scan928', 15) + '<span>Auto-fill</span><em>BETA</em></button>' : '';
     const rm = j.remarks ? '<div class="vh-remarks rm9281"><span class="cb-k">REMARKS</span><div><p class="vh-rm-text" id="vhRemarks">' + esc(j.remarks) + '</p><button type="button" class="vh-rm-more" data-act="remarks-more" hidden>Show all</button></div>' + (can ? pen9281('remarks93', 'Edit remarks') : '') + '</div>'
       : can ? '<div class="rm9281"><span class="cb-k">REMARKS</span><div><button type="button" class="ad9281" data-act="remarks93">Add remarks</button></div></div>' : '';
-    if (!C.length && !rm) return '';
-    return '<section class="cost-bar glass st9281" aria-label="Job summary">' + '<div class="sr9281">' + C.join('') + rm + fill + '</div></section>';
+    if (!C.length && !rm && !Z.length) return '';
+    let n = 0; const side = (x) => (x.startsWith('<div class="cb-cell is-bl9281') ? x : x.replace('cb-cell', n++ % 2 ? 'cb-cell is-r93' : 'cb-cell'));   // the phone shows two beside each other
+    return '<section class="cost-bar glass st9281" aria-label="Job summary">' + '<div class="sr9281 sr93"><div class="g93"><div class="r93">' + C.map(side).join('') + rm + '</div><div class="r93">' + Z.map(side).join('') + '</div></div>' + fill + '</div></section>';
   }
   const blAll9281 = (no) => () => {   // "+9": every number, one tap copies it
     const j = findJob(no); if (!j) return '';
@@ -13689,7 +13742,7 @@
   }
   function fitPorts9281() {
     fitTop9282();   // v2.9.28.2: first the page, then the names   // the port's name in full: as large as its side allows
-    $$('.vhero .vh-port .vh-name, .vcard .vc-name').filter((el) => el.offsetParent).forEach((el) => { el.style.fontSize = ''; const fs = parseFloat(getComputedStyle(el).fontSize), g = document.createRange(); g.selectNodeContents(el); const w = g.getBoundingClientRect().width, room = el.classList.contains('vc-name') ? el.parentElement.clientWidth - el.nextElementSibling.offsetWidth - 12 : el.clientWidth + 6; if (w > room && room > 40) el.style.fontSize = Math.max(13, Math.floor(fs * room / w * 10) / 10) + 'px'; el.title = el.textContent; });
+    $$('.vhero .vh-port .vh-name, .vcard .vc-name').filter((el) => el.offsetParent).forEach((el) => { el.style.fontSize = ''; const fs = parseFloat(getComputedStyle(el).fontSize), g = document.createRange(); g.selectNodeContents(el); const w = g.getBoundingClientRect().width, room = el.classList.contains('vc-name') ? el.parentElement.clientWidth : el.clientWidth + 6; if (w > room && room > 40) el.style.fontSize = Math.max(13, Math.floor(fs * room / w * 10) / 10) + 'px'; el.title = el.textContent; });
   }
 
   // =================================================================================================================
@@ -13698,9 +13751,11 @@
   // =================================================================================================================
   // ---------- 1 · the opening screen: two rows, the strip and the whole voyage card. As roomy as the window allows ----------
   function fitTop9282() {
-    const pg = $('.voyage-page'), h = pg && $('.vhero', pg); if (!h || !h.offsetParent) return;
+    const pg = $('.voyage-page'), h = pg && $('.vhero', pg); if (!pg || !pg.offsetParent) return;
+    const rows93 = () => { chips9282(pg); box93(pg); remarksFit93(); };   // v2.9.28.3: the rows above fit in every window, with the laptop's card, the narrow one or none (MIS)
+    if (!h || !h.offsetParent) { pg.classList.add('is-meas9282'); rows93(); void pg.offsetHeight; pg.classList.remove('is-meas9282'); return; }
     pg.classList.add('is-meas9282'); pg.classList.remove('k1', 'k2', 'k3'); h.style.removeProperty('--sg');   // is-meas9282: no transition while it measures
-    chips9282(pg);
+    rows93();
     const S = $$('.vh-quay .stops', h);
     S.forEach((u) => {   // 5 stops or more: two by two across the port, when every text fits
       u.classList.remove('is-2'); if (u.children.length < 5 || u.clientWidth < 330) return;
@@ -13710,24 +13765,53 @@
     for (const k of ['k1', 'k2', 'k3']) { if (left() >= 0) break; pg.classList.remove('k1', 'k2'); pg.classList.add(k); }
     const n = Math.max(1, ...S.map((x) => (x.classList.contains('is-2') ? Math.ceil(x.children.length / 2) : x.children.length))), sp = left();
     if (sp > 0 && pg.matches('.k1, .k2, .k3')) h.style.setProperty('--sg', Math.min(7, Math.floor(sp / n)) + 'px');   // what is left goes between the stops
-    void h.offsetHeight; pg.classList.remove('is-meas9282');
+    clock93(h); void h.offsetHeight; pg.classList.remove('is-meas9282');
   }
   // DELAYED stands in the first row, READY TO CLOSE beside the customer. A flag is never cut by them and the buttons stay in the second
   // row: when it is crowded, the first of these arrangements that works is used.
+  // v2.9.28.3 — the box under the job number takes one row when everything fits, tighter in two steps before it gives up (t93, u93). Else: long remarks
+  // go under the row (m2), or the arrival dates get a row of their own (m3), or both (m4). No text is cut, no word is broken.
+  function box93(pg) {
+    const r = $('.sr93', pg), g = r && $('.g93', r); if (!g || innerWidth < 760) return;
+    const T = $('.vh-rm-text', g), rm = $('.rm9281.vh-remarks', g), af = $('.rj-open928', r), arr = !!$('.r93 + .r93 > *', g), own = T ? (T.textContent.trim().match(/\n/g) || []).length + 1 : 1, Q = document.createRange(); if (T) Q.selectNodeContents(T);
+    const lines = () => (T ? new Set([...Q.getClientRects()].map((x) => Math.round(x.top))).size : 1), one = (q) => new Set($$('.cb-cell', q).map((e) => Math.round(e.getBoundingClientRect().top))).size < 2;
+    const over = (m) => { const R = m === 'm2' || !af ? r.getBoundingClientRect().right + 1 : af.getBoundingClientRect().left - 4; return $$('.cb-cell, .rm9281, .pn9281, .ad9281', g).some((e) => e.getBoundingClientRect().right > R) || $$('.cb-v, .cb-s, .vh-rm-text', g).some((x) => x.scrollWidth > x.clientWidth + 1) || (T && Q.getBoundingClientRect().right > R); };
+    const flat = (m) => (m === 'm1' ? one(g) : m === 'm2' ? one(g) && (!af || af.getBoundingClientRect().top < r.getBoundingClientRect().top + 60) : $$('.r93', g).every(one));
+    for (const m of ['m1', 'm2', 'm3', 'm4']) for (const t of [0, 1, 2]) {
+      if ((m === 'm2' || m === 'm4') && !rm || (m === 'm3' || m === 'm4') && !arr) continue;
+      r.classList.remove('m1', 'm2', 'm3', 'm4'); r.classList.add(m); r.classList.toggle('t93', t > 0); r.classList.toggle('u93', t > 1);
+      if (m === 'm2' && arr && Q.getBoundingClientRect().width < r.clientWidth * 0.42) continue;   // a short remark never takes a row for itself
+      if (flat(m) && !over(m) && (m === 'm2' || m === 'm4' || lines() <= Math.max(m === 'm3' ? 4 : 2, own))) return;
+    }
+  }
   function chips9282(pg) {
     const c = $('.crumbs', pg), r1 = c && $('.vh-idrow', c), r2 = $('.vh-r2', pg), acts = r2 && $('.vh-actions', r2); if (!r1 || !acts) return;
-    const D = $('.delay-chip', pg), R = $('.ready-chip', pg), cust = r2.firstElementChild;
-    const cut = () => $$('.fl9281 .isl-pill *', c).some((e) => !e.children.length && e.scrollWidth > e.clientWidth + 1) || c.scrollWidth > c.clientWidth + 1;
+    const D = $('.delay-chip', pg), R = $('.ready-chip', pg), cust = r2.firstElementChild, isl = $('.fl9281 .isl926', c), pill = isl && $('.isl-pill', isl), pl = pill && $('.isl-pl', pill);
+    const cut = () => (pill && (pill.scrollWidth > pill.clientWidth + 1 || $$('*', pill).some((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'))) || c.scrollWidth > c.clientWidth + 1;
     const two = () => acts.offsetTop > cust.offsetTop + cust.offsetHeight - 4;
-    const put = (d, r, t) => { c.classList.toggle('is-tight9282', t); if (D) { if (d === 1) r1.appendChild(D); else r2.insertBefore(D, acts); } if (R) { if (r === 1) r1.appendChild(R); else r2.insertBefore(R, D && d === 2 ? D : acts); } };
+    // d, r: the row of DELAYED and of READY TO CLOSE · t: a tighter first row · a: a tighter second row (2: tighter still) · s: the flag without the port's name (2: without the date; the open box has both) · l: the flag on a line of its own
+    const put = ([d, r, t, a, s, l]) => { c.classList.toggle('is-tight9282', !!t); c.classList.toggle('is-two93', !!l); r2.classList.toggle('is-tight93', !!a); r2.classList.toggle('is-xt93', a === 2); if (isl) { isl.classList.toggle('is-short93', !!s); isl.classList.toggle('is-min93', s === 2); } if (D) { if (d === 1) r1.appendChild(D); else r2.insertBefore(D, acts); } if (R) { if (r === 1) r1.appendChild(R); else r2.insertBefore(R, D && d === 2 ? D : acts); } };
     let best = null;
-    for (const a of [[1, 2, false], [1, 2, true], [2, 2, true], [2, 1, true], [1, 1, true]]) {
-      if (best && ((a[0] === 2 && !D) || (a[1] === 1 && !R))) continue;
-      put(...a); const bad = (cut() ? 2 : 0) + (two() ? 1 : 0);
+    const T = [[1, 2], [1, 2, 1], [2, 2, 1], [2, 1, 1], [1, 1, 1]];
+    for (const s of [0, 1, 2]) for (const w of [1, 2]) T.push([2, 2, 1, w, s], [2, 1, 1, w, s], [1, 2, 1, w, s], [1, 1, 1, w, s]);
+    for (const w of [1, 2]) T.push([1, 2, 0, w, 0, 1], [2, 2, 0, w, 0, 1]); T.push([1, 2, 0, 0, 0, 1]);
+    for (const a of T) {
+      if (best && ((a[0] === 2 && !D) || (a[1] === 1 && !R) || (a[4] && !pill) || (a[4] === 1 && !pl))) continue;
+      put(a); const bad = (cut() ? 4 : 0) + (two() ? 2 : 0) + (a[5] ? 1 : 0);
       if (!best || bad < best.bad) best = { a, bad }; if (!bad) return;
     }
-    put(...best.a);
+    put(best.a);
   }
+  function clock93(h) {   // a narrow port: the clock takes two short lines before it touches the crane
+    [['.vh-pol', '.crane-o'], ['.vh-pod', '.crane-d']].forEach(([p, q]) => {
+      const c = $(p + ' .pclock', h), k = $(q, h); if (!c || !k) return; c.classList.remove('is-two93');
+      const a = c.getBoundingClientRect(), b = k.getBoundingClientRect(); if (b.width && a.left < b.right + 8 && b.left - 8 < a.right && a.bottom > b.top - 4) c.classList.add('is-two93');
+    });
+  }
+  try {   // the sidebar glides to its new width after the window has changed: the page measures itself again when it has settled
+    const v = document.getElementById('view'); let w0 = 0, t = 0;
+    if (v && window.ResizeObserver) new ResizeObserver((e) => { const w = Math.round(e[0].contentRect.width); if (w === w0) return; w0 = w; clearTimeout(t); t = setTimeout(() => { if (document.querySelector('.voyage-page')) fitPorts9281(); }, 90); }).observe(v);
+  } catch (e) { /* the resize event above has done the work already */ }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitPorts9281());
 
   // ---------- 2 · each job type its own things (v2.9.28.2) ----------
