@@ -3823,8 +3823,8 @@ const EWSD = (() => {
     const read = readLines(C);
     if (read.bad) { toast(read.msg, { error: true }); return; }
     try {
-      const blob = costWorkbook(costInfo(j, C), await costLogo());
-      const name = 'ETHIX_Costing_' + String(j.jobNo).replace(/[^A-Za-z0-9\-]+/g, '_') + '.xlsx';
+      const blob = costSheet301(costInfo301(j, C), await costLogo());
+      const name = 'ETHIX_Cost_sheet_' + String(j.jobNo).replace(/[^A-Za-z0-9\-]+/g, '_') + '.xlsx';
       const url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = name; document.body.appendChild(a); a.click();
       setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
@@ -4822,88 +4822,6 @@ const EWSD = (() => {
     const eta = onWay ? (cr ? 'Delivery ' : 'ETA ') + (j.eta ? d(j.eta) : 'to confirm') : '';
     return { hold: j.hold, where, eta, rest: [bl, sw, dgpc, cost].filter(Boolean) };
   }
-  async function jobsWord91() {
-    const t0 = today0(), X = XL.X, jobs = scoped().filter((j) => j.active);
-    if (!jobs.length) { toast('No active jobs to put in the file'); return; }
-    const groups = new Map();
-    jobs.slice().sort((a, b) => String(a.jobNo).localeCompare(String(b.jobNo), 'en', { numeric: true })).forEach((j) => { const k = j.sales || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(j); });
-    const names = Array.from(groups.keys()).sort((a, b) => (!a) - (!b) || a.localeCompare(b));
-    const logo = await costLogo(), sz = logo ? XL.pngSize(logo) : null;
-    const day = t0.getDate() + ' ' + MON91[t0.getMonth()] + ' ' + t0.getFullYear();
-    const NAVY = '1C5179', INK = '0B1B2B', INK2 = '3E4C5E', MUTE = '6B7A8A', HAIR = 'DFE6ED', FOG = 'F3F6F9', TEAL = '0E7C7B', RED = 'B42318';
-    const W = 15138, COLS = [600, 1650, 3900, 1700, 3200, 4088];
-    const rPr = (o) => '<w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + (o.caps ? '<w:caps/>' : '') + '<w:color w:val="' + (o.c || INK) + '"/>' + (o.sp ? '<w:spacing w:val="' + o.sp + '"/>' : '') + '<w:sz w:val="' + (o.sz || 18) + '"/><w:szCs w:val="' + (o.sz || 18) + '"/></w:rPr>';
-    const run = (t, o) => '<w:r>' + rPr(o || {}) + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
-    const para = (runs, o) => { o = o || {}; return '<w:p><w:pPr>' + (o.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 252) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : '') + '</w:pPr>' + runs + '</w:p>'; };
-    const cell = (w, content, o) => { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.border ? '<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/></w:tcBorders>' : '') + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="' + (o.v || 'top') + '"/></w:tcPr>' + content + '</w:tc>'; };
-    const head = ['S.NO', 'JOB NO.', 'CUSTOMER', 'CONTAINERS', 'POL → POD', 'CURRENT STATUS'];
-    const headRow = '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' + head.map((h, i) => cell(COLS[i], para(run(h, { b: true, c: INK2, sz: 14, sp: 10 }), { jc: i === 0 ? 'center' : 'left' }), { fill: FOG, border: true, v: 'bottom' })).join('') + '</w:tr>';
-    const jobRow = (j, n) => {
-      const st = jobStatus91(j, t0);
-      const status = (st.hold ? run('On hold', { b: true, c: RED }) + run(' · ', { c: MUTE }) : '') + run(st.where, { b: true, c: NAVY }) + (st.eta ? run(' · ', { c: MUTE }) + run(st.eta, { b: true, c: NAVY }) : '') + st.rest.map((x) => run(' · ', { c: MUTE }) + run(x, { c: INK2 })).join('');
-      const route = j.mode === 'misc' ? 'Costing only' : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—') + (j.fpod && canHaul928(j) ? ' → ' + portName91(j.fpod) : '');
-      return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
-        cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
-        cell(COLS[2], para(run(j.customer || '—'))) + cell(COLS[3], para(run(j.cargo || (j.mode === 'air' ? 'Air' : j.mode === 'courier' ? 'Courier' : '—'), { c: INK2 }))) +
-        cell(COLS[4], para(run(route, { c: INK2 })) + (String(j.vendor || '').trim() ? para(run(String(j.vendor).trim().toUpperCase(), { b: true, c: MUTE, sz: 14, sp: 6 }), { before: 20 }) : '')) + cell(COLS[5], para(status)) + '</w:tr>';
-    };
-    const table = (list) => '<w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:insideV w:val="nil"/></w:tblBorders>' +
-      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0420" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
-      '<w:tblGrid>' + COLS.map((c) => '<w:gridCol w:w="' + c + '"/>').join('') + '</w:tblGrid>' + headRow + list.map((j, i) => jobRow(j, i + 1)).join('') + '</w:tbl>';
-    const who = isSales() ? 'Sales · ' + nice(state.user) : 'Customer Service · ' + nice(state.user);
-    let body = para(run(jobs.length + (jobs.length === 1 ? ' active job' : ' active jobs'), { b: true, sz: 20 }) + run('   ·   ' + names.length + (names.length === 1 ? ' sales person' : ' sales persons') + '   ·   ' + who, { c: MUTE, sz: 18 }), { after: 60 });
-    names.forEach((k, gi) => {
-      const list = groups.get(k);
-      body += para(run(k ? nice(k) : 'No sales person', { b: true, c: NAVY, sz: 24 }) + run('   ' + list.length + (list.length === 1 ? ' job' : ' jobs'), { c: MUTE, sz: 17 }), { keep: true, before: gi ? 360 : 240, after: 100 }) + table(list);
-    });
-    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1300" w:right="850" w:bottom="1000" w:left="850" w:header="420" w:footer="420" w:gutter="0"/><w:cols w:space="720"/></w:sectPr>';
-    const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
-    const DNS = NS + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
-    const XMLH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-    const doc = XMLH + '<w:document ' + NS + '><w:body>' + body + para('') + sect + '</w:body></w:document>';   // Word wants a paragraph after the last table
-    const E = 360000, lh = Math.round(0.95 * E), lw = sz ? Math.round(lh * sz[0] / sz[1]) : 0;
-    const pic = sz ? '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + lw + '" cy="' + lh + '"/><wp:docPr id="1" name="ETHIX logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
-      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + lw + '" cy="' + lh + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>' : run('ETHIX SHIPPING', { b: true, c: NAVY, sz: 22 });
-    const hcell = (w, content, jc) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/><w:vAlign w:val="bottom"/></w:tcPr>' + content + '</w:tc>';
-    const header = XMLH + '<w:hdr ' + DNS + '><w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
-      '<w:tblGrid><w:gridCol w:w="' + (W / 2) + '"/><w:gridCol w:w="' + (W / 2) + '"/></w:tblGrid><w:tr>' +
-      hcell(W / 2, para(pic)) + hcell(W / 2, para(run('ACTIVE JOBS', { b: true, c: INK, sz: 26, sp: 20 }), { jc: 'right' }) + para(run(day.toUpperCase() + ' · BY SALES PERSON', { b: true, c: TEAL, sz: 15, sp: 10 }), { jc: 'right' })) +
-      '</w:tr></w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p></w:hdr>';
-    const fld = (code) => '<w:fldSimple w:instr=" ' + code + ' "><w:r>' + rPr({ c: MUTE, sz: 15 }) + '<w:t>1</w:t></w:r></w:fldSimple>';
-    const footer = XMLH + '<w:ftr ' + NS + '><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="' + HAIR + '"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="' + W + '"/></w:tabs><w:spacing w:before="0" w:after="0"/></w:pPr>' +
-      run('ETHIX · Active jobs · ' + day + ' · ' + who, { c: MUTE, sz: 15 }) + '<w:r>' + rPr({ c: MUTE, sz: 15 }) + '<w:tab/></w:r>' + run('Page ', { c: MUTE, sz: 15 }) + fld('PAGE') + run(' of ', { c: MUTE, sz: 15 }) + fld('NUMPAGES') + '</w:p></w:ftr>';
-    const styles = XMLH + '<w:styles ' + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:color w:val="' + INK + '"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="252" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
-      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
-    const settings = XMLH + '<w:settings ' + NS + '><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>';
-    const rel = (id, type, target) => '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/' + type + '" Target="' + target + '"/>';
-    const RELS = (inner) => XMLH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + inner + '</Relationships>';
-    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const files = [
-      { name: '[Content_Types].xml', data: XMLH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (sz ? '<Default Extension="png" ContentType="image/png"/>' : '') +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
-        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
-        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>' },
-      { name: '_rels/.rels', data: RELS('<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>') },
-      { name: 'docProps/core.xml', data: XMLH + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>ETHIX active jobs ' + X(day) + '</dc:title><dc:creator>' + X(state.user) + '</dc:creator><cp:lastModifiedBy>' + X(state.user) + '</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + now + '</dcterms:modified></cp:coreProperties>' },
-      { name: 'docProps/app.xml', data: XMLH + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>ETHIX</Application></Properties>' },
-      { name: 'word/document.xml', data: doc },
-      { name: 'word/styles.xml', data: styles },
-      { name: 'word/settings.xml', data: settings },
-      { name: 'word/header1.xml', data: header },
-      { name: 'word/footer1.xml', data: footer },
-      { name: 'word/_rels/document.xml.rels', data: RELS(rel('rIdS', 'styles', 'styles.xml') + rel('rIdT', 'settings', 'settings.xml') + rel('rIdH', 'header', 'header1.xml') + rel('rIdF', 'footer', 'footer1.xml')) }
-    ];
-    if (sz) { files.push({ name: 'word/_rels/header1.xml.rels', data: RELS(rel('rIdLogo', 'image', 'media/logo.png')) }); files.push({ name: 'word/media/logo.png', data: logo }); }
-    try {
-      const blob = XL.zip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      const name = 'ETHIX_Active_jobs_' + day.replace(/ /g, '-') + '.docx';
-      const url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
-      toast('Word file ready · ' + name);
-    } catch (e) { toast('The Word file could not be made: ' + e.message, { error: true }); }
-  }
 
   // ================================================================ v2.9.3 — from Amal's use of v2.9.2
   // ---------- switch BL (sea jobs): one column SWITCH BL — NO, or where the switch BL stands. The main BL is then an OBL.
@@ -5060,114 +4978,6 @@ const EWSD = (() => {
 
   // ---------- delivery note (sea / air imports, clearance): a one-page Word file, the rest filled in by hand
   const DN_TYPES93 = ['SFIF', 'SFIL', 'AFI', 'CND', 'CRR'];   // v2.9.27: + courier
-  async function deliveryNote93(j, M) {   // v2.9.27: M = what the sheet holds for this truck
-    if (!j || !M) return;
-    const X = XL.X, t0 = today0(), air = j.mode === 'air' || j.mode === 'courier';
-    const logo = await costLogo(), sz = logo ? XL.pngSize(logo) : null;
-    const day = (d) => (d ? d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear() : '');
-    const NAVY = '1C5179', INK = '0B1B2B', INK2 = '3E4C5E', MUTE = '6B7A8A', HAIR = 'C5CFD9', FOG = 'F1F4F8', TEAL = '0E7C7B';
-    const W = 10206;
-    const rPr = (o) => '<w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + (o.i ? '<w:i/><w:iCs/>' : '') + (o.caps ? '<w:caps/>' : '') + '<w:color w:val="' + (o.c || INK) + '"/>' + (o.sp ? '<w:spacing w:val="' + o.sp + '"/>' : '') + '<w:sz w:val="' + (o.sz || 19) + '"/><w:szCs w:val="' + (o.sz || 19) + '"/></w:rPr>';
-    const run = (t, o) => '<w:r>' + rPr(o || {}) + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
-    const para = (runs, o) => { o = o || {}; return '<w:p><w:pPr>' + (o.keep ? '<w:keepNext/>' : '') + (o.rule ? '<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="' + HAIR + '"/></w:pBdr>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 252) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : '') + '</w:pPr>' + (runs || '') + '</w:p>'; };
-    const bd = (c, w) => '<w:top w:val="single" w:sz="' + (w || 4) + '" w:space="0" w:color="' + c + '"/><w:left w:val="single" w:sz="' + (w || 4) + '" w:space="0" w:color="' + c + '"/><w:bottom w:val="single" w:sz="' + (w || 4) + '" w:space="0" w:color="' + c + '"/><w:right w:val="single" w:sz="' + (w || 4) + '" w:space="0" w:color="' + c + '"/>';
-    const tbl = (cols, rows, o) => { o = o || {}; return '<w:tbl><w:tblPr><w:tblW w:w="' + cols.reduce((a, b) => a + b, 0) + '" w:type="dxa"/>' +
-      (o.lines ? '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:insideV w:val="nil"/></w:tblBorders>'
-        : o.none ? '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>'
-        : '<w:tblBorders>' + bd(HAIR) + '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/></w:tblBorders>') +
-      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="' + (o.none ? 0 : 60) + '" w:type="dxa"/><w:left w:w="' + (o.none ? 0 : 110) + '" w:type="dxa"/><w:bottom w:w="' + (o.none ? 0 : 60) + '" w:type="dxa"/><w:right w:w="' + (o.none ? 0 : 110) + '" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
-      '<w:tblGrid>' + cols.map((c) => '<w:gridCol w:w="' + c + '"/>').join('') + '</w:tblGrid>' + rows.join('') + '</w:tbl>'; };
-    const tc = (w, content, o) => { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.span ? '<w:gridSpan w:val="' + o.span + '"/>' : '') + (o.under ? '<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/></w:tcBorders>' : '') + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="' + (o.v || 'center') + '"/></w:tcPr>' + (content || para('')) + '</w:tc>'; };
-    const tr = (cells, h) => '<w:tr><w:trPr><w:cantSplit/>' + (h ? '<w:trHeight w:val="' + h + '" w:hRule="atLeast"/>' : '') + '</w:trPr>' + cells.join('') + '</w:tr>';
-    const K = (t, o) => para(run(t, Object.assign({ b: true, c: INK2, sz: 14, sp: 12 }, o || {})));
-    const V = (t, o) => para(t ? run(t, Object.assign({ b: true, sz: 19 }, o || {})) : '');
-    const box = air ? M.pkg : M.boxTxt;
-    const route = (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
-    // 1 · the job (filled in from the workspace) and what you fill in by hand
-    const C4 = [1750, 3353, 1750, 3353];
-    const info = tbl(C4, [
-      tr([tc(C4[0], K('DEL-ADV NO.'), { fill: FOG }), tc(C4[1], V(j.jobNo)), tc(C4[2], K('DATE'), { fill: FOG }), tc(C4[3], V(day(M.date || t0)))], 400),
-      tr([tc(C4[0], K('JOB NO.'), { fill: FOG }), tc(C4[1], V(j.jobNo)), tc(C4[2], K('ETA'), { fill: FOG }), tc(C4[3], V(day(j.eta)))], 400),
-      tr([tc(C4[0], K(air ? 'AWB NO.' : 'B/L NO.'), { fill: FOG }), tc(C4[1], V(M.bl)), tc(C4[2], K('B/E DEC NO.'), { fill: FOG }), tc(C4[3], V(M.be))], 400),
-      tr([tc(C4[0], K(j.mode === 'courier' ? 'COURIER' : air ? 'AIRLINE' : 'LINE'), { fill: FOG }), tc(C4[1], V(j.vendor || '')), tc(C4[2], K('DO NO.'), { fill: FOG }), tc(C4[3], V(M.dn))], 400),
-      tr([tc(C4[0], K('POL → POD'), { fill: FOG }), tc(C4[1], V(route)), tc(C4[2], K(air ? 'PACKAGES' : 'CONTAINERS'), { fill: FOG }), tc(C4[3], V(box))], 400),
-      tr([tc(C4[0], K('CONSIGNEE'), { fill: FOG }), tc(C4[1] + C4[2] + C4[3], V(j.customer || ''), { span: 3 })], 400)
-    ].concat(M.addr ? [tr([tc(C4[0], K('ADDRESS'), { fill: FOG }), tc(C4[1] + C4[2] + C4[3], M.addr.split('\n').map((x) => V(x)).join(''), { span: 3 })], 400)] : []));
-    // 2 · the cargo, by hand
-    const C6 = M.vol ? [700, 4306, 1100, 1100, 1500, 1500] : [700, 5006, 1300, 1300, 1900];   // v2.9.27: CBM only for LCL, air, courier and clearance
-    const cv = (t) => para(t ? run(t, { b: true, sz: 18 }) : '', { jc: 'center' });
-    const ch = (t, jc) => para(run(t, { b: true, c: INK2, sz: 14, sp: 10 }), { jc: jc || 'left' });
-    const cargo = tbl(C6, [
-      tr(['NO.', 'DESCRIPTION & MARKS', 'QTY', 'UNIT', 'WEIGHT (KGS)', 'VOLUME (CBM)'].slice(0, C6.length).map((h, i) => tc(C6[i], ch(h, i === 0 || i > 1 ? 'center' : 'left'), { fill: FOG, under: true })), 380)
-    ].concat(M.rows.map((c, n) => tr([tc(C6[0], para(run(String(n + 1), { c: MUTE, sz: 17 }), { jc: 'center' })), tc(C6[1], para(c.d ? run(c.d, { b: true, sz: 18 }) : '')), tc(C6[2], cv(c.q)), tc(C6[3], cv(c.u)), tc(C6[4], cv(c.w))].concat(M.vol ? [tc(C6[5], cv(c.v))] : []), 430)),
-      [tr([tc(C6[0] + C6[1], para(run('TOTAL', { b: true, sz: 17, sp: 12 }), { jc: 'right' }), { span: 2, fill: FOG }), tc(C6[2], cv(M.sum.q), { fill: FOG }), tc(C6[3], cv(M.sum.u), { fill: FOG }), tc(C6[4], cv(M.sum.w), { fill: FOG })].concat(M.vol ? [tc(C6[5], cv(M.sum.v), { fill: FOG })] : []), 430)]));
-    // 3 · delivery details (containers one by one) and who received it
-    const L2 = [1900, 3003], R2 = [1800, 3103];
-    const left = tbl(L2, [
-      tr([tc(L2[0] + L2[1], para(run('DELIVERY DETAILS', { b: true, c: NAVY, sz: 16, sp: 20 })), { span: 2, fill: FOG, under: true })], 380),
-      tr([tc(L2[0], K('DELIVERY AT')), tc(L2[1], V(M.at))], 400)
-    ].concat(M.boxes.map((b, i) => tr([tc(L2[0], K('CONTAINER' + (M.boxes.length > 1 ? ' ' + (i + 1) : '')) + (b.s ? para(run(b.s, { c: MUTE, sz: 14 })) : '')), tc(L2[1], V(b.n))], 420))));   // v2.9.27: only this truck's containers
-    const right = tbl(R2, [
-      tr([tc(R2[0] + R2[1], para(run('RECEIVED BY', { b: true, c: NAVY, sz: 16, sp: 20 })), { span: 2, fill: FOG, under: true })], 380),
-      tr([tc(R2[0], K('VEHICLE NO.')), tc(R2[1], V(M.veh))], 420),
-      tr([tc(R2[0], K('DRIVER NAME')), tc(R2[1], V(M.drv))], 420),
-      tr([tc(R2[0], K('TEL. NO.')), tc(R2[1], V(M.tel))], 420),
-      tr([tc(R2[0], K('DATE & TIME')), tc(R2[1], para(''))], 420),
-      tr([tc(R2[0], K('SIGN & STAMP'), { v: 'top' }), tc(R2[1], para(''))], 1300)
-    ]);
-    const pair = tbl([4903, 400, 4903], [tr([tc(4903, left + para(''), { v: 'top' }), tc(400, para('')), tc(4903, right + para(''), { v: 'top' })])], { none: true });
-    const body = info + para('', { after: 160 }) +
-      para(run('CARGO', { b: true, c: NAVY, sz: 16, sp: 20 }), { after: 80, keep: true }) + cargo +
-      para(run('We hereby acknowledge that we have received the above said cargo in good condition.', { i: true, c: INK2, sz: 18 }), { before: 160, after: 200 }) +
-      pair +
-      para(run('NOTE', { b: true, c: NAVY, sz: 16, sp: 20 }), { before: 220, after: 0, keep: true }) + tbl([W], [tr([tc(W, para(''))], 440), tr([tc(W, para(''))], 440), tr([tc(W, para(''))], 440)], { lines: true });   // three lines to write on
-    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1500" w:right="850" w:bottom="1000" w:left="850" w:header="420" w:footer="420" w:gutter="0"/><w:cols w:space="720"/></w:sectPr>';
-    const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
-    const DNS = NS + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
-    const XMLH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-    const doc = XMLH + '<w:document ' + NS + '><w:body>' + body + para('') + sect + '</w:body></w:document>';
-    const E = 360000, lh = Math.round(1.05 * E), lw = sz ? Math.round(lh * sz[0] / sz[1]) : 0;
-    const pic = sz ? '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + lw + '" cy="' + lh + '"/><wp:docPr id="1" name="ETHIX logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
-      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + lw + '" cy="' + lh + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>' : run('ETHIX SHIPPING', { b: true, c: NAVY, sz: 24 });
-    const hc = (w, content) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/><w:vAlign w:val="bottom"/></w:tcPr>' + content + '</w:tc>';
-    const header = XMLH + '<w:hdr ' + DNS + '><w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="12" w:space="0" w:color="' + NAVY + '"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="110" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
-      '<w:tblGrid><w:gridCol w:w="' + (W / 2) + '"/><w:gridCol w:w="' + (W / 2) + '"/></w:tblGrid><w:tr>' +
-      hc(W / 2, para(pic)) + hc(W / 2, para(run('DELIVERY NOTE', { b: true, c: INK, sz: 32, sp: 30 }), { jc: 'right' }) + para(run('DEL-ADV NO. ' + j.jobNo, { b: true, c: TEAL, sz: 16, sp: 12 }), { jc: 'right' })) +
-      '</w:tr></w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p></w:hdr>';
-    const footer = XMLH + '<w:ftr ' + NS + '><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="' + HAIR + '"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="' + W + '"/></w:tabs><w:spacing w:before="0" w:after="0"/></w:pPr>' +
-      run('ETHIX Shipping · Delivery note · ' + j.jobNo, { c: MUTE, sz: 15 }) + '<w:r>' + rPr({ c: MUTE, sz: 15 }) + '<w:tab/></w:r>' + run('Issued ' + day(t0) + ' · ' + nice(state.user), { c: MUTE, sz: 15 }) + '</w:p></w:ftr>';
-    const styles = XMLH + '<w:styles ' + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:color w:val="' + INK + '"/><w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="252" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
-      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
-    const settings = XMLH + '<w:settings ' + NS + '><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>';
-    const rel = (id, type, target) => '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/' + type + '" Target="' + target + '"/>';
-    const RELS = (inner) => XMLH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + inner + '</Relationships>';
-    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const files = [
-      { name: '[Content_Types].xml', data: XMLH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (sz ? '<Default Extension="png" ContentType="image/png"/>' : '') +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
-        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
-        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>' },
-      { name: '_rels/.rels', data: RELS('<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>') },
-      { name: 'docProps/core.xml', data: XMLH + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>ETHIX delivery note ' + X(j.jobNo) + '</dc:title><dc:creator>' + X(state.user) + '</dc:creator><cp:lastModifiedBy>' + X(state.user) + '</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + now + '</dcterms:modified></cp:coreProperties>' },
-      { name: 'docProps/app.xml', data: XMLH + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>ETHIX</Application></Properties>' },
-      { name: 'word/document.xml', data: doc },
-      { name: 'word/styles.xml', data: styles },
-      { name: 'word/settings.xml', data: settings },
-      { name: 'word/header1.xml', data: header },
-      { name: 'word/footer1.xml', data: footer },
-      { name: 'word/_rels/document.xml.rels', data: RELS(rel('rIdS', 'styles', 'styles.xml') + rel('rIdT', 'settings', 'settings.xml') + rel('rIdH', 'header', 'header1.xml') + rel('rIdF', 'footer', 'footer1.xml')) }
-    ];
-    if (sz) { files.push({ name: 'word/_rels/header1.xml.rels', data: RELS(rel('rIdLogo', 'image', 'media/logo.png')) }); files.push({ name: 'word/media/logo.png', data: logo }); }
-    try {
-      const blob = XL.zip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      const name = 'ETHIX_Delivery_note_' + String(j.jobNo).replace(/[^A-Za-z0-9-]+/g, '-') + (M.of > 1 ? '_truck_' + M.no : '') + '.docx';
-      const url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
-      toast('Delivery note ready · ' + name);
-    } catch (e) { toast('The delivery note could not be made: ' + e.message, { error: true }); }
-  }
 
 
   // ------------------------------------------------------------ lists & menus
@@ -6571,52 +6381,6 @@ const EWSD = (() => {
       '</div>';
   }
   // ---------- the Word file (A4 landscape, the look of the Active jobs list) ----------
-  function docXml911(o) {   // o: { W, title, sub, foot, body, logo, sz } → the files of a .docx
-    const X = XL.X, NAVY = '1C5179', INK = '0B1B2B', MUTE = '6B7A8A', HAIR = 'DFE6ED', TEAL = '0E7C7B', W = o.W;
-    const rPr = (q) => '<w:rPr>' + (q.b ? '<w:b/><w:bCs/>' : '') + '<w:color w:val="' + (q.c || INK) + '"/>' + (q.sp ? '<w:spacing w:val="' + q.sp + '"/>' : '') + '<w:sz w:val="' + (q.sz || 18) + '"/><w:szCs w:val="' + (q.sz || 18) + '"/></w:rPr>';
-    const run = (t, q) => '<w:r>' + rPr(q || {}) + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
-    const para = (runs, q) => { q = q || {}; return '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>' + (q.jc ? '<w:jc w:val="' + q.jc + '"/>' : '') + '</w:pPr>' + runs + '</w:p>'; };
-    const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
-    const DNS = NS + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
-    const XMLH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-    const sect = '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1300" w:right="850" w:bottom="1000" w:left="850" w:header="420" w:footer="420" w:gutter="0"/><w:cols w:space="720"/></w:sectPr>';
-    const doc = XMLH + '<w:document ' + NS + '><w:body>' + o.body + para('') + sect + '</w:body></w:document>';
-    const E = 360000, lh = Math.round(0.95 * E), lw = o.sz ? Math.round(lh * o.sz[0] / o.sz[1]) : 0;
-    const pic = o.sz ? '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + lw + '" cy="' + lh + '"/><wp:docPr id="1" name="ETHIX logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
-      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + lw + '" cy="' + lh + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>' : run('ETHIX SHIPPING', { b: true, c: NAVY, sz: 22 });
-    const hcell = (w, content) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/><w:vAlign w:val="bottom"/></w:tcPr>' + content + '</w:tc>';
-    const header = XMLH + '<w:hdr ' + DNS + '><w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
-      '<w:tblGrid><w:gridCol w:w="' + (W / 2) + '"/><w:gridCol w:w="' + (W / 2) + '"/></w:tblGrid><w:tr>' +
-      hcell(W / 2, para(pic)) + hcell(W / 2, para(run(o.title, { b: true, c: INK, sz: 26, sp: 20 }), { jc: 'right' }) + para(run(o.sub, { b: true, c: TEAL, sz: 15, sp: 10 }), { jc: 'right' })) +
-      '</w:tr></w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p></w:hdr>';
-    const fld = (code) => '<w:fldSimple w:instr=" ' + code + ' "><w:r>' + rPr({ c: MUTE, sz: 15 }) + '<w:t>1</w:t></w:r></w:fldSimple>';
-    const footer = XMLH + '<w:ftr ' + NS + '><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="6" w:color="' + HAIR + '"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="' + W + '"/></w:tabs><w:spacing w:before="0" w:after="0"/></w:pPr>' +
-      run(o.foot, { c: MUTE, sz: 15 }) + '<w:r>' + rPr({ c: MUTE, sz: 15 }) + '<w:tab/></w:r>' + run('Page ', { c: MUTE, sz: 15 }) + fld('PAGE') + run(' of ', { c: MUTE, sz: 15 }) + fld('NUMPAGES') + '</w:p></w:ftr>';
-    const styles = XMLH + '<w:styles ' + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:color w:val="' + INK + '"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="252" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
-      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
-    const settings = XMLH + '<w:settings ' + NS + '><w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>';
-    const rel = (id, type, target) => '<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/' + type + '" Target="' + target + '"/>';
-    const RELS = (inner) => XMLH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + inner + '</Relationships>';
-    const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const files = [
-      { name: '[Content_Types].xml', data: XMLH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (o.sz ? '<Default Extension="png" ContentType="image/png"/>' : '') +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
-        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
-        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>' },
-      { name: '_rels/.rels', data: RELS('<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>') },
-      { name: 'docProps/core.xml', data: XMLH + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + X(o.docTitle) + '</dc:title><dc:creator>' + X(state.user) + '</dc:creator><cp:lastModifiedBy>' + X(state.user) + '</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + now + '</dcterms:modified></cp:coreProperties>' },
-      { name: 'docProps/app.xml', data: XMLH + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>ETHIX</Application></Properties>' },
-      { name: 'word/document.xml', data: doc },
-      { name: 'word/styles.xml', data: styles },
-      { name: 'word/settings.xml', data: settings },
-      { name: 'word/header1.xml', data: header },
-      { name: 'word/footer1.xml', data: footer },
-      { name: 'word/_rels/document.xml.rels', data: RELS(rel('rIdS', 'styles', 'styles.xml') + rel('rIdT', 'settings', 'settings.xml') + rel('rIdH', 'header', 'header1.xml') + rel('rIdF', 'footer', 'footer1.xml')) }
-    ];
-    if (o.sz) { files.push({ name: 'word/_rels/header1.xml.rels', data: RELS(rel('rIdLogo', 'image', 'media/logo.png')) }); files.push({ name: 'word/media/logo.png', data: o.logo }); }
-    return files;
-  }
 
   // ================================================================ wiring
 
@@ -9777,7 +9541,7 @@ const EWSD = (() => {
           toast('All marked as seen'); return;
         }
         if (e.target.closest('[data-act="rem-late"]')) { go('#/follow-ups'); return; }
-        if (e.target.closest('[data-act="jobs-word"]')) { jobsWord91(); return; }
+        if (e.target.closest('[data-act="jobs-word"]')) { jobsWord301(); return; }
         const wo = e.target.closest('[data-wk-off]'); if (wo) { state.wkOff93 = +wo.dataset.wkOff || 0; state.wkDay92 = ''; rerender(); return; }
         const wd = e.target.closest('[data-wkday]');
         if (wd) { state.wkDay92 = wd.dataset.wkday && wd.dataset.wkday !== state.wkDay92 ? wd.dataset.wkday : ''; rerender(); return; }
@@ -10124,7 +9888,7 @@ const EWSD = (() => {
         if (e.target.closest('[data-wo-cancel911]')) { state.woAdd911 = null; refreshOverlay(); return; }
         const wf = e.target.closest('[data-wf911]'); if (wf) { state.wf911 = state.wf911 === wf.dataset.wf911 ? '' : wf.dataset.wf911; rerender(); return; }
         const fu = e.target.closest('[data-ft-use911]'); if (fu) { const i = $('[name="lineFree"]'); if (i) { i.value = fu.dataset.ftUse911; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); } return; }
-        const hw = e.target.closest('[data-ho-word911]'); if (hw) { hoWord911(hw.dataset.hoWord911); return; }
+        const hw = e.target.closest('[data-ho-word911]'); if (hw) { hoWord301(hw.dataset.hoWord911); return; }
         const nt = e.target.closest('[data-tab911]'); if (nt && nt.dataset.job) { const j = findJob(nt.dataset.job); if (j) state.voyageTab[j.jobNo] = nt.dataset.tab911; }
       }, true);
       document.addEventListener('keydown', (e) => {
@@ -10384,7 +10148,7 @@ const EWSD = (() => {
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v3.0.00';   // the problem log and the speed log say the build
+  const V922 = 'v3.0.01';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobPage: 'Open a job, one trip', ethixJobStory: 'Open a job',
@@ -11157,217 +10921,6 @@ const EWSD = (() => {
   }
 
   // ---------- E4 + E5.5 · the Excel ----------
-  function costWorkbook(info, logo, opts = {}) {
-    const S = XL.Styles(), C = XL.col;
-    const INK = '0B1B2B', NAVY = '1C5179', GREY = '5A6878', MUTE = '7D8B9A', LINE = 'D5DDE5', HAIR = 'E8EDF2', TEAL = '0E7C7B', ZEBRA = 'F7F9FB', RED = 'B42318';
-    const AED = '#,##0.00;[Red]-#,##0.00', AEDL = '#,##0.00;[Red]-#,##0.00;"–"', FX = '0.000##', PCT = '0.0%;[Red]-0.0%', USD2 = '#,##0.00;[Red]-#,##0.00';
-    const AEDP = '"AED "#,##0.00;[Red]"AED -"#,##0.00', USDL = '"USD "#,##0.00;[Red]"USD -"#,##0.00';
-    const RATEF = { USD: '"USD "#,##0.00##', AED: '"AED "#,##0.00##' };
-    const CO = 3.685;
-    // A CHARGE · B VENDOR · BUYING: C BASIS · D QTY · E RATE · F @ USD · G AED · SELLING: H BASIS · I QTY · J RATE · K @ USD · L AED
-    const W = [27, 21.5, 14, 6.5, 16.5, 8.5, 16, 14, 6.5, 16.5, 8.5, 16];   // wide enough for "Per document", "USD 125,000.50", AED 1,234,567.89
-    const LAST = W.length - 1;
-    const AW = { U: [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611], UB: [722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611],
-      L: [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500], LB: [556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500] };
-    const cw = (ch, b) => { const u = ch.charCodeAt(0); if (u >= 65 && u <= 90) return AW[b ? 'UB' : 'U'][u - 65]; if (u >= 97 && u <= 122) return AW[b ? 'LB' : 'L'][u - 97]; if (u >= 48 && u <= 57) return 556; return ' .,:;\'′|!il'.includes(ch) ? 278 : '-()[]/'.includes(ch) ? 333 : '—→€@%&W'.includes(ch) ? 1000 : 600; };
-    const tw = (t, pt, b) => { let w = 0; for (const ch of String(t)) w += cw(ch, b); return w / 1000 * pt * 4 / 3; };
-    const mk = (Wd) => {
-      const span = (c1, c2) => { let w = 0; for (let c = c1; c <= c2; c++) w += Wd[c] * 7 + 5; return w; };
-      return (t, pt, b, c1, c2) => { const room = span(c1, c2) - 16; return String(t || '').split('\n').reduce((n, part) => { let k = 1, cur = ''; part.split(' ').forEach((wd) => { const tr = cur ? cur + ' ' + wd : wd; if (cur && tw(tr, pt, b) * 1.12 > room) { k++; cur = wd; } else cur = tr; }); return n + k; }, 0); };
-    };
-    const linesOf = mk(W);
-    const sheet = () => { const rows = {}, merges = []; const put = (r, c, v, s, f) => { (rows[r] = rows[r] || { c: {} }).c[c] = { v, s, f }; }; return { rows, merges, put, height: (r, h) => { (rows[r] = rows[r] || { c: {} }).h = h; }, cell: (r, c1, c2, v, s, f) => { put(r, c1, v, s, f); for (let c = c1 + 1; c <= c2; c++) put(r, c, '', s); if (c2 > c1) merges.push(C(c1) + r + ':' + C(c2) + r); } }; };
-    const A = sheet(), put = A.put, height = A.height, cell = A.cell;
-    const final = info.status === 'LOCKED';
-    const st = {
-      title: S({ font: { sz: 18, b: true, color: INK }, align: { h: 'right', v: 'center' } }),
-      job: S({ font: { sz: 11, b: true, color: NAVY }, align: { h: 'right', v: 'center' } }),
-      state: S({ font: { sz: 9, b: true, color: final ? TEAL : NAVY }, align: { h: 'right', v: 'center' } }),
-      rule: S({ border: { bottom: ['thin', INK] } }),
-      lab: S({ font: { sz: 7.5, b: true, color: MUTE }, align: { v: 'bottom', indent: 1 } }),
-      val: S({ font: { sz: 10, b: true, color: INK }, border: { bottom: ['thin', LINE] }, align: { v: 'top', indent: 1, wrap: true } }),
-      chg: S({ font: { sz: 8, b: true, color: INK }, border: { bottom: ['thin', INK] }, align: { v: 'center', indent: 1 } }),
-      grpB: S({ font: { sz: 8.5, b: true, color: NAVY }, border: { bottom: ['medium', NAVY] }, align: { h: 'center', v: 'center' } }),
-      grpS: S({ font: { sz: 8.5, b: true, color: TEAL }, border: { bottom: ['medium', TEAL], left: ['thin', LINE] }, align: { h: 'center', v: 'center' } }),
-      foot: S({ font: { sz: 7.5, color: MUTE }, align: { v: 'top', indent: 1, wrap: true } })
-    };
-    const tileLab = (first, color) => S({ font: { sz: 7.5, b: true, color: color || MUTE }, border: Object.assign({ top: ['thin', LINE] }, first ? {} : { left: ['thin', LINE] }), align: { v: 'bottom', indent: 1 } });
-    const tileVal = (first, sz, color, fmt, bottom, v) => S({ font: { sz, b: true, color: color || INK }, fmt, border: Object.assign(first ? {} : { left: ['thin', LINE] }, bottom ? { bottom: ['thin', LINE] } : {}), align: { h: 'left', v: v || 'center', indent: 1, shrink: first } });
-    const tileUsd = (first, color, fmt, bottom) => S({ font: { sz: 9.5, b: true, color: color || MUTE }, fmt, border: Object.assign(first ? {} : { left: ['thin', LINE] }, bottom ? { bottom: ['thin', LINE] } : {}), align: { h: 'left', v: 'top', indent: 1, shrink: first } });
-    const td = (z, kind, side, fmt, red) => {
-      const o = { border: Object.assign({ bottom: ['thin', HAIR] }, side === 's' && kind === 'sbasis' ? { left: ['thin', LINE] } : {}), fill: z ? ZEBRA : undefined };
-      const tone = red ? RED : side === 'b' ? NAVY : side === 's' ? TEAL : INK;
-      if (kind === 'chg') o.font = { sz: 9, b: true, color: INK }, o.align = { v: 'center', indent: 1, wrap: true };
-      else if (kind === 'txt') o.font = { sz: 9, color: GREY }, o.align = { v: 'center', indent: 1, wrap: true };
-      else if (kind === 'basis' || kind === 'sbasis') o.font = { sz: 9, color: GREY }, o.align = { v: 'center', indent: 1 };
-      else if (kind === 'qty') o.font = { sz: 9, color: INK }, o.fmt = 'General', o.align = { h: 'right', v: 'center', indent: 1 };
-      else if (kind === 'rate') o.font = { sz: 9, color: red ? RED : INK }, o.fmt = fmt, o.align = { h: 'right', v: 'center', indent: 1 };
-      else if (kind === 'fx') o.font = { sz: 8, color: MUTE }, o.fmt = FX, o.align = { h: 'right', v: 'center' };
-      else if (kind === 'incl') o.font = { sz: 8, i: true, color: MUTE }, o.align = { h: 'right', v: 'center', indent: 1 };
-      else o.font = { sz: 9, b: true, color: tone }, o.fmt = AEDL, o.align = { h: 'right', v: 'center', indent: 1 };
-      return S(o);
-    };
-    const th = (side, right, first) => S({ font: { sz: 7.5, b: true, color: side === 'b' ? NAVY : side === 's' ? TEAL : MUTE }, border: Object.assign({ bottom: ['thin', LINE] }, first ? { left: ['thin', LINE] } : {}), align: { h: right ? 'right' : 'left', v: 'center', indent: 1 } });
-
-    // ---- head: logo left; COST SHEET · JOB · DRAFT / FINAL right (E5.5)
-    height(1, 28); height(2, 17); height(3, 14); height(4, 6);
-    cell(1, 4, LAST, 'COST SHEET', st.title);
-    cell(2, 4, LAST, 'JOB ' + info.job, st.job);
-    cell(3, 4, LAST, final ? 'FINAL' : 'DRAFT', st.state);
-    for (let c = 0; c <= LAST; c++) put(4, c, '', st.rule);
-    const BLOCKS = [[0, 0], [1, 3], [4, 7], [8, LAST]];
-    const facts = (r, items) => {
-      let n = 1;
-      items.forEach(([label, value], i) => { const [c1, c2] = BLOCKS[i]; cell(r, c1, c2, label, st.lab); cell(r + 1, c1, c2, value || '—', st.val); n = Math.max(n, linesOf(value || '—', 10, true, c1, c2)); });
-      height(r, 14); height(r + 1, 13 * n + 4);
-    };
-    facts(5, [['JOB NO.', info.job], ['CUSTOMER', info.customer], ['ROUTE', info.route], ['TYPE', info.type]]);
-    facts(7, [['CONTAINERS', info.cargo], [info.carrierLabel, info.carrier], [info.datesLabel, info.dates], ['SALES · CUSTOMER SERVICE', (info.sales || '—') + ' · ' + (info.cs || '—')]]);
-    height(9, 10);
-    // ---- the table
-    const G = 17, H = 18, first = 19, lines = info.lines, last = first + lines.length - 1, T = first + lines.length;
-    cell(G, 0, 1, 'CHARGES · ' + lines.length, st.chg);
-    cell(G, 2, 6, 'BUYING', st.grpB);
-    cell(G, 7, LAST, 'SELLING', st.grpS);
-    height(G, 18);
-    [[0, 'CHARGE', th('')], [1, 'VENDOR', th('')],
-      [2, 'BASIS', th('b')], [3, 'QTY', th('b', 1)], [4, 'RATE', th('b', 1)], [5, '@ USD', th('b', 1)], [6, 'AED', th('b', 1)],
-      [7, 'BASIS', th('s', 0, 1)], [8, 'QTY', th('s', 1)], [9, 'RATE', th('s', 1)], [10, '@ USD', th('s', 1)], [11, 'AED', th('s', 1)]].forEach(([c, t, s]) => put(H, c, t, s));
-    height(H, 17);
-    let sb = 0, ss = 0;
-    const side = (l, k, q) => { const usd = l[k + 'c'] === 'USD', rate = Number(l[k + 'r']) || 0, fx = usd ? (Number(l[k + 'x']) || CO) : 0; return { usd, rate, fx, aed: q * rate * (usd ? fx : 1) }; };
-    lines.forEach((l, i) => {
-      const r = first + i, z = i % 2 === 1, q = Number(l.qty) || 0, sq = Number(sQty924(l)) || 0, sbas = l.sb || l.basis;
-      const B = side(l, 'b', q), Sd = side(l, 's', sq), incl = !Sd.rate, red = !incl && Sd.aed < B.aed - 0.005;
-      sb += B.aed; ss += Sd.aed;
-      put(r, 0, l.charge, td(z, 'chg')); put(r, 1, l.vendor || '', td(z, 'txt'));
-      put(r, 2, BASIS_SHORT[l.basis] || l.basis, td(z, 'basis')); put(r, 3, q, td(z, 'qty'));
-      put(r, 4, B.rate || '', td(z, 'rate', 'b', RATEF[B.usd ? 'USD' : 'AED'])); put(r, 5, B.usd ? B.fx : '', td(z, 'fx', 'b'));
-      put(r, 6, B.aed, td(z, 'aed', 'b'), 'D' + r + '*N(E' + r + ')*IF(ISNUMBER(F' + r + '),F' + r + ',1)');
-      put(r, 7, incl ? '' : BASIS_SHORT[sbas] || sbas, td(z, 'sbasis', 's'));
-      put(r, 8, incl ? '' : sq, td(z, 'qty', 's'));
-      put(r, 9, incl ? 'incl.' : Sd.rate, incl ? td(z, 'incl', 's') : td(z, 'rate', 's', RATEF[Sd.usd ? 'USD' : 'AED'], red));
-      put(r, 10, !incl && Sd.usd ? Sd.fx : '', td(z, 'fx', 's'));
-      put(r, 11, Sd.aed, td(z, 'aed', 's', null, red), 'N(I' + r + ')*N(J' + r + ')*IF(ISNUMBER(K' + r + '),K' + r + ',1)');
-      const n = Math.max(linesOf(l.charge, 9, true, 0, 0), linesOf(l.vendor, 9, false, 1, 1));
-      height(r, n > 1 ? 11.6 * n + 5 : 17);
-    });
-    const tl = S({ font: { sz: 9.5, b: true, color: INK }, border: { top: ['thin', INK] }, align: { v: 'center', indent: 1 } });
-    const te = (left) => S({ border: Object.assign({ top: ['thin', INK] }, left ? { left: ['thin', LINE] } : {}) });
-    const tn = (color) => S({ font: { sz: 10, b: true, color }, fmt: AED, border: { top: ['thin', INK], bottom: ['double', INK] }, align: { h: 'right', v: 'center', indent: 1 } });
-    const sum = (L) => (lines.length ? 'SUM(' + L + first + ':' + L + last + ')' : null);
-    put(T, 0, 'TOTAL · AED', tl); for (let c = 1; c <= LAST; c++) put(T, c, '', te(c === 7));
-    put(T, 6, sb, tn(NAVY), sum('G')); put(T, 11, ss, tn(TEAL), sum('L'));
-    height(T, 19);
-    const p = ss - sb, bx = info.boxes, gT = 'G' + T, jT = 'L' + T;
-    const money2 = (v) => (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const resTxt = 'Selling ' + money2(ss) + '  −  Buying ' + money2(sb) + '  =  Profit ' + money2(p) + (ss ? '  ·  ' + (Math.round(p / ss * 1000) / 10).toFixed(1) + '% margin' : '');
-    const resF = '"Selling "&TEXT(' + jT + ',"#,##0.00")&"  −  Buying "&TEXT(' + gT + ',"#,##0.00")&"  =  Profit "&TEXT(' + jT + '-' + gT + ',"#,##0.00")&IF(' + jT + '=0,"","  ·  "&TEXT((' + jT + '-' + gT + ')/' + jT + ',"0.0%")&" margin")';
-    cell(T + 1, 0, LAST, resTxt, S({ font: { sz: 10.5, b: true, color: p < 0 ? RED : TEAL }, align: { h: 'right', v: 'center', indent: 1 } }), lines.length ? resF : null);
-    height(T + 1, 20);
-    // ---- the result and per box, on the table's columns
-    const TILES = [[0, 0], [1, 1], [2, 4], [5, 7], [8, LAST]];
-    const tiles = (rl, items, sz, bottom) => {
-      items.forEach(([label, value, fmt, f, color, lcolor, usd], i) => {
-        const [c1, c2] = TILES[i];
-        cell(rl, c1, c2, label, tileLab(i === 0, lcolor));
-        cell(rl + 1, c1, c2, value, tileVal(i === 0, sz, color, fmt, false, 'bottom'), f);
-        cell(rl + 2, c1, c2, usd ? usd[0] : '', tileUsd(i === 0, usd && usd[3], usd && usd[1], bottom), usd ? usd[2] : null);
-      });
-    };
-    const pc = p < 0 ? RED : TEAL;
-    height(10, 14); height(11, 22); height(12, 15);
-    tiles(10, [
-      ['PROFIT', p, AEDP, jT + '-' + gT, pc, TEAL, [p / CO, USDL, '(' + jT + '-' + gT + ')/' + CO, pc]],
-      ['MARGIN', ss ? p / ss : 0, PCT, 'IF(' + jT + '=0,0,(' + jT + '-' + gT + ')/' + jT + ')'],
-      ['MARK-UP', sb ? p / sb : 0, PCT, 'IF(' + gT + '=0,0,(' + jT + '-' + gT + ')/' + gT + ')'],
-      ['BUYING · AED', sb, AED, gT, INK, NAVY],
-      ['SELLING · AED', ss, AED, jT, INK, TEAL]
-    ], 15, false);
-    height(13, 14); height(14, 19); height(15, 16);
-    tiles(13, bx ? [
-      ['PROFIT / BOX', p / bx, AEDP, '(' + jT + '-' + gT + ')/' + bx, pc, null, [p / bx / CO, USDL, '(' + jT + '-' + gT + ')/' + bx + '/' + CO, pc]],
-      ['BOXES', bx + ' · ' + info.cargo, null, null, INK],
-      ['USD RATE · PER BOX', CO, FX, null, INK],
-      ['COST / BOX · USD', sb / bx / CO, USD2, gT + '/' + bx + '/' + CO, NAVY],
-      ['SELL / BOX · USD', ss / bx / CO, USD2, jT + '/' + bx + '/' + CO, TEAL]
-    ] : [
-      ['PROFIT / BOX', '—', null, null, MUTE, null, ['—', null, null, MUTE]], ['BOXES', info.cargo || '—', null, null, INK], ['USD RATE · PER BOX', CO, FX, null, INK],
-      ['COST / BOX · USD', '—', null, null, MUTE], ['SELL / BOX · USD', '—', null, null, MUTE]
-    ], 12, true);
-    height(16, 12);
-    // ---- under the table: notes, then where it came from, then the saved-by line (E5.5: moved here from the head)
-    let r = T + 3;
-    if (info.notes.length) {
-      for (let c = 0; c <= LAST; c++) put(r, c, c ? '' : 'NOTES · ' + info.notes.length, st.chg);
-      height(r, 17); r++;
-      const nW = S({ font: { sz: 8, color: MUTE }, border: { bottom: ['thin', HAIR] }, align: { v: 'top', indent: 1 } });
-      const nC = S({ font: { sz: 9, color: INK }, border: { bottom: ['thin', HAIR] }, align: { v: 'top', indent: 1, wrap: true } });
-      info.notes.forEach((n) => { put(r, 0, n.when + ' · ' + n.by, nW); cell(r, 1, LAST, n.txt, nC); height(r, Math.max(16, 11.6 * linesOf(n.txt, 9, false, 1, LAST) + 5)); r++; });
-      r++;
-    }
-    const fine = 'Generated ' + info.at + ' by ' + info.user + ' from ETHIX.';
-    cell(r, 0, LAST, fine, st.foot); height(r, Math.max(14, 10 * linesOf(fine, 7.5, false, 0, LAST) + 4));
-    r++; cell(r, 0, LAST, info.statusLine, st.foot); height(r, Math.max(14, 10 * linesOf(info.statusLine, 7.5, false, 0, LAST) + 4));
-    if (info.unsaved) { r++; cell(r, 0, LAST, 'DRAFT — this export includes changes that were not saved yet.', S({ font: { sz: 9, b: true, color: RED }, align: { indent: 1 } })); height(r, 16); }
-    let tall = 0; for (let k = 1; k <= r; k++) tall += (A.rows[k] && A.rows[k].h) || 15;
-    const sheet1 = { cols: W, rows: A.rows, merges: A.merges, tab: true, tabColor: '48BEBF', landscape: true, fitH: tall <= 700 ? 1 : 0, footer: '&L&8ETHIX · Costing · Job ' + info.job + '&R&8Page &P of &N', noCache: !!opts.noCache };
-
-    // ---- BY VENDOR (E4): who is paid what — each vendor's lines, a subtotal, and all vendors on top
-    const W2 = [30, 14.5, 7, 16.5, 8.5, 16.5, 16.5], L2 = W2.length - 1, lines2 = mk(W2);
-    const B2 = sheet(), p2 = B2.put, h2 = B2.height, c2 = B2.cell;
-    const V = new Map();
-    lines.forEach((l) => { const k = upq(l.vendor) || 'NO VENDOR'; if (!V.has(k)) V.set(k, []); V.get(k).push(l); });
-    const order = [...V.keys()].sort((a, b) => (a === 'NO VENDOR') - (b === 'NO VENDOR') || V.get(b).reduce((s, l) => s + side(l, 'b', Number(l.qty) || 0).aed, 0) - V.get(a).reduce((s, l) => s + side(l, 'b', Number(l.qty) || 0).aed, 0) || a.localeCompare(b));
-    h2(1, 28); h2(2, 17); h2(3, 14); h2(4, 6);
-    c2(1, 2, L2, 'BY VENDOR', st.title); c2(2, 2, L2, 'JOB ' + info.job, st.job); c2(3, 2, L2, final ? 'FINAL' : 'DRAFT', st.state);
-    for (let c = 0; c <= L2; c++) p2(4, c, '', st.rule);
-    const hd = (t, right, color) => S({ font: { sz: 7.5, b: true, color: color || MUTE }, border: { bottom: ['thin', LINE] }, align: { h: right ? 'right' : 'left', v: 'center', indent: 1 } });
-    const vName = S({ font: { sz: 9.5, b: true, color: INK }, border: { bottom: ['thin', HAIR] }, align: { v: 'center', indent: 1, wrap: true } });
-    const vNum = (color, fmt) => S({ font: { sz: 9.5, b: true, color }, fmt, border: { bottom: ['thin', HAIR] }, align: { h: 'right', v: 'center', indent: 1 } });
-    const sec = S({ font: { sz: 10, b: true, color: NAVY }, border: { bottom: ['medium', NAVY] }, align: { v: 'center', indent: 1 } });
-    const secN = S({ font: { sz: 8, b: true, color: MUTE }, border: { bottom: ['medium', NAVY] }, align: { h: 'right', v: 'center', indent: 1 } });
-    const sub = (color) => S({ font: { sz: 9.5, b: true, color }, fmt: AED, border: { top: ['thin', INK] }, align: { h: 'right', v: 'center', indent: 1 } });
-    const subL = S({ font: { sz: 8, b: true, color: INK }, border: { top: ['thin', INK] }, align: { v: 'center', indent: 1 } });
-    let y = 6;
-    c2(y, 0, 1, 'VENDOR', hd()); p2(y, 2, 'LINES', hd('', 1)); c2(y, 3, 4, '', hd()); p2(y, 5, 'BUYING · AED', hd('', 1, NAVY)); p2(y, 6, 'SELLING · AED', hd('', 1, TEAL)); h2(y, 17); y++;
-    const sumRows = {}, sumY0 = y; y += order.length;
-    const totY = y; y += 2;
-    order.forEach((k) => {
-      const L = V.get(k);
-      c2(y, 0, 3, k, sec); c2(y, 4, L2, L.length + (L.length === 1 ? ' LINE' : ' LINES'), secN); h2(y, Math.max(19, 12 * lines2(k, 10, true, 0, 3) + 6)); y++;
-      [[0, 'CHARGE'], [1, 'BASIS'], [2, 'QTY', 1], [3, 'RATE', 1], [4, '@ USD', 1], [5, 'BUYING · AED', 1, NAVY], [6, 'SELLING · AED', 1, TEAL]].forEach(([c, t, rt, col]) => p2(y, c, t, hd('', rt, col)));
-      h2(y, 15); y++;
-      const y0 = y;
-      L.forEach((l, i) => {
-        const z = i % 2 === 1, q = Number(l.qty) || 0, sq = Number(sQty924(l)) || 0, B = side(l, 'b', q), Sd = side(l, 's', sq), red = Sd.rate && Sd.aed < B.aed - 0.005;
-        p2(y, 0, l.charge, td(z, 'chg')); p2(y, 1, BASIS_SHORT[l.basis] || l.basis, td(z, 'basis')); p2(y, 2, q, td(z, 'qty'));
-        p2(y, 3, B.rate || '', td(z, 'rate', 'b', RATEF[B.usd ? 'USD' : 'AED'])); p2(y, 4, B.usd ? B.fx : '', td(z, 'fx', 'b'));
-        p2(y, 5, B.aed, td(z, 'aed', 'b'), 'C' + y + '*N(D' + y + ')*IF(ISNUMBER(E' + y + '),E' + y + ',1)');
-        p2(y, 6, Sd.rate ? Sd.aed : 'incl.', Sd.rate ? td(z, 'aed', 's', null, red) : td(z, 'incl', 's'));
-        h2(y, lines2(l.charge, 9, true, 0, 0) > 1 ? 11.6 * lines2(l.charge, 9, true, 0, 0) + 5 : 17); y++;
-      });
-      const bS = L.reduce((s, l) => s + side(l, 'b', Number(l.qty) || 0).aed, 0), sS = L.reduce((s, l) => s + side(l, 's', Number(sQty924(l)) || 0).aed, 0);
-      c2(y, 0, 4, 'SUBTOTAL · ' + k, subL); p2(y, 5, bS, sub(NAVY), 'SUM(F' + y0 + ':F' + (y - 1) + ')'); p2(y, 6, sS, sub(TEAL), 'SUM(G' + y0 + ':G' + (y - 1) + ')'); h2(y, 18);
-      sumRows[k] = { y, n: L.length, b: bS, s: sS }; y += 2;
-    });
-    order.forEach((k, i) => {
-      const s = sumRows[k], yy = sumY0 + i;
-      c2(yy, 0, 1, k, vName); p2(yy, 2, s.n, vNum(INK, 'General')); c2(yy, 3, 4, '', vName);
-      p2(yy, 5, s.b, vNum(NAVY, AEDL), 'F' + s.y); p2(yy, 6, s.s, vNum(TEAL, AEDL), 'G' + s.y);
-      h2(yy, Math.max(17, 11.6 * lines2(k, 9.5, true, 0, 1) + 5));
-    });
-    c2(totY, 0, 1, 'TOTAL · AED', subL); p2(totY, 2, lines.length, S({ font: { sz: 9.5, b: true, color: INK }, border: { top: ['thin', INK] }, align: { h: 'right', v: 'center', indent: 1 } })); c2(totY, 3, 4, '', subL);
-    p2(totY, 5, sb, sub(NAVY), order.length ? 'SUM(F' + sumY0 + ':F' + (sumY0 + order.length - 1) + ')' : null); p2(totY, 6, ss, sub(TEAL), order.length ? 'SUM(G' + sumY0 + ':G' + (sumY0 + order.length - 1) + ')' : null); h2(totY, 19);
-    c2(y, 0, L2, fine, st.foot); h2(y, 14); y++;
-    c2(y, 0, L2, info.statusLine, st.foot); h2(y, 14);
-    const sheet2 = { cols: W2, rows: B2.rows, merges: B2.merges, tab: false, tabColor: '1C5179', landscape: false, fitH: 0, footer: '&L&8ETHIX · By vendor · Job ' + info.job + '&R&8Page &P of &N', noCache: !!opts.noCache };
-    return XL.book({
-      title: 'ETHIX costing ' + info.job, user: info.user, logo, logoH: 40, titles: 'Costing!$' + G + ':$' + H,
-      sheets: [{ name: 'Costing', xml: (d) => XL.sheetXml(Object.assign({}, sheet1, { drawing: d })) }, { name: 'By vendor', logo: true, xml: (d) => XL.sheetXml(Object.assign({}, sheet2, { drawing: d })) }],
-      styles: S.xml()
-    });
-  }
 
   // ---------- copy charges from another job: the selling side comes along ----------
   function cpS924(j, l, basis, q) {
@@ -11445,29 +10998,6 @@ const EWSD = (() => {
     return out;
   }
   const tw925 = (s, sz, b) => winA925(s).reduce((a, c) => a + ((b ? HB925 : HW925)[c - 32] || 556), 0) / 1000 * sz;
-  function wrap925(s, sz, b, w) {
-    const words = String(s || '').split(/\s+/).filter(Boolean), out = []; let cur = '';
-    words.forEach((wd) => {
-      const t = cur ? cur + ' ' + wd : wd;
-      if (cur && tw925(t, sz, b) > w) { out.push(cur); cur = wd; } else cur = t;
-      while (tw925(cur, sz, b) > w && cur.length > 1) { let k = cur.length - 1; while (k > 1 && tw925(cur.slice(0, k), sz, b) > w) k--; out.push(cur.slice(0, k)); cur = cur.slice(k); }
-    });
-    if (cur || !out.length) out.push(cur);
-    return out;
-  }
-  async function logoJpeg925() {   // the colour logo on white, as a JPEG (the PDF draws it without any decoder)
-    const png = await costLogo(); if (!png) return null;
-    try {
-      const url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
-      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-      const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
-      const g = cv.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-      const b64 = cv.toDataURL('image/jpeg', 0.95).split(',')[1], bin = atob(b64), u = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      return { bytes: u, w: cv.width, h: cv.height };
-    } catch (e) { return null; }
-  }
   const Q_BASIS925 = { SHIP: 'Per shipment', BOX: 'Per container', B20: 'Per 20\' container', B40: 'Per 40\' container', DOC: 'Per document', UNIT: 'Per unit' };
   function quoteData925(j, C) {
     const info = costInfo(j, C), CO = 3.685;
@@ -11478,114 +11008,6 @@ const EWSD = (() => {
     const fxs = Array.from(new Set(rows.filter((r) => !r.incl && r.cur === 'USD').map((r) => r.fx)));
     return { info, rows, total: rows.reduce((a, r) => a + r.aed, 0), fxs, day: fmt(dxb(Date.now()), true).toUpperCase(), dayT: ((d) => d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear())(dxb(Date.now())), pol: j.pol ? portName91(j.pol) : '', pod: j.pod ? portName91(j.pod) : '', j };
   }
-  function quotePdf925(Q, logo) {
-    const PW = 595.28, PH = 841.89, M = 48, CW = PW - 2 * M;
-    const INK = [11, 27, 43], NAVY = [28, 81, 121], TEAL = [14, 124, 123], MUTE = [107, 122, 138], INK2 = [62, 76, 94], HAIR = [223, 230, 237], FOG = [243, 246, 249];
-    const rgb = (c) => c.map((v) => (v / 255).toFixed(3)).join(' ');
-    const n2 = (v) => (Math.round(v * 100) / 100).toFixed(2);
-    const pages = []; let ops = [];
-    const esc8 = (s) => winA925(s).map((c) => (c === 40 || c === 41 || c === 92 ? '\\' + String.fromCharCode(c) : c < 128 ? String.fromCharCode(c) : '\\' + c.toString(8).padStart(3, '0'))).join('');
-    const text = (s, x, y, sz, o) => { o = o || {}; const f = o.b ? 'F2' : o.i ? 'F3' : 'F1'; let xx = x; const w = tw925(s, sz, o.b) + (o.sp ? o.sp * Math.max(0, winA925(s).length - 1) : 0); if (o.right) xx = x - w; else if (o.center) xx = x - w / 2;
-      ops.push('BT /' + f + ' ' + n2(sz) + ' Tf ' + rgb(o.c || INK) + ' rg ' + (o.sp ? n2(o.sp) + ' Tc ' : '') + n2(xx) + ' ' + n2(y) + ' Td (' + esc8(s) + ') Tj ' + (o.sp ? '0 Tc ' : '') + 'ET'); };
-    const rect = (x, y, w, h, c) => ops.push(rgb(c) + ' rg ' + n2(x) + ' ' + n2(y) + ' ' + n2(w) + ' ' + n2(h) + ' re f');
-    const line = (x1, y1, x2, y2, c, w) => ops.push(rgb(c) + ' RG ' + n2(w || 0.5) + ' w ' + n2(x1) + ' ' + n2(y1) + ' m ' + n2(x2) + ' ' + n2(y2) + ' l S');
-    const info = Q.info;
-    // the head (first page): logo left; QUOTATION · job · date right; a navy rule
-    const head = () => {
-      const top = PH - M;
-      if (logo) { const h = 36, w = h * logo.w / logo.h; ops.push('q ' + n2(w) + ' 0 0 ' + n2(h) + ' ' + n2(M) + ' ' + n2(top - h) + ' cm /Im1 Do Q'); }
-      else text('ETHIX SHIPPING', M, top - 24, 16, { b: true, c: NAVY });
-      text('QUOTATION', PW - M, top - 16, 20, { b: true, sp: 1.2, right: true });
-      text('JOB ' + info.job, PW - M, top - 31, 9.5, { b: true, c: NAVY, sp: 0.4, right: true });
-      text(Q.day, PW - M, top - 43, 7.5, { b: true, c: TEAL, sp: 1, right: true });
-      line(M, top - 52, PW - M, top - 52, NAVY, 1.1);
-      return top - 52;
-    };
-    const facts = (y) => {   // two rows of three: label (small caps) · value (bold, wraps)
-      const cols = [[M, 190], [M + 205, 140], [M + 359, CW - 359]];
-      const block = (items, yy) => {
-        let low = yy;
-        items.forEach(([k, v], i) => {
-          const [x, w] = cols[i];
-          text(k, x, yy - 9, 6.8, { b: true, c: MUTE, sp: 0.7 });
-          wrap925(v || '—', 10, true, w).slice(0, 3).forEach((ln, li) => { text(ln, x, yy - 23 - li * 12.5, 10, { b: true }); low = Math.min(low, yy - 23 - li * 12.5); });
-        });
-        return low - 12;
-      };
-      y = block([['CUSTOMER', info.customer], ['PORT OF LOADING', Q.pol], ['PORT OF DISCHARGE', Q.pod]], y - 14);
-      y = block([['SERVICE', Q.j.typeName ? Q.j.type + ' · ' + Q.j.typeName : info.type], ['CONTAINERS', info.cargo || '']], y - 4);   // no shipping line: a quote names no vendor
-      return y;
-    };
-    // the table: CHARGE · BASIS · QTY · RATE · AMOUNT AED
-    const X = [M, M + 214, M + 318, M + 362, M + 448], R = [null, null, M + 352, M + 438, PW - M];
-    const th = (y) => {
-      rect(M, y - 20, CW, 20, FOG); line(M, y - 20, PW - M, y - 20, NAVY, 0.9);
-      const hs = (t, i, right) => text(t, right ? R[i] - 6 : X[i] + 6, y - 13.5, 6.8, { b: true, c: INK2, sp: 0.7, right });
-      hs('CHARGE', 0); hs('BASIS', 1); hs('QTY', 2, true); hs('RATE', 3, true); hs('AED', 4, true);
-      return y - 20;
-    };
-    const foot = () => { line(M, 40, PW - M, 40, HAIR, 0.6); text('ETHIX · Quotation · Job ' + info.job + ' · ' + Q.dayT, M, 28, 7.5, { c: MUTE }); };
-    const newPage = () => { if (ops.length) { foot(); pages.push(ops); } ops = []; };
-    let y = facts(head());
-    y -= 10;
-    text('CHARGES', M, y - 2, 7.5, { b: true, c: NAVY, sp: 1 });
-    text(Q.rows.length + (Q.rows.length === 1 ? ' line' : ' lines'), PW - M, y - 2, 7.5, { c: MUTE, right: true });
-    y = th(y - 10);
-    const LIMIT = 60;
-    Q.rows.forEach((r, i) => {
-      const cl = wrap925(r.charge, 9, true, 214 - 12), h = Math.max(19, 8 + cl.length * 11);
-      if (y - h < LIMIT + 46) { newPage(); y = th(PH - M); }
-      if (i % 2 === 1) rect(M, y - h, CW, h, [250, 251, 252]);
-      const base = y - 12.8;
-      cl.forEach((ln, k) => text(ln, X[0] + 6, base - k * 11, 9, { b: true }));
-      if (r.incl) text('Included', R[4] - 6, base, 8.5, { i: true, c: MUTE, right: true });
-      else {
-        text(r.basis, X[1] + 6, base, 8.5, { c: INK2 });
-        text(String(Math.round(r.qty * 1000) / 1000), R[2] - 6, base, 9, { right: true });
-        text(r.cur + ' ' + money(r.rate), R[3] - 6, base, 9, { right: true });
-        text(money(r.aed), R[4] - 6, base, 9, { b: true, right: true });
-      }
-      line(M, y - h, PW - M, y - h, HAIR, 0.5);
-      y -= h;
-    });
-    if (y - 70 < LIMIT) { newPage(); y = PH - M; }
-    // the total
-    line(M + 260, y - 4, PW - M, y - 4, INK, 0.9);
-    text('TOTAL · AED', M + 266, y - 22, 8, { b: true, c: INK2, sp: 0.8 });
-    text(money(Q.total), PW - M - 6, y - 23, 13, { b: true, c: TEAL, right: true });
-    y -= 40;
-    const notes = [];
-    if (Q.fxs.length) notes.push('USD charges in AED at ' + Q.fxs.map((x) => String(Math.round(x * 10000) / 10000)).join(' / ') + '.');
-    if (Q.rows.some((r) => r.incl)) notes.push('Charges marked Included are part of the total above.');
-    notes.forEach((t) => { text(t, M, y, 8, { c: MUTE }); y -= 12; });
-    text('Prepared by ' + nice(state.user) + ' · ETHIX Shipping', M, Math.max(y - 8, LIMIT), 8, { c: MUTE });
-    newPage();
-    // the file: catalog · pages · fonts · logo · one content stream per page
-    const N = pages.length, enc = new TextEncoder();
-    pages.forEach((p, i) => { p.push('BT /F1 7.5 Tf ' + rgb(MUTE) + ' rg ' + n2(PW - M - tw925('Page ' + (i + 1) + ' of ' + N, 7.5)) + ' 28 Td (Page ' + (i + 1) + ' of ' + N + ') Tj ET'); });
-    const objs = [];   // [id] = Uint8Array
-    const add = (s) => { objs.push(typeof s === 'string' ? enc.encode(s) : s); return objs.length; };
-    const latin = (s) => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
-    const cat = add(''), pgs = add('');
-    const font = (n) => add('<< /Type /Font /Subtype /Type1 /BaseFont /' + n + ' /Encoding /WinAnsiEncoding >>');
-    const f1 = font('Helvetica'), f2 = font('Helvetica-Bold'), f3 = font('Helvetica-Oblique');
-    let im = 0;
-    if (logo) { const hd = enc.encode('<< /Type /XObject /Subtype /Image /Width ' + logo.w + ' /Height ' + logo.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + logo.bytes.length + ' >>\nstream\n'); const tl = enc.encode('\nendstream'); const u = new Uint8Array(hd.length + logo.bytes.length + tl.length); u.set(hd, 0); u.set(logo.bytes, hd.length); u.set(tl, hd.length + logo.bytes.length); im = add(u); }
-    const kids = pages.map((p) => {
-      const body = latin(p.join('\n'));
-      const st = add(new Uint8Array([...enc.encode('<< /Length ' + body.length + ' >>\nstream\n'), ...body, ...enc.encode('\nendstream')]));
-      return add('<< /Type /Page /Parent ' + pgs + ' 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /Font << /F1 ' + f1 + ' 0 R /F2 ' + f2 + ' 0 R /F3 ' + f3 + ' 0 R >>' + (im ? ' /XObject << /Im1 ' + im + ' 0 R >>' : '') + ' >> /Contents ' + st + ' 0 R >>');
-    });
-    objs[cat - 1] = enc.encode('<< /Type /Catalog /Pages ' + pgs + ' 0 R >>');
-    objs[pgs - 1] = enc.encode('<< /Type /Pages /Kids [' + kids.map((k) => k + ' 0 R').join(' ') + '] /Count ' + N + ' >>');
-    const info2 = add('<< /Title (' + esc8('ETHIX quotation ' + info.job) + ') /Author (' + esc8(nice(state.user)) + ') /Producer (ETHIX) >>');
-    const parts = [enc.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')], offs = []; let pos = parts[0].length;
-    objs.forEach((o, i) => { offs.push(pos); const a = enc.encode((i + 1) + ' 0 obj\n'), b = enc.encode('\nendobj\n'); parts.push(a, o, b); pos += a.length + o.length + b.length; });
-    const xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
-      'trailer\n<< /Size ' + (objs.length + 1) + ' /Root ' + cat + ' 0 R /Info ' + info2 + ' 0 R >>\nstartxref\n' + pos + '\n%%EOF\n';
-    parts.push(enc.encode(xref));
-    return new Blob(parts, { type: 'application/pdf' });
-  }
   const quoteBtn925 = (j, D, C) => (D && (D.lines.length || (C && C.draft && C.draft.lines.length)) ? '<button type="button" class="btn-ghost" data-act="cost-quote925" title="Quotation for the customer (PDF) — the selling side only">' + icon('quote925', 16) + '<span>Quote</span></button>' : '');
   async function quoteCost925(j) {
     const C = costFor(j.jobNo); if (!C || !C.data) return;
@@ -11595,13 +11017,13 @@ const EWSD = (() => {
       const Q = quoteData925(j, C);
       if (!Q.rows.length) { toast('Add the charges first.', { error: true }); return; }
       if (!Q.rows.some((r) => !r.incl)) { toast('Add a selling rate first — the quote shows the selling side.', { error: true }); return; }
-      const blob = quotePdf925(Q, await logoJpeg925());
+      const blob = await quotePdf301(Q);
       const name = 'ETHIX_Quotation_' + String(j.jobNo).replace(/[^A-Za-z0-9\-]+/g, '_') + '.pdf';
       const url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = name; document.body.appendChild(a); a.click();
       setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
       toast('Quotation ready · ' + name + (C.dirty ? ' · includes changes not saved yet' : ''));
-    } catch (e) { toast('The quotation could not be made: ' + e.message, { error: true }); }
+    } catch (e) { toast('The quotation could not be made: ' + e.message + '.', { error: true }); }
   }
 
   // ---------- 7 · HAND-OVER: the Word file in Amal's layout (ACTIVE JOBS, by sales person) ----------
@@ -11615,58 +11037,6 @@ const EWSD = (() => {
     const arr = costByArrival91(j) || (j.arrived && j.eta && j.eta <= t0), at = arr ? j.eta : j.etd, d = at ? Math.max(0, days(at, t0)) : null;
     const word = arr ? (j.mode === 'courier' ? 'delivered' : 'arrived') : j.mode === 'air' ? 'departed' : j.mode === 'courier' ? 'picked up' : 'sailed';
     return { t: 'Invoice not issued', c: 'B42318', after: d === null ? '' : ' · ' + word + ' ' + daysAgo925(d) };
-  }
-  async function hoWord911(owner) {
-    owner = upq(owner || state.user);
-    if (!hoOwnerOk911(owner)) return;
-    const D = hoData911(owner); if (!D.jobs.length) { toast('No active jobs to put in the file'); return; }
-    const X = XL.X, t0 = D.t0;
-    const NAVY = '1C5179', INK = '0B1B2B', INK2 = '3E4C5E', MUTE = '6B7A8A', HAIR = 'DFE6ED', FOG = 'F3F6F9', RED = 'B42318', AMBER = 'B54708';
-    const W = 15138, COLS = [600, 1650, 3900, 1700, 3200, 4088];
-    const groups = new Map();
-    D.jobs.slice().sort((a, b) => String(a.jobNo).localeCompare(String(b.jobNo), 'en', { numeric: true })).forEach((j) => { const k = j.sales || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(j); });
-    const names = Array.from(groups.keys()).sort((a, b) => (!a) - (!b) || a.localeCompare(b));
-    const rPr = (o) => '<w:rPr>' + (o.b ? '<w:b/><w:bCs/>' : '') + '<w:color w:val="' + (o.c || INK) + '"/>' + (o.sp ? '<w:spacing w:val="' + o.sp + '"/>' : '') + '<w:sz w:val="' + (o.sz || 18) + '"/><w:szCs w:val="' + (o.sz || 18) + '"/>' + (o.shd ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.shd + '"/>' : '') + '</w:rPr>';   // v2.9.26: + shading (the status badge)
-    const run = (t, o) => '<w:r>' + rPr(o || {}) + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
-    const para = (runs, o) => { o = o || {}; return '<w:p><w:pPr>' + (o.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after || 0) + '" w:line="' + (o.line || 252) + '" w:lineRule="auto"/>' + (o.jc ? '<w:jc w:val="' + o.jc + '"/>' : '') + '</w:pPr>' + runs + '</w:p>'; };
-    const cell = (w, content, o) => { o = o || {}; return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.border ? '<w:tcBorders><w:bottom w:val="single" w:sz="8" w:space="0" w:color="' + NAVY + '"/></w:tcBorders>' : '') + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '<w:vAlign w:val="' + (o.v || 'top') + '"/></w:tcPr>' + content + '</w:tc>'; };
-    const head = ['S.NO', 'JOB NO.', 'CUSTOMER', 'CONTAINERS', 'POL → POD', 'CURRENT STATUS'];
-    const headRow = '<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>' + head.map((h, i) => cell(COLS[i], para(run(h, { b: true, c: INK2, sz: 14, sp: 10 }), { jc: i === 0 ? 'center' : 'left' }), { fill: FOG, border: true, v: 'bottom' })).join('') + '</w:tr>';
-    const jobRow = (j, n) => {
-      const st = jobStatus91(j, t0);
-      const sm = smart926(j, t0), TONE = { teal: ['0E7C7B', 'E1F3F3'], amber: ['B54708', 'FFF0D3'], red: ['B42318', 'FDE4E1'], navy: [NAVY, 'E6EDF5'] }[sm.tone];   // v2.9.26: by stage and job type
-      void st;
-      const status = para((j.hold ? run(' ON HOLD ', { b: true, c: RED, shd: 'FDE4E1', sp: 6 }) + run('  ', {}) : '') + run(' ' + sm.lead + ' ', { b: true, c: TONE[0], shd: TONE[1], sp: 6 }) + sm.rest.map((x, i) => run(i ? ' · ' : '   ', { c: MUTE }) + run(x, { c: INK2 })).join(''));
-      const rmk = String(j.remarks || '').trim() ? para(run('REMARKS   ', { b: true, c: MUTE, sz: 14, sp: 10 }) + run(String(j.remarks).replace(/\s+/g, ' ').trim(), { c: INK2 }), { before: 40 }) : '';
-      const flags = flagsOf923(j).filter((f) => !/^T/.test(f[0])).map((f) => para(run('FLAG · ' + String(f[1]).toUpperCase(), { b: true, c: AMBER }) + run(' · ' + nice(f[2]) + (f[3] ? ' ' + day925(dxb(f[3])) : ''), { c: MUTE }), { before: 30 })).join('');
-      const iv = invDue925(j, t0), inv = iv ? para(run(iv.t, { b: true, c: iv.c }) + (iv.after ? run(iv.after, { c: MUTE }) : ''), { before: 30 }) : '';
-      const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : !j.pol && !j.pod ? '—' : (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—') + (j.fpod && canHaul928(j) ? ' → ' + portName91(j.fpod) : '');
-      return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' +
-        cell(COLS[0], para(run(String(n), { c: MUTE }), { jc: 'center' })) + cell(COLS[1], para(run(j.jobNo, { b: true })) + para(run(j.type || '—', { b: true, c: MUTE, sz: 14, sp: 10 }), { before: 20 })) +
-        cell(COLS[2], para(run(j.customer || '—'))) + cell(COLS[3], para(run(j.cargo || (j.mode === 'air' ? 'Air' : j.mode === 'courier' ? 'Courier' : '—'), { c: INK2 }))) +
-        cell(COLS[4], para(run(route, { c: INK2 })) + (String(j.vendor || '').trim() ? para(run(String(j.vendor).trim().toUpperCase(), { b: true, c: MUTE, sz: 14, sp: 6 }), { before: 20 }) : '')) +
-        cell(COLS[5], status + rmk + flags + inv) + '</w:tr>';
-    };
-    const table = (list) => '<w:tbl><w:tblPr><w:tblW w:w="' + W + '" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + HAIR + '"/><w:insideV w:val="nil"/></w:tblBorders>' +
-      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0420" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>' +
-      '<w:tblGrid>' + COLS.map((c) => '<w:gridCol w:w="' + c + '"/>').join('') + '</w:tblGrid>' + headRow + list.map((j, i) => jobRow(j, i + 1)).join('') + '</w:tbl>';
-    const day = t0.getDate() + ' ' + MON91[t0.getMonth()] + ' ' + t0.getFullYear();
-    const who = 'Customer Service · ' + nice(owner);
-    let body = para(run(D.jobs.length + (D.jobs.length === 1 ? ' active job' : ' active jobs'), { b: true, sz: 20 }) + run('   ·   ' + names.length + (names.length === 1 ? ' sales person' : ' sales persons') + '   ·   ' + who, { c: MUTE, sz: 18 }), { after: 60 });
-    names.forEach((k, gi) => {
-      const list = groups.get(k);
-      body += para(run(k ? nice(k) : 'No sales person', { b: true, c: NAVY, sz: 24 }) + run('   ' + list.length + (list.length === 1 ? ' job' : ' jobs'), { c: MUTE, sz: 17 }), { keep: true, before: gi ? 360 : 240, after: 100 }) + table(list);
-    });
-    const logo = await costLogo(), sz = logo ? XL.pngSize(logo) : null;
-    const files = docXml911({ W, title: 'ACTIVE JOBS', sub: day.toUpperCase() + ' · BY SALES PERSON', foot: 'ETHIX · Active jobs · ' + day + ' · ' + who, body, logo, sz, docTitle: 'ETHIX active jobs · ' + nice(owner) + ' · ' + day });
-    try {
-      const blob = XL.zip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      const name = 'ETHIX_Active_jobs_' + nice(owner).replace(/\s+/g, '-') + '_' + day.replace(/ /g, '-') + '.docx';
-      const url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
-      toast('Word file ready · ' + name);
-    } catch (e) { toast('The Word file could not be made: ' + e.message, { error: true }); }
   }
 
   // =================================================================================================================
@@ -11948,9 +11318,9 @@ const EWSD = (() => {
 
   // ---------- 2 · the global island: your jobs' flags and today's / overdue alerts ----------
   function gItems926() {
-    if (!canEdit()) return [];
+    if (!canEdit() && !isSales()) return [];   // v3.0.01: + sales, their own jobs
     const t0 = today0(), out = [];
-    scoped().filter((j) => j.active && !j.closed && canEditJob(j)).forEach((j) => {
+    scoped().filter((j) => j.active && !j.closed && (canEditJob(j) || (isSales() && j.sales === state.user))).forEach((j) => {
       alerts926(j, t0).filter((a) => a.d <= 1 || a.g928).forEach((a) => out.push({ j, t: a.t, m: a.sub, w: a.when, red: a.red, d: a.d, al: true }));
       flagItems926(j, t0).filter((x) => !x.snoozed && !/^T/.test(x.f[0])).forEach((x) => out.push({ j, t: x.f[1], s: sTag300(x.f), m: (x.f[7] === 'S' ? [] : [by923(x.f[2]).toUpperCase()]).concat([x.old ? Math.floor((Date.now() - x.f[3]) / DAYMS926) + ' DAYS' : at923(x.f[3])]).concat(x.d !== null ? ['DUE ' + (x.d < 0 ? when926(x.d) : when926(x.d)).toUpperCase()] : [], x.f[6] ? [forTxt926(x.f[6])] : []).join(' · '), red: x.red || x.old, d: x.d === null ? 99 : x.d, at: x.f[3] }));
     });
@@ -12501,32 +11871,6 @@ const EWSD = (() => {
     return { dn: c(D.dn).toUpperCase(), be: c(D.be).toUpperCase(), bl: c(o.bl).toUpperCase(), date: parseDate(T.date) || today0(), at: c(T.at), addr: String(T.addr || '').split('\n').map(c).filter(Boolean).join('\n'), veh: c(T.veh).toUpperCase(), drv: c(T.drv), tel: c(T.tel),
       boxes, boxTxt: Object.keys(cnt).map((s) => cnt[s] + ' × ' + s).join(' · ') || (j.type === 'SFIL' ? 'LCL' : ''), rows, sum: S, vol: dnVol927(j), pkg: S.q ? S.q + (S.u ? ' ' + S.u : '') : '', no: o.i + 1, of: D.trucks.length };
   }
-  async function dnPrint927(j, M) {   // the Word page, as a page of its own
-    const old = $('#dnp927'); if (old) old.remove();
-    const day = (d) => (d ? d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear() : ''), air = dnNoBox927(j), logo = await costLogo();
-    let src = ''; if (logo) { let b = ''; for (let i = 0; i < logo.length; i += 8192) b += String.fromCharCode.apply(null, logo.subarray(i, i + 8192)); src = 'data:image/png;base64,' + btoa(b); }
-    const k = (t) => '<th>' + esc(t) + '</th>', v = (t, x) => '<td' + (x || '') + '>' + esc(t || '') + '</td>', two = (a, b, c, d) => '<tr>' + k(a) + v(b) + k(c) + v(d) + '</tr>';
-    const route = (j.pol ? portName91(j.pol) : '—') + ' → ' + (j.pod ? portName91(j.pod) : '—');
-    const el = document.createElement('div'); el.id = 'dnp927'; el.className = 'dnp927'; el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<header>' + (src ? '<img alt="" src="' + src + '">' : '<b>ETHIX SHIPPING</b>') + '<div><h1>DELIVERY NOTE</h1><p>DEL-ADV NO. ' + esc(j.jobNo) + '</p></div></header>' +
-      '<table class="p-i"><colgroup><col style="width:17.1%"><col style="width:32.9%"><col style="width:17.1%"><col></colgroup>' + two('DEL-ADV NO.', j.jobNo, 'DATE', day(M.date)) + two('JOB NO.', j.jobNo, 'ETA', day(j.eta)) + two(air ? 'AWB NO.' : 'B/L NO.', M.bl, 'B/E DEC NO.', M.be) +
-        two(j.mode === 'courier' ? 'COURIER' : air ? 'AIRLINE' : 'LINE', j.vendor, 'DO NO.', M.dn) + two('POL → POD', route, air ? 'PACKAGES' : 'CONTAINERS', air ? M.pkg : M.boxTxt) + '<tr>' + k('CONSIGNEE') + v(j.customer, ' colspan="3"') + '</tr>' + (M.addr ? '<tr>' + k('ADDRESS') + '<td colspan="3">' + M.addr.split('\n').map(esc).join('<br>') + '</td></tr>' : '') + '</table>' +
-      '<h2>CARGO</h2><table class="p-c"><thead><tr>' + ['NO.', 'DESCRIPTION & MARKS', 'QTY', 'UNIT', 'WEIGHT (KGS)'].concat(M.vol ? ['VOLUME (CBM)'] : []).map((h) => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
-        M.rows.map((c, i) => '<tr><td>' + (i + 1) + '</td>' + v(c.d) + v(c.q) + v(c.u) + v(c.w) + (M.vol ? v(c.v) : '') + '</tr>').join('') + '</tbody><tfoot><tr><td colspan="2">TOTAL</td>' + v(M.sum.q) + v(M.sum.u) + v(M.sum.w) + (M.vol ? v(M.sum.v) : '') + '</tr></tfoot></table>' +
-      '<p class="p-a">We hereby acknowledge that we have received the above said cargo in good condition.</p>' +
-      '<div class="p-2"><table><tr><th class="h" colspan="2">DELIVERY DETAILS</th></tr><tr>' + k('DELIVERY AT') + v(M.at) + '</tr>' + M.boxes.map((b, i) => '<tr><th>CONTAINER' + (M.boxes.length > 1 ? ' ' + (i + 1) : '') + (b.s ? '<i>' + esc(b.s) + '</i>' : '') + '</th>' + v(b.n) + '</tr>').join('') + '</table>' +
-        '<table><tr><th class="h" colspan="2">RECEIVED BY</th></tr>' + [['VEHICLE NO.', M.veh], ['DRIVER NAME', M.drv], ['TEL. NO.', M.tel], ['DATE & TIME', '']].map((x) => '<tr>' + k(x[0]) + v(x[1]) + '</tr>').join('') + '<tr class="sg">' + k('SIGN & STAMP') + v('') + '</tr></table></div>' +
-      '<h2>NOTE</h2><div class="p-n"></div><div class="p-n"></div><div class="p-n"></div><footer><span>' + esc('ETHIX Shipping · Delivery note · ' + j.jobNo) + '</span><span>' + esc('Issued ' + day(today0()) + ' · ' + nice(state.user)) + '</span></footer>';
-    document.body.appendChild(el);
-    let pg = $('#dnpPage927'); if (!pg) { pg = document.createElement('style'); pg.id = 'dnpPage927'; document.head.appendChild(pg); }
-    pg.textContent = '@page { size: A4 portrait; margin: 12mm 15mm 12mm; }';
-    const im = $('img', el); if (im && im.decode) await im.decode().catch(() => {});
-    const title = document.title; document.title = 'ETHIX_Delivery_note_' + j.jobNo + (M.of > 1 ? '_truck_' + M.no : '');
-    document.body.classList.add('is-dnp927');
-    const end = () => { document.body.classList.remove('is-dnp927'); document.title = title; pg.textContent = ''; el.remove(); window.removeEventListener('afterprint', end); };
-    window.addEventListener('afterprint', end);
-    window.print();
-  }
   document.addEventListener('input', (e) => {
     const o = DN927.o, t = e.target; if (!o || !t.closest || !t.closest('#dn927')) return;
     const T = o.D.trucks[o.i], k = t.dataset.dn9F;
@@ -12542,7 +11886,7 @@ const EWSD = (() => {
     if (a === 'word' || a === 'print') {
       const j = findJob(o.no); if (!j) return;
       const M = dnModel927(o, j); dnKeep927();
-      if (a === 'word') { deliveryNote93(j, M); dnClose927(); } else dnPrint927(j, M);
+      if (a === 'word') { deliveryNote301(j, M); dnClose927(); } else dnPrint301(j, M);
       return;
     }
     if (a === 'truck') o.i = i;
@@ -13307,20 +12651,25 @@ const EWSD = (() => {
   function chips9282(pg) {
     const c = $('.crumbs', pg), r1 = c && $('.vh-idrow', c), r2 = $('.vh-r2', pg), acts = r2 && $('.vh-actions', r2); if (!r1 || !acts) return;
     const D = $('.delay-chip', pg), R = $('.ready-chip', pg), cust = r2.firstElementChild, isl = $('.fl9281 .isl926', c), pill = isl && $('.isl-pill', isl), pl = pill && $('.isl-pl', pill);
-    const cut = () => (pill && (pill.scrollWidth > pill.clientWidth + 1 || $$('*', pill).some((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'))) || c.scrollWidth > c.clientWidth + 1;
+    const cut = () => (pill && (pill.scrollWidth > pill.clientWidth + 1 || $$('*', pill).some((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'))) || c.scrollWidth > c.clientWidth + 1 || hit301(c, r1);
     const two = () => acts.offsetTop > cust.offsetTop + cust.offsetHeight - 4;
     // d, r: the row of DELAYED and of READY TO CLOSE · t: a tighter first row · a: a tighter second row (2: tighter still) · s: the flag without the port's name (2: without the date; the open box has both) · l: the flag on a line of its own
-    const put = ([d, r, t, a, s, l]) => { c.classList.toggle('is-tight9282', !!t); c.classList.toggle('is-two93', !!l); r2.classList.toggle('is-tight93', !!a); r2.classList.toggle('is-xt93', a === 2); if (isl) { isl.classList.toggle('is-short93', !!s); isl.classList.toggle('is-min93', s === 2); } if (D) { if (d === 1) r1.appendChild(D); else r2.insertBefore(D, acts); } if (R) { if (r === 1) r1.appendChild(R); else r2.insertBefore(R, D && d === 2 ? D : acts); } };
+    const put = ([d, r, t, a, s, l]) => { c.classList.toggle('is-tight9282', !!t); c.classList.toggle('is-two93', !!l); c.classList.toggle('is-wrap301', l === 2); r2.classList.toggle('is-tight93', !!a); r2.classList.toggle('is-xt93', a === 2); if (isl) { isl.classList.toggle('is-short93', !!s); isl.classList.toggle('is-min93', s === 2); } if (D) { if (d === 1) r1.appendChild(D); else r2.insertBefore(D, acts); } if (R) { if (r === 1) r1.appendChild(R); else r2.insertBefore(R, D && d === 2 ? D : acts); } };
     let best = null;
     const T = [[1, 2], [1, 2, 1], [2, 2, 1], [2, 1, 1], [1, 1, 1]];
     for (const s of [0, 1, 2]) for (const w of [1, 2]) T.push([2, 2, 1, w, s], [2, 1, 1, w, s], [1, 2, 1, w, s], [1, 1, 1, w, s]);
-    for (const w of [1, 2]) T.push([1, 2, 0, w, 0, 1], [2, 2, 0, w, 0, 1]); T.push([1, 2, 0, 0, 0, 1]);
+    for (const w of [1, 2]) T.push([1, 2, 0, w, 0, 1], [2, 2, 0, w, 0, 1]); T.push([1, 2, 0, 0, 0, 1]); for (const w of [1, 2]) T.push([1, 2, 1, w, 0, 1], [2, 2, 1, w, 0, 1]); T.push([2, 2, 1, 1, 0, 2], [2, 2, 1, 2, 0, 2], [1, 2, 1, 1, 0, 2], [1, 2, 1, 2, 0, 2]);
     for (const a of T) {
       if (best && ((a[0] === 2 && !D) || (a[1] === 1 && !R) || (a[4] && !pill) || (a[4] === 1 && !pl))) continue;
-      put(a); const bad = (cut() ? 4 : 0) + (two() ? 2 : 0) + (a[5] ? 1 : 0);
+      put(a); const bad = (cut() ? 9 : 0) + (two() ? 2 : 0) + (a[5] || 0);
       if (!best || bad < best.bad) best = { a, bad }; if (!bad) return;
     }
     put(best.a);
+  }
+  function hit301(c, r1) {   // v3.0.01: nothing in the row stands on the flag or the stage, and the stage keeps its one line
+    const B = (e) => e.getBoundingClientRect(), bk = $('.back-btn', c), fl = $('.fl9281', c), f = fl && fl.firstElementChild, st = $('.status-pill', c), L = [...r1.children].filter((e) => e.offsetParent).concat(f ? [f] : [], st ? [st] : []).map(B).filter((b) => b.width);
+    if (bk && B(bk).width && B(bk).bottom <= B(r1).top + 1) return true;   // the back button never stands alone
+    return L.some((a, i) => L.some((b, k) => k > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)) || (L.length && Math.max(...L.map((b) => b.right)) > B(c).right + 1);
   }
   function clock93(h) {   // a narrow port: the clock takes two short lines before it touches the crane
     [['.vh-pol', '.crane-o'], ['.vh-pod', '.crane-d']].forEach(([p, q]) => {
@@ -13713,14 +13062,15 @@ const EWSD = (() => {
   }
   function fresh300(after) { const n = state.notif || {}, s = Math.max(n.seen || 0, after || 0); return rows300(n.items || []).filter((r) => r.t > s); }
   function head300(r) {   // customer · route — from the job, a closed job's own words, or the enquiry
-    if (/^EQ-/.test(r.job)) { const e = (state.enquiries || []).find((x) => x.id === r.job); return { c: e ? e.customer : 'Enquiry ' + r.job, r: e ? portsTxt300(e.pol, e.pod) : '' }; }
+    if (/^EQ-/.test(r.job)) { const e = (state.enquiries || []).find((x) => x.id === r.job); return { c: e ? e.customer : 'Enquiry ' + r.job, r: e ? portsTxt300(e.pol, e.pod) : '', n: e && /\d/.test(e.cargo || '') ? box301(e.cargo) : '' }; }
     const j = findJob(r.job), w = r.list.map((x) => x.who).find(Boolean) || [];
-    if (j) return { c: j.customer || w[0] || 'Job ' + r.job, r: j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : portsTxt300(j.pol, j.pod) };
+    if (j) return { c: j.customer || w[0] || 'Job ' + r.job, r: j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : portsTxt300(j.pol, j.pod), n: cont301(j) };
     return { c: w[0] || 'Job ' + r.job, r: portsTxt300(w[1], w[2]) };
   }
   const costSay300 = (r) => r.jobs.length + (r.jobs.length === 1 ? ' COSTING DONE' : ' COSTINGS DONE');
   function costWho300(r) {
-    const N = [...new Set(r.jobs.map((n) => { const j = findJob(n); return j && j.customer ? j.customer : n; }))];
+    const M = new Map(); r.jobs.forEach((n) => { const j = findJob(n), k = j && j.customer ? j.customer : n, v = M.get(k) || [0, 0]; if (j) { v[0] += j.c20 || 0; v[1] += j.c40 || 0; } M.set(k, v); });   // v3.0.01: with the containers of the day
+    const N = [...M].map(([k, v]) => [k, v[0] ? v[0] + ' × 20\'' : '', v[1] ? (v[0] ? '+ ' : '') + v[1] + ' × 40\'' : ''].filter(Boolean).map((x, i) => (i ? x.replace(/ /g, ' ') : x)).join(' '));
     return N.slice(0, 3).join(' · ') + (N.length > 3 ? ' · and ' + (N.length - 3) + ' more' : '');
   }
   function row300(r, seen) {
@@ -13728,7 +13078,7 @@ const EWSD = (() => {
     if (r.cost) return '<li><button type="button" class="' + cls + '" data-href="#/costing">' + ic({ ic: 'costing', tone: 'teal' }) + '<span class="nt-body"><span class="nt-h300"><b>' + costSay300(r) + '</b></span><span class="nt-text">' + esc(costWho300(r)) + '</span></span>' + time + '</button></li>';
     const H = head300(r), S = r.list.map(say300), line = (s) => (s.by ? '<b>' + esc(s.by) + '</b> ' : '') + esc(s.t);
     return '<li><button type="button" class="' + cls + '" ' + (/^EQ-/.test(r.job) ? 'data-enq' : 'data-job') + '="' + esc(r.job) + '">' + ic(S[0]) +
-      '<span class="nt-body"><span class="nt-h300"><b>' + esc(H.c) + '</b>' + (H.r ? '<span>' + esc(H.r) + '</span>' : '') + '<i>' + esc(r.job) + '</i></span>' +
+      '<span class="nt-body"><span class="nt-h300"><b>' + esc(H.c) + '</b>' + (H.r ? '<span>' + esc(H.r) + '</span>' : '') + (H.n ? '<em class="nt-n301">' + esc(H.n) + '</em>' : '') + '<i>' + esc(r.job) + '</i></span>' +
         '<span class="nt-now300">' + line(S[0]) + '</span>' +
         (S.length > 1 ? '<span class="nt-old300">' + S.slice(1).map((s, i) => '<span><em>' + esc(hm(r.list[i + 1].t)) + '</em><span>' + line(s) + '</span></span>').join('') + '</span>' : '') + '</span>' + time + '</button></li>';
   }
@@ -13750,11 +13100,12 @@ const EWSD = (() => {
     const j = x.j, f = x.f, n = newest300(f), mine = f.sold && f.sold[1] === state.user ? f.sold : null, busy = state.followBusy.has(keyOf(j)), sale = n && n[3] === 'S';
     const rm = n && n[2] ? n[2] : ((lr) => (lr ? lr.text : ''))(lastRemark(f));
     const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : portsTxt300(j.pol, j.pod);
-    return '<li class="sr300' + (pend ? ' is-pend' : '') + (mine ? ' is-mine' : '') + '"><button type="button" class="sr-main300" data-job="' + esc(j.jobNo) + '"><span class="sr-c300">' + changedDot(j) + esc(j.customer || '—') + '</span>' +
+    const fb = flagBtn924(j);   // v3.0.01
+    return '<li class="sr300' + (fb ? ' has-fl301' : '') + (pend ? ' is-pend' : '') + (mine ? ' is-mine' : '') + '"><button type="button" class="sr-main300" data-job="' + esc(j.jobNo) + '"><span class="sr-c300">' + changedDot(j) + esc(j.customer || '—') + '</span>' +
         '<span class="sr-r300">' + esc(route || 'Route not entered') + '</span><span class="sr-n300">' + esc(j.jobNo) + ' · ' + esc(j.type) + '</span></button>' +
       '<span class="sr-cs300"><i>CUSTOMER SERVICE</i><b>' + esc(j.cs ? nice(j.cs) : 'Not assigned') + '</b></span>' +
       '<span class="sr-last300"><i>LAST FOLLOW-UP</i>' + (n ? '<b>' + (sale ? '<span class="st300">SALES · ' + (n[1] === state.user ? 'YOU' : esc(String(n[1]).toUpperCase())) + '</span>' : esc(nice(n[1])) + ' · ') + '<time>' + esc(when300(n[0], t0)) + '</time></b>' : '<b class="is-none">Not followed up yet</b>') + (rm ? '<span class="sr-rm300">“' + esc(rm) + '”</span>' : '') + '</span>' +
-      '<span class="sr-act300">' + (pend ? '<button type="button" class="btn-brutal sr-mark300" data-mark300="' + esc(j.jobNo) + '"' + (busy ? ' disabled' : '') + '>' + icon('done300', 15) + '<span>MARK FOLLOW-UP</span></button>'
+      '<span class="sr-act300">' + fb + (pend ? '<button type="button" class="btn-brutal sr-mark300" data-mark300="' + esc(j.jobNo) + '"' + (busy ? ' disabled' : '') + '>' + icon('done300', 15) + '<span>MARK FOLLOW-UP</span></button>'
         : mine ? '<button type="button" class="btn-ghost sr-undo300" data-undo300="' + esc(j.jobNo) + '"' + (busy ? ' disabled' : '') + '>Undo</button>'
         : '<span class="sr-ok300">' + icon('done300', 14) + '</span>') + '</span></li>';
   }
@@ -13852,8 +13203,448 @@ const EWSD = (() => {
     ['b', 's'].forEach((k) => { const e = document.getElementById('ctV' + k); if (e) { e.hidden = !vatAny300(L, k); e.textContent = '+ VAT ' + money(vatSum300(L, k)); } });
   }
 
+  // =================================================================================================================
+  // v3.0.01 (Amal, 25 Dec 2026 — Chambikko) — FINAL POLISHING, part 2: THE FIVE PAPERS (locked: docs/v300/papers) + his list of the same day
+  // Fonts and finished backgrounds are in assets/papers: fetched at the first download only, then kept. A missing file = a clear message.
+  // 1 QUOTATION (PDF, written here by hand)  2 DELIVERY NOTE (Word, and Print with the same picture)  3 COST SHEET (Excel, one sheet, live
+  //   formulas)  4 ACTIVE JOBS and 5 HAND-OVER (Word, one function)
+  // =================================================================================================================
+  const PAP301 = new Map();
+  function pap301(name, kind) {   // one file of assets/papers: kept once loaded, asked for again after a failure
+    if (!PAP301.has(name)) {
+      const p = fetch('assets/papers/' + name + '?v=3001').then((r) => { if (!r.ok) throw new Error('missing'); return kind === 'json' ? r.json() : r.arrayBuffer().then((b) => new Uint8Array(b)); })
+        .catch(() => { PAP301.delete(name); throw new Error('the file ' + name + ' did not load. Check the internet and try again. If it stays, the folder assets/papers is not on the site yet'); });
+      PAP301.set(name, p);
+    }
+    return PAP301.get(name);
+  }
+  function save301(blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+  }
+  // what the paper fonts can write: the plain apostrophe, no arrows, letters outside Latin without their marks
+  const PLAIN301 = { 'ş': 's', 'Ş': 'S', 'ğ': 'g', 'Ğ': 'G', 'İ': 'I', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ő': 'o', 'Ő': 'O', 'ű': 'u', 'Ű': 'U' };
+  const ink301 = (s) => String(s === undefined || s === null ? '' : s).replace(/[′‵]/g, "'").replace(/″/g, '"').replace(/\s*→\s*/g, ' to ').replace(/[\u00A0\u2009\u202F\t]/g, ' ')
+    .replace(/[^\u0000-\u00FF–—‘’‚“”„•…‹›€™−ŒœˆÿŸı˜]/g, (c) => PLAIN301[c] || c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  const day301 = (d) => (d ? d.getDate() + ' ' + MON91[d.getMonth()] + ' ' + d.getFullYear() : ''), dm301 = (d) => d.getDate() + ' ' + MON91[d.getMonth()];
+  const box301 = (s) => ink301(s).replace(/(\d)\s*[×x]\s*(\d)/g, '$1 × $2');
+  const b64301 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+
+  // ---------- 1 · QUOTATION ----------
+  async function flate301(u) {   // smaller where the browser can (all of today's can), as it is otherwise
+    if (typeof CompressionStream === 'undefined') return { d: u, f: '' };
+    try { const s = new Blob([u]).stream().pipeThrough(new CompressionStream('deflate')); return { d: new Uint8Array(await new Response(s).arrayBuffer()), f: ' /Filter /FlateDecode' }; } catch (e) { return { d: u, f: '' }; }
+  }
+  async function quotePdf301(Q) {   // the page is 794 × 1123 px as in the design; every number below is a px of it
+    const A = await pap301('quotation.json', 'json'), KEYS = Object.keys(A.fonts), files = await Promise.all(KEYS.map((k) => pap301(A.fonts[k].file)));
+    const n3 = (v) => String(Math.round(v * 1000) / 1000), rgb = (h) => [0, 2, 4].map((i) => n3(parseInt(h.slice(i, i + 2), 16) / 255)).join(' '), used = {}; KEYS.forEach((k) => { used[k] = new Map(); });
+    const INK = '0E2032', LAB = '5F727F', MU = '566975', FOOT = '6B7D8A';
+    const glyph = (f, c, tn) => (tn && A.fonts[f].t[c]) || A.fonts[f].w[c] || A.fonts[f].w['?'];
+    const width = (s, z, f, o) => { o = o || {}; const T = Array.from(ink301(s)), F = A.fonts[f]; return T.reduce((a, c, i) => a + glyph(f, c, o.tn)[1] + (i < T.length - 1 && !(o.tn && F.t[c] && F.t[T[i + 1]]) ? F.k[c + T[i + 1]] || 0 : 0) + (o.ls || 0) * 1000, 0) / 1000 * z; };
+    let ops = [];
+    const text = (s, x, y, z, f, c, o) => {   // x = left edge, or the right edge with o.r; ls = letter spacing in em; tn = figures of equal width
+      o = o || {}; const T = Array.from(ink301(s)), F = A.fonts[f]; if (!T.length) return 0; const w = width(s, z, f, o); let t = '', run = '';
+      T.forEach((ch, i) => { const g = glyph(f, ch, o.tn); used[f].set(g[0], [ch, g[1]]); run += g[0].toString(16).padStart(4, '0');
+        const k = i < T.length - 1 ? (!(o.tn && F.t[ch] && F.t[T[i + 1]]) ? F.k[ch + T[i + 1]] || 0 : 0) + (o.ls || 0) * 1000 : 0; if (k) { t += '<' + run + '>' + n3(-k); run = ''; } });
+      if (run) t += '<' + run + '>';
+      ops.push('BT /' + f + ' ' + n3(z) + ' Tf ' + rgb(c) + ' rg 1 0 0 -1 ' + n3(o.r ? x - w : x) + ' ' + n3(y) + ' Tm [' + t + '] TJ ET'); return w;
+    };
+    // long texts: the same size when they fit, then smaller, then two lines — never cut
+    const wrap = (s, z, f, w) => { const out = []; let cur = ''; ink301(s).split(/\s+/).filter(Boolean).forEach((x) => { const t = cur ? cur + ' ' + x : x; if (cur && width(t, z, f) > w) { out.push(cur); cur = x; } else cur = t; }); out.push(cur); return out; };
+    const fit = (s, z, f, w, lines, low) => { for (let k = z; k >= low - 0.01; k -= 0.2) { const L = wrap(s, k, f, w); if (L.length <= lines && L.every((x) => width(x, k, f) <= w)) return { z: k, L }; } return lines < 2 ? fit(s, z * 0.82, f, w, 2, 4) : { z: low, L: wrap(s, low, f, w) }; };
+    const num = (s, x, y, z, f, c, room) => { const w = width(s, z, f, { tn: 1 }); text(s, x, y, w > room ? z * room / w : z, f, c, { r: 1, tn: 1 }); };
+    const info = Q.info, PER = 28, N = Math.max(1, Math.ceil(Q.rows.length / PER)), pages = [];
+    const fx = Q.fxs.length ? 'USD charges in AED at ' + Q.fxs.map((x) => String(Math.round(x * 10000) / 10000)).join(' / ') : '', inc = Q.rows.some((r) => r.incl) ? 'Included charges are part of the total' : '', mid = [fx, inc].filter(Boolean).join(' · ');
+    for (let p = 0; p < N; p++) {
+      ops = [];
+      const w1 = text('QUOTATION', 56, 136, 29, 'h', INK, { ls: -0.008 }), w2 = text(info.job, 56 + w1 + 13, 136, 29, 'h', '2A83A0', { ls: -0.028, tn: 1 }); text(Q.dayT, 56 + w1 + 13 + w2 + 16, 136, 11.4, 'm', '5D707E');
+      const cu = fit(info.customer || '—', 13.6, 's', 476, 2, 9); cu.L.forEach((t, i) => text(t, 56, 167 + i * cu.z * 1.36, cu.z, 's', INK));
+      const bx = boxesOf(Q.j) || info.cargo === 'LCL', facts = [['Port of loading', Q.pol || '—', 56, 146], ['Port of discharge', Q.pod || '—', 214, 150], ['Service', Q.j.type + ' · ' + Q.j.typeName, 376, 184], [bx ? 'Containers' : 'Cargo', bx ? box301(info.cargo) : nice(info.cargo) || '—', 572, 166]];
+      facts.forEach(([k, v, x, w]) => { text(k, x, 214, 9.8, 'm', LAB); const F = fit(v, 11.8, 's', w - 4, 2, 7); F.L.forEach((t, i) => text(t, x, 232 + i * F.z * 1.36, F.z, 's', INK)); });
+      [['Charge', 56], ['Basis', 376], ['Qty', 540, 1], ['Rate', 662, 1], ['AED', 738, 1]].forEach(([t, x, r]) => text(t, x, 302, 9.8, 'm', LAB, { r }));
+      Q.rows.slice(p * PER, (p + 1) * PER).forEach((r, i) => {
+        const y = 329 + i * 23; ops.push(rgb('E2EAEE') + ' rg 56 ' + (312 + i * 23) + ' 682 1 re f');
+        const F = fit(r.charge, 11, 'r', 310, 1, 9); F.L.forEach((t, k) => text(t, 56, F.L.length > 1 ? y - F.z * 0.5 + k * F.z * 1.08 : y, F.z, 'r', INK));
+        if (r.incl) { text('Included', 738, y, 11, 'r', MU, { r: 1 }); return; }
+        text(r.basis, 376, y, 11, 'r', MU); num(String(Math.round(r.qty * 1000) / 1000), 540, y, 11, 'r', INK, 44); text(r.cur, 572, y, 11, 'r', '73858F'); num(money(r.rate), 662, y, 11, 'r', INK, 62); num(money(r.aed), 738, y, 11, 'b', INK, 71.5);
+      });
+      if (p === N - 1) { const t = 'AED ' + money(Q.total), w = width(t, 31, 'h', { ls: -0.032 }), z = w > 318 ? 31 * 318 / w : 31; text('Total', 376, 1036, 12, 's', '42535F'); text(t, 738, 1038 - (31 - z) * 0.35, z, 'h', INK, { r: 1, ls: -0.032 }); }
+      const a = 'Prepared by ', b = nice(state.user), c = ', ETHIX Shipping', pg = 'Page ' + (p + 1) + ' of ' + N, wa = width(a, 9.6, 'r'), wb = width(b, 9.6, 'b'), wc = width(c, 9.6, 'r'), wp = width(pg, 9.6, 'r'), wm = width(mid, 9.6, 'r');
+      text(a, 56, 1090, 9.6, 'r', FOOT); text(b, 56 + wa, 1090, 9.6, 'b', INK); text(c, 56 + wa + wb, 1090, 9.6, 'r', FOOT); text(pg, 738, 1090, 9.6, 'r', FOOT, { r: 1 });
+      if (mid) text(mid, 56 + wa + wb + wc + (682 - wa - wb - wc - wp - wm) / 2, 1090, 9.6, 'r', FOOT);
+      pages.push(ops.join('\n'));
+    }
+    // the file
+    const enc = new TextEncoder(), objs = [], add = (v) => { objs.push(typeof v === 'string' ? enc.encode(v) : v); return objs.length; };
+    const stream = (dict, d) => { const h = enc.encode('<< ' + dict + ' /Length ' + d.length + ' >>\nstream\n'), t = enc.encode('\nendstream'), u = new Uint8Array(h.length + d.length + t.length); u.set(h, 0); u.set(d, h.length); u.set(t, h.length + d.length); return u; };
+    const cat = add(''), pgs = add(''), NAME = { r: 'Manrope-Medium', m: 'Manrope-SemiBold', s: 'Manrope-SemiBoldPlus', b: 'Manrope-Bold', h: 'Archivo-Expanded' }, FO = {};
+    for (let i = 0; i < KEYS.length; i++) {
+      const k = KEYS[i], F = A.fonts[k], z = await flate301(files[i]), G = [...used[k].entries()].sort((x, y) => x[0] - y[0]), hex = (v, n) => v.toString(16).toUpperCase().padStart(n, '0'), uni = (ch) => Array.from({ length: ch.length }, (_, q) => hex(ch.charCodeAt(q), 4)).join('');
+      const ff = add(stream('/Length1 ' + files[i].length + z.f, z.d));
+      const de = add('<< /Type /FontDescriptor /FontName /' + NAME[k] + ' /Flags 4 /FontBBox [' + F.box.join(' ') + '] /ItalicAngle 0 /Ascent ' + F.asc + ' /Descent ' + F.desc + ' /CapHeight ' + F.cap + ' /StemV 90 /FontFile2 ' + ff + ' 0 R >>');
+      const ci = add('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /' + NAME[k] + ' /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ' + de + ' 0 R /DW 600 /W [' + G.map(([g, v]) => g + ' [' + v[1] + ']').join(' ') + '] /CIDToGIDMap /Identity >>');
+      let cm = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n';
+      for (let q = 0; q < G.length; q += 100) { const L = G.slice(q, q + 100); cm += L.length + ' beginbfchar\n' + L.map(([g, v]) => '<' + hex(g, 4) + '> <' + uni(v[0]) + '>').join('\n') + '\nendbfchar\n'; }
+      const tu = add(stream('', enc.encode(cm + 'endcmap CMapName currentdict /CMap defineresource pop end end')));
+      FO[k] = add('<< /Type /Font /Subtype /Type0 /BaseFont /' + NAME[k] + ' /Encoding /Identity-H /DescendantFonts [' + ci + ' 0 R] /ToUnicode ' + tu + ' 0 R >>');
+    }
+    const FL = ' /Filter /FlateDecode', L = A.logo, IM = ' /Type /XObject /Subtype /Image /Width ' + L.w + ' /Height ' + L.h + ' /BitsPerComponent 8', sm = add(stream(IM + ' /ColorSpace /DeviceGray' + FL, b64301(L.a))), im = add(stream(IM + ' /ColorSpace /DeviceRGB /SMask ' + sm + ' 0 R' + FL, b64301(L.rgb)));
+    const ar = add(stream('/Type /XObject /Subtype /Form /BBox [-600 -600 600 600]', enc.encode(A.bg.arrow))), wg = add(A.bg.wg), wt = add(A.bg.wt), ls = add(A.bg.line), M = '0.75 0 0 -0.75 0 841.89';
+    const ln = add('<< /Type /Pattern /PatternType 2 /Shading ' + ls + ' 0 R /Matrix [' + M + '] >>');
+    const res = add('<< /Font << ' + KEYS.map((k) => '/' + k + ' ' + FO[k] + ' 0 R').join(' ') + ' >> /XObject << /Ar ' + ar + ' 0 R /Lg ' + im + ' 0 R >> /Shading << /wg ' + wg + ' 0 R /wt ' + wt + ' 0 R >> /Pattern << /Ln ' + ln + ' 0 R >> >>');
+    const open = add(stream('', enc.encode('q ' + M + ' cm'))), bg = add(stream(FL.trim(), b64301(A.bg.ops))), lg = add(stream('', enc.encode('q 165.15 0 0 -36 56 82 cm /Lg Do Q'))), kids = [];
+    for (const s of pages) { const z = await flate301(enc.encode(s + '\nQ')); const c = add(stream(z.f.trim(), z.d)); kids.push(add('<< /Type /Page /Parent ' + pgs + ' 0 R /MediaBox [0 0 595.28 841.89] /Resources ' + res + ' 0 R /Contents [' + [open, bg, lg, c].map((x) => x + ' 0 R').join(' ') + '] >>')); }
+    objs[cat - 1] = enc.encode('<< /Type /Catalog /Pages ' + pgs + ' 0 R /Lang (en-GB) /ViewerPreferences << /DisplayDocTitle true >> >>'); objs[pgs - 1] = enc.encode('<< /Type /Pages /Kids [' + kids.map((k) => k + ' 0 R').join(' ') + '] /Count ' + N + ' >>');
+    const u16 = (s) => '<FEFF' + Array.from({ length: s.length }, (_, q) => s.charCodeAt(q).toString(16).padStart(4, '0')).join('') + '>', inf = add('<< /Title ' + u16('Quotation ' + info.job) + ' /Author ' + u16(nice(state.user) + ', ETHIX Shipping') + ' /Producer (ETHIX) >>');
+    const parts = [new Uint8Array([37, 80, 68, 70, 45, 49, 46, 53, 10, 37, 226, 227, 207, 211, 10])], offs = []; let pos = parts[0].length;
+    objs.forEach((o, i) => { offs.push(pos); const h = enc.encode((i + 1) + ' 0 obj\n'), t = enc.encode('\nendobj\n'); parts.push(h, o, t); pos += h.length + o.length + t.length; });
+    parts.push(enc.encode('xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root ' + cat + ' 0 R /Info ' + inf + ' 0 R >>\nstartxref\n' + pos + '\n%%EOF\n'));
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+
+  // ---------- the Word parts both papers use ----------
+  const WNS301 = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const XH301 = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', tw301 = (px) => Math.round(px * 15), wx301 = (t) => XL.X(ink301(t));
+  const RELT301 = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  const rels301 = (L) => XH301 + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + L.map(([i, t, g]) => '<Relationship Id="' + i + '" Type="' + (/^http/.test(t) ? t : RELT301 + t) + '" Target="' + g + '"/>').join('') + '</Relationships>';
+  const pic301 = (rid, n, name, descr, cx, cy) => '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + n + '" name="' + name + '" descr="' + descr + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>';
+  const inline301 = (rid, n, w, h, name) => { const cx = Math.round(w * 9525), cy = Math.round(h * 9525); return '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + n + '" name="' + name + '" descr="' + name + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' + pic301(rid, n, name, name, cx, cy) + '</wp:inline></w:drawing>'; };
+  const paper301 = (rid, n, cx, cy, descr) => '<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + n + '" name="ETHIX paper" descr="' + descr + '"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' + pic301(rid, n, 'ethix_paper.png', descr, cx, cy) + '</wp:anchor></w:drawing></w:r>';
+  const TNORM301 = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>';
+  const WFONTS301 = ['EthixText-Regular.ttf', 'EthixText-Bold.ttf', 'EthixDisplay-Regular.ttf'];
+  async function docx301(o) {   // o: { doc, styles, foot, heads: [[xml, rels]], docRels, media: [[name, bytes]], title }
+    const F = await Promise.all(WFONTS301.map((n) => pap301(n))), files = [], put = (name, data) => files.push({ name, data }), now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const ids = F.map(() => { const r = crypto.getRandomValues(new Uint8Array(16)); r[6] = (r[6] & 15) | 64; r[8] = (r[8] & 63) | 128; const h = Array.from(r, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase(); return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-'); });
+    const ob = (u, g) => { const d = u.slice(), h = g.replace(/-/g, ''), k = Array.from({ length: 16 }, (_, i) => parseInt(h.slice(30 - i * 2, 32 - i * 2), 16)); for (let i = 0; i < 32; i++) d[i] ^= k[i % 16]; return d; };   // the way Word wants an embedded font
+    const heads = o.heads || [], WM = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+    put('[Content_Types].xml', XH301 + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/>' +
+      [['document', 'document.main'], ['styles', 'styles'], ['settings', 'settings'], ['fontTable', 'fontTable'], ['footer1', 'footer']].concat(heads.map((_, i) => ['header' + (i + 1), 'header'])).map(([n, t]) => '<Override PartName="/word/' + n + '.xml" ContentType="' + WM + t + '+xml"/>').join('') + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
+    put('_rels/.rels', rels301([['rId1', 'officeDocument', 'word/document.xml'], ['rId2', 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', 'docProps/core.xml']]));
+    put('docProps/core.xml', XH301 + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + wx301(o.title) + '</dc:title><dc:creator>' + wx301(nice(state.user)) + ', ETHIX Shipping</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created></cp:coreProperties>');
+    put('word/document.xml', o.doc); put('word/styles.xml', o.styles); put('word/footer1.xml', o.foot);
+    put('word/settings.xml', XH301 + '<w:settings ' + WNS301 + '><w:zoom w:percent="100"/><w:embedTrueTypeFonts/><w:hideSpellingErrors/><w:hideGrammaticalErrors/><w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>');
+    const one = (name, alt, emb) => '<w:font w:name="' + name + '"><w:altName w:val="' + alt + '"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/>' + emb.map(([t, i]) => '<w:' + t + ' r:id="rId' + (i + 1) + '" w:fontKey="{' + ids[i] + '}"/>').join('') + '</w:font>';
+    put('word/fontTable.xml', XH301 + '<w:fonts ' + WNS301 + '>' + one('Ethix Text', 'Segoe UI', [['embedRegular', 0], ['embedBold', 1]]) + one('Ethix Display', 'Arial', [['embedRegular', 2]]) + '</w:fonts>');
+    put('word/_rels/fontTable.xml.rels', rels301(F.map((_, i) => ['rId' + (i + 1), 'font', 'fonts/font' + (i + 1) + '.odttf']))); F.forEach((f, i) => put('word/fonts/font' + (i + 1) + '.odttf', ob(f, ids[i])));
+    heads.forEach(([x, r], i) => { put('word/header' + (i + 1) + '.xml', x); put('word/_rels/header' + (i + 1) + '.xml.rels', rels301(r)); });
+    put('word/_rels/document.xml.rels', rels301([['rId2', 'footer', 'footer1.xml'], ['rId3', 'styles', 'styles.xml'], ['rId4', 'settings', 'settings.xml'], ['rId5', 'fontTable', 'fontTable.xml']].concat(o.docRels || [])));
+    o.media.forEach(([n, d]) => put('word/media/' + n, d));
+    return XL.zip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  }
+
+  // ---------- 2 · DELIVERY NOTE ----------
+  const measure301 = { c: null }, mw301 = (t, px, b) => { const c = measure301.c || (measure301.c = document.createElement('canvas').getContext('2d')); c.font = (b ? '700 ' : '400 ') + px + 'px "Ethix Text", "Segoe UI", Arial'; return c.measureText(ink301(t)).width; };
+  const linesOf301 = (t, px, b, w) => { let n = 1, cur = ''; ink301(t).split(' ').forEach((x) => { const y = cur ? cur + ' ' + x : x; if (cur && mw301(y, px, b) > w) { n++; cur = x; } else cur = y; while (mw301(cur, px, b) > w && cur.length > 1) { n++; let k = cur.length - 1; while (k > 1 && mw301(cur.slice(0, k), px, b) > w) k--; cur = cur.slice(k); } }); return n; };
+  async function faces301() {   // the paper's fonts on this page: for the print and for measuring
+    if (faces301.p) return faces301.p;
+    const p = Promise.all(WFONTS301.map((n) => pap301(n))).then((F) => Promise.all([['Ethix Text', '400'], ['Ethix Text', '700'], ['Ethix Display', '400']].map(([n, w], i) => new FontFace(n, F[i].slice().buffer, { weight: w }).load().then((f) => document.fonts.add(f)))));
+    faces301.p = p; p.catch(() => { faces301.p = null; }); return p;
+  }
+  // everything both the Word file and the print need: the fields, the heights, what gives way when it is full
+  function dnPaper301(j, M) {
+    const air = dnNoBox927(j), box = air ? nice(M.pkg) && M.pkg : box301(M.boxTxt).replace(/ · /g, ' + ');
+    const left = [['Date', day301(M.date || today0())], ['Consignee', j.customer || ''], [air ? 'AWB no.' : 'B/L no.', M.bl], ['DO no.', M.dn], ['B/E dec no.', M.be], ['ETA', day301(j.eta)], [j.mode === 'courier' ? 'Courier' : air ? 'Airline' : 'Line', j.vendor || ''], ['Port of loading', j.pol ? portName91(j.pol) : ''], ['Port of discharge', j.pod ? portName91(j.pod) : ''], [air ? 'Packages' : 'Containers', box]];
+    const addr = (M.addr ? M.addr.split('\n') : []).filter(Boolean), W = 172;
+    const L = left.map(([k, v]) => ({ k, v: v || '', n: v ? linesOf301(v, 9.5 * 4 / 3, true, W) : 1 })), A = addr.map((t) => ({ t, n: linesOf301(t, 8 * 4 / 3, false, W) }));
+    const high = (g) => L.reduce((a, f) => a + g + (f.n - 1) * 17, 0) + A.reduce((a, x) => a + x.n * 14.8, 0) + (A.length ? 4 : 0);
+    let step = 45; while (step > 33 && high(step) > 596) step -= 1;            // a long address: the fields move closer, the note lines stay
+    const note = Math.max(1, 604 - high(step)), lines = Math.max(3, 8 - Math.max(0, Math.ceil((high(step) - 603) / 34)));
+    const cols = M.vol ? [22, 0, 38, 76, 68, 78] : [22, 0, 40, 78, 74]; cols[1] = 454 - cols.reduce((a, b) => a + b, 0);
+    const rows = M.rows.length < 5 ? M.rows.concat(Array.from({ length: 5 - M.rows.length }, () => ({ d: '', q: '', u: '', w: '', v: '' }))) : M.rows;
+    const boxes = air ? [] : M.boxes, bl = boxes.length ? Math.ceil(boxes.length / 2) : 0, dl = rows.map((r) => (r.d ? linesOf301(r.d, 8.5 * 4 / 3, false, cols[1] - 6) : 1));
+    // the block "cargo + containers" may push the lines below by 52 px, then the rows get lower
+    let rh = 30; const rowH = (i) => Math.max(rh, dl[i] * 13.4 + (dl[i] > 1 ? 6 : 0)), over = () => rows.reduce((a, _, i) => a + rowH(i), 0) - 150 + (bl > 1 ? (bl - 1) * 46 : 0) - 84; while (rh > 17 && over() > 52) rh -= 1;
+    return { left: L, addr: A, step, note, lines, cols, rows, rh, rowH, boxes, gap: Math.max(14, -over()), at: M.at, atN: M.at ? linesOf301(M.at, 14.5 * 4 / 3, true, 454) : 1, air, sum: [M.sum.q, M.sum.u, M.sum.w].concat(M.vol ? [M.sum.v] : []), heads: ['No.', 'Description and marks', 'Qty', 'Unit', 'Weight (kgs)'].concat(M.vol ? ['Volume (cbm)'] : []),
+      cells: (r) => [r.d, r.q, r.u, r.w].concat(M.vol ? [r.v] : []), cn: boxes.map((b, k) => ['Container' + (boxes.length > 1 ? ' ' + (k + 1) : '') + (b.s ? ', ' + ink301(b.s) : ''), b.n]), who: [['Vehicle no.', M.veh], ['Driver name', M.drv], ['Tel. no.', M.tel], ['Date and time', '']] };
+  }
+  const dnName301 = (j, M) => 'ETHIX_Delivery_note_' + String(j.jobNo).replace(/[^A-Za-z0-9-]+/g, '-') + (M.of > 1 ? '_truck_' + M.no : '');
+  async function deliveryNote301(j, M) {
+    if (!j || !M) return;
+    try {
+      const [art] = await Promise.all([pap301('delivery-note.png'), faces301()]), D = dnPaper301(j, M), T = tw301, X = wx301;
+      const INK = '0E2032', GREY = '4B5F6C', TEAL = '2A83A0';
+      const r = (t, rp) => '<w:r>' + (rp ? '<w:rPr>' + rp + '</w:rPr>' : '') + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>', p = (st, body, pp) => '<w:p><w:pPr><w:pStyle w:val="' + st + '"/>' + (pp || '') + '</w:pPr>' + (body || '') + '</w:p>';
+      const gap = (px) => '<w:p><w:pPr><w:pStyle w:val="Gap"/><w:spacing w:before="0" w:after="0" w:line="' + T(px) + '" w:lineRule="exact"/></w:pPr></w:p>', sp = (l, a, b, x) => '<w:spacing w:before="' + (b || 0) + '" w:after="' + (a || 0) + '" w:line="' + l + '" w:lineRule="' + (x || 'exact') + '"/>';
+      const tc = (w, body, o) => '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o || '') + '</w:tcPr>' + body + '</w:tc>', bd = (z, c) => '<w:tcBorders><w:bottom w:val="single" w:sz="' + z + '" w:space="0" w:color="' + c + '"/></w:tcBorders>', mar = (l, q) => '<w:tcMar><w:left w:w="' + l + '" w:type="dxa"/><w:right w:w="' + q + '" w:type="dxa"/></w:tcMar>', va = (v) => '<w:vAlign w:val="' + v + '"/>';
+      const tr = (cells, h, rule) => '<w:tr><w:trPr><w:cantSplit/>' + (h ? '<w:trHeight w:val="' + h + '" w:hRule="' + (rule || 'atLeast') + '"/>' : '') + '</w:trPr>' + cells.join('') + '</w:tr>';
+      const tbl = (cols, rows) => '<w:tbl><w:tblPr><w:tblW w:w="' + cols.reduce((a, b) => a + b, 0) + '" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000" w:firstRow="0" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr><w:tblGrid>' + cols.map((c) => '<w:gridCol w:w="' + c + '"/>').join('') + '</w:tblGrid>' + rows.join('') + '</w:tbl>';
+      let L = '';
+      D.left.forEach((f) => { const own = f.k === 'Consignee' && D.addr.length; L += p('DNlabel', r(f.k)) + p('DNvalue', f.v ? r(f.v) : '', own ? sp(248, 0) : sp(255, T(D.step) - 205 - 255)); if (own) D.addr.forEach((a, i) => { L += p('DNaddress', r(a.t), sp(222, i === D.addr.length - 1 ? T(D.step) - 460 : 0)); }); });
+      L += gap(D.note) + p('DNlabel', r('Note')) + gap(12) + tbl([2580], Array.from({ length: D.lines }, () => tr([tc(2580, p('DNwrite'), bd(6, 'BECDD6') + va('bottom'))], T(34), 'exact'))) + gap(1);
+      const cw = D.cols.map(T), al = ['', '', 'r', 'u', 'r', 'r'], jc = (i) => (al[i] === 'r' ? '<w:jc w:val="right"/>' : ''), ind = (i) => mar(al[i] === 'u' ? 240 : 0, i === 1 ? 60 : 0), nv = bd(12, '1C5179'), n = D.rows.length;
+      const rows = [tr(D.heads.map((h, i) => tc(cw[i], p('DNlabel', r(h), jc(i)), nv + ind(i))), T(22), 'exact')].concat(D.rows.map((c, k) => tr([String(k + 1)].concat(D.cells(c)).map((v, i) => tc(cw[i], p('DNcargo', v ? r(v, i ? '' : '<w:color w:val="6B7D8A"/>') : '', jc(i)), (k === n - 1 ? nv : bd(6, 'BECDD6')) + ind(i) + va('center'))), T(D.rh))));
+      rows.push(tr([tc(cw[0] + cw[1], p('DNtotal', r('Total')), '<w:gridSpan w:val="2"/>' + va('center'))].concat(D.sum.map((v, i) => tc(cw[i + 2], p('DNtotal', v ? r(v) : '', jc(i + 2)), ind(i + 2) + va('center')))), T(31)));
+      const half = [3285, 240, 3285], pair = (items, cn) => { const o = [], cell = (q, w) => (q ? tc(w, p('DNlabel', r(q[0])) + p('DNwrite', q[1] ? r(q[1]) : ''), bd(8, '9FB4C0')) : tc(w, p('Gap')));
+        for (let k = 0; k < items.length; k += 2) { if (k) o.push(tr([tc(6810, gap(cn ? 2 : 18), '<w:gridSpan w:val="3"/>')], T(cn ? 6 : 18), 'exact')); o.push(tr([cell(items[k], half[0]), tc(half[1], p('Gap')), cell(items[k + 1], half[2])], T(40), 'exact')); } return tbl(half, o); };
+      const Rr = p('DNlabel', r('Delivery at')) + p('DNplace', M.at ? r(M.at) : '', D.atN > 1 ? sp(300, 0) : '') + gap(Math.max(4, 30.5 - (D.atN > 1 ? D.atN * 20 - 26 : 0))) + tbl(cw, rows) + gap(37) + (D.cn.length ? pair(D.cn, true) : '') + gap(D.gap + (D.cn.length ? 0 : 40)) +
+        p('DNtext', r('We hereby acknowledge that we have received') + '<w:r><w:br/></w:r>' + r('the above said cargo in good condition.')) + gap(36) + pair(D.who) + gap(1);
+      const C = [2580, 840, 6810], e = p('Gap'), title = p('DNtitle', r('DELIVERY NOTE', '<w:spacing w:val="-3"/>') + r('  ' + j.jobNo, '<w:color w:val="' + TEAL + '"/>'));
+      const main = tbl(C, [tr([tc(C[0], e), tc(C[1], e), tc(C[2], title)], T(70), 'exact'), tr([tc(C[0], L), tc(C[1], e), tc(C[2], Rr)], T(910), 'exact'),
+        tr([tc(C[0], e), tc(C[1], e), tc(C[2], p('DNlabel', '<w:r><w:tab/></w:r>' + r('Company stamp') + '<w:r><w:tab/></w:r>' + r('Signature'), '<w:tabs><w:tab w:val="center" w:pos="1620"/><w:tab w:val="left" w:pos="3525"/></w:tabs>' + sp(205, 0, 60)))], T(22), 'exact')]);
+      const doc = XH301 + '<w:document ' + WNS301 + '><w:body><w:p><w:pPr><w:pStyle w:val="Gap"/></w:pPr>' + paper301('rId1', 1, 7560310, 10692130, 'ETHIX Shipping logo, the line to the signature and the place for the stamp') + '</w:p>' + main + p('Gap') +
+        '<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="' + (T(46) - 20) + '" w:right="836" w:bottom="800" w:left="840" w:header="300" w:footer="' + T(30) + '" w:gutter="0"/></w:sectPr></w:body></w:document>';
+      const foot = XH301 + '<w:ftr ' + WNS301 + '>' + p('DNfoot', r('ETHIX Shipping, delivery note ' + j.jobNo + (M.of > 1 ? ', truck ' + M.no + ' of ' + M.of : '')) + '<w:r><w:tab/></w:r>' + r('Issued ' + day301(today0()) + ' by ') + r(nice(state.user), '<w:b/><w:color w:val="0E2032"/>')) + '</w:ftr>';
+      const rp = (sz, c, b, f, s) => { f = f || 'Ethix Text'; return '<w:rFonts w:ascii="' + f + '" w:hAnsi="' + f + '" w:eastAsia="' + f + '" w:cs="' + f + '"/>' + (b ? '<w:b/>' : '') + '<w:color w:val="' + (c || INK) + '"/>' + (s ? '<w:spacing w:val="' + s + '"/>' : '') + '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>'; };
+      const st = (i, nm, rr, pp) => '<w:style w:type="paragraph" w:customStyle="1" w:styleId="' + i + '"><w:name w:val="' + nm + '"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>' + pp + '</w:pPr><w:rPr>' + rr + '</w:rPr></w:style>';
+      const styles = XH301 + '<w:styles ' + WNS301 + '><w:docDefaults><w:rPrDefault><w:rPr>' + rp(18) + '<w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' + TNORM301 +
+        st('Gap', 'Gap', '<w:sz w:val="2"/><w:szCs w:val="2"/>', sp(20)) + st('DNtitle', 'Delivery note title', rp(40, INK, false, 'Ethix Display', -11), sp(510)) + st('DNlabel', 'Delivery note label', rp(16, GREY), sp(205)) + st('DNvalue', 'Delivery note value', rp(19, INK, true), sp(255)) + st('DNaddress', 'Delivery note address', rp(16, '33485A'), sp(222)) + st('DNplace', 'Delivery note place', rp(29, INK, true), sp(390)) + st('DNcargo', 'Delivery note cargo', rp(17), sp(200)) + st('DNtotal', 'Delivery note total', rp(18, INK, true), sp(230)) + st('DNwrite', 'Delivery note filled in', rp(19, INK, true), sp(330)) + st('DNtext', 'Delivery note text', rp(18, '1E3346'), sp(252)) + st('DNfoot', 'Delivery note foot', rp(14, '6B7D8A'), '<w:tabs><w:tab w:val="right" w:pos="10230"/></w:tabs>' + sp(200)) + '</w:styles>';
+      const name = dnName301(j, M) + '.docx';
+      save301(await docx301({ doc, styles, foot, docRels: [['rId1', 'image', 'media/ethix_paper.png']], media: [['ethix_paper.png', art]], title: 'Delivery note ' + j.jobNo }), name);
+      toast('Delivery note ready · ' + name);
+    } catch (e) { toast('The delivery note could not be made: ' + e.message + '.', { error: true }); }
+  }
+  async function dnPrint301(j, M) {   // the same picture and the same places as the Word page
+    try {
+      const [art] = await Promise.all([pap301('delivery-note.png'), faces301()]), D = dnPaper301(j, M), E = (t) => esc(ink301(t || ''));
+      const old = $('#dnp927'); if (old) old.remove();
+      const src = URL.createObjectURL(new Blob([art], { type: 'image/png' })), el = document.createElement('div'); el.id = 'dnp927'; el.className = 'dnp927 dnp301'; el.setAttribute('aria-hidden', 'true');
+      const F = (k, v, s) => '<div class="d-f"><i>' + E(k) + '</i><b' + (s ? ' style="' + s + '"' : '') + '>' + (E(v) || '&nbsp;') + '</b></div>', al = ['', '', 'r', 'u', 'r', 'r'], pair = (L) => '<div class="d-p">' + L.map((x) => '<div><i>' + E(x[0]) + '</i><b>' + (E(x[1]) || '&nbsp;') + '</b></div>').join('') + '</div>';
+      el.innerHTML = '<img alt="" src="' + src + '"><h1>DELIVERY NOTE <span>' + E(j.jobNo) + '</span></h1>' +
+        '<div class="d-l" style="--sp:' + (D.step - 30.67).toFixed(2) + 'px">' + D.left.map((f) => (f.k === 'Consignee' && D.addr.length ? '<div class="d-f is-a"><i>' + E(f.k) + '</i><b>' + E(f.v) + '</b>' + D.addr.map((a) => '<s>' + E(a.t) + '</s>').join('') + '</div>' : F(f.k, f.v))).join('') + '<div class="d-n" style="margin-top:' + D.note + 'px"><i>Note</i>' + '<u></u>'.repeat(D.lines) + '</div></div>' +
+        '<div class="d-r"><i>Delivery at</i><div class="d-at' + (D.atN > 1 ? ' is-2' : '') + '">' + (E(D.at) || '&nbsp;') + '</div><table><colgroup>' + D.cols.map((c) => '<col style="width:' + c + 'px">').join('') + '</colgroup><thead><tr>' + D.heads.map((h, i) => '<th class="' + al[i] + '">' + h + '</th>').join('') + '</tr></thead><tbody>' +
+          D.rows.map((c, k) => '<tr style="height:' + D.rh + 'px"><td class="n">' + (k + 1) + '</td>' + D.cells(c).map((v, i) => '<td class="' + al[i + 1] + '">' + E(v) + '</td>').join('') + '</tr>').join('') + '</tbody><tfoot><tr><td colspan="2">Total</td>' + D.sum.map((v, i) => '<td class="' + al[i + 2] + '">' + E(v) + '</td>').join('') + '</tr></tfoot></table>' +
+          (D.cn.length ? '<div class="d-cn">' + pair(D.cn) + '</div>' : '') + '<p style="margin-top:' + (D.gap + (D.cn.length ? 0 : 77)) + 'px">We hereby acknowledge that we have received<br>the above said cargo in good condition.</p><div class="d-who">' + pair(D.who) + '</div></div>' +
+        '<i class="d-st">Company stamp</i><i class="d-sg">Signature</i><footer><span>' + E('ETHIX Shipping, delivery note ' + j.jobNo + (M.of > 1 ? ', truck ' + M.no + ' of ' + M.of : '')) + '</span><span>Issued ' + day301(today0()) + ' by <b>' + E(nice(state.user)) + '</b></span></footer>';
+      document.body.appendChild(el);
+      let pg = $('#dnpPage927'); if (!pg) { pg = document.createElement('style'); pg.id = 'dnpPage927'; document.head.appendChild(pg); }
+      pg.textContent = '@page { size: A4 portrait; margin: 0; }';
+      const im = $('img', el); if (im.decode) await im.decode().catch(() => {});
+      const title = document.title; document.title = dnName301(j, M); document.body.classList.add('is-dnp927');
+      const end = () => { document.body.classList.remove('is-dnp927'); document.title = title; pg.textContent = ''; el.remove(); URL.revokeObjectURL(src); window.removeEventListener('afterprint', end); };
+      window.addEventListener('afterprint', end);
+      window.print();
+    } catch (e) { toast('The delivery note could not be made: ' + e.message + '.', { error: true }); }
+  }
+
+  // ---------- 4 · ACTIVE JOBS and 5 · HAND-OVER (Word) ----------
+  // where a job stands, its next date, its journey and its words — from the job itself
+  function jobFacts301(j, t0) {
+    const air = j.mode === 'air', cr = j.mode === 'courier', misc = j.mode === 'misc', via = !misc && !!j.fpod && canHaul928(j), end = via && j.fpAt ? j.fpAt : via ? null : j.eta, st = jobStatus91(j, t0), s0 = misc ? 'nodate' : stageOf91(j, t0);
+    const sailed = !!(j.etd && j.etd <= t0), landed = !!(j.eta && j.eta <= t0);
+    // before / on the way / arrived as EWS counts it; at the POD but still on the road to the FPOD = on the way
+    let stage = s0 === 'nodate' ? 'open' : s0 === 'arrived' ? (j.inHaul ? 'way' : 'arrived') : s0 === 'sea' ? 'way' : j.etd ? 'sail' : 'way';
+    if (j.delivery && j.delivery <= t0 && !misc) stage = 'done'; if (j.hold) stage = 'hold';
+    const W = { etd: cr ? 'Pick-up' : air ? 'Departs' : 'ETD', gone: cr ? 'Picked up' : air ? 'Departed' : 'Sailed', eta: cr ? 'Delivery' : 'ETA', here: cr ? 'Delivered' : 'Arrived' };
+    const next = stage === 'sail' ? [W.etd, j.etd] : stage === 'way' ? (j.inHaul ? [W.eta, j.fpAt] : j.eta ? [W.eta, j.eta] : null) : stage === 'arrived' ? [W.here, via && j.fpAt ? j.fpAt : j.eta] : null;
+    const dep = j.etd ? (sailed ? W.gone : W.etd) + ' ' + dm301(j.etd) : '', arrW = (d) => (d <= t0 ? W.here : W.eta) + ' ' + dm301(d), arr = end ? arrW(end) : '', mid = via && j.eta ? arrW(j.eta) : '';
+    let q = 0.5; const part = (a, b) => (b > a ? Math.max(0, Math.min(1, days(a, t0) / days(a, b))) : 1);
+    if (via) q = j.inHaul ? Math.max(0.56, Math.min(0.94, 0.5 + 0.5 * part(j.eta, j.fpAt))) : j.etd && j.eta ? Math.max(0.06, Math.min(0.44, 0.5 * part(j.etd, j.eta))) : 0.44; else if (j.etd && j.eta && j.eta > j.etd) q = Math.max(0.06, Math.min(0.94, part(j.etd, j.eta))); else if (j.eta) q = 0.94;
+    // red: what needs attention
+    const red = [], rmk = String(j.remarks || '').replace(/\s+/g, ' ').trim(), hot = /\bHOLD\b/i.test(rmk);
+    if (j.hold) red.push(['On hold']);
+    flagsOf923(j).filter((f) => !/^T/.test(f[0])).forEach((f) => red.push([String(f[1]).replace(/\s+/g, ' ').trim(), nice(f[2]) + (f[3] ? ' ' + day925(dxb(f[3])) : '')]));
+    const iv = invDue925(j, t0); if (iv && iv.c !== '0E7C7B') red.push([iv.t.replace(' · ', ', '), String(iv.after || '').replace(/^ · /, '')]);
+    if (hot) red.push([rmk]);
+    // documents and costing, then the open steps that are not said yet
+    const docs = st.rest.map((x) => x.replace(/\b(Obl|Sbl|Awb|Bl)\b/g, (w) => w.toUpperCase()).replace(/ Shared To Customer$/i, ' shared to customer'));
+    const steps = ((j.journey && j.journey.all) || []).filter((x) => !x.optional && (x.kind === 'field' || x.kind === 'link') && ['todo', 'late', 'current'].includes(x.state) && !(x.def && ['costing', 'bl', 'dgpc', 'switchBl'].includes(x.def.field)))
+      .map((x) => { const t = String((x.def && x.def.next) || x.name || '').trim(); return t.charAt(0).toUpperCase() + t.slice(1) + (/^Discharge list$/i.test(t) ? ' pending' : '') + (x.state === 'late' ? ' (cut-off passed)' : ''); }).filter((x) => x.length > 1);
+    if (!misc && stage !== 'done' && stage !== 'hold') { if (!j.etd && j.type !== 'CND' && stage === 'open') docs.push((cr ? 'Pick-up' : 'ETD') + ' to confirm'); if (!j.eta && j.type === 'CND') docs.push('Vessel arriving'); if (!j.eta) docs.push((cr ? 'Delivery' : 'ETA') + ' to confirm'); }
+    if (landed && j.cat === 'IMPORT' && j.mode === 'sea' && ['YES', 'NO'].includes(j.loadlist) && stage !== 'done') docs.push('Discharge list ' + j.loadlist.toLowerCase());
+    steps.forEach((x) => { if (!docs.includes(x) && !(/^Discharge list/.test(x) && docs.some((d) => /^Discharge list/.test(d)))) docs.push(x); });
+    const ports = misc ? [] : [j.pol ? portName91(j.pol) : '', j.pod ? portName91(j.pod) : ''].concat(via ? [portName91(j.fpod)] : []);
+    return { j, stage, next, dep, arr, mid, q, red, docs, rmk: hot ? '' : rmk, good: iv && iv.c === '0E7C7B' ? ['Invoice shared with customer'] : [], ports: ports.some(Boolean) ? ports : [], done: j.type === 'CND' ? 'Cleared' : 'Delivered', none: misc ? (j.against ? 'Against ' + j.against : 'Costing only') : 'Route not entered',
+      size: box301(j.cargo).replace(/ × /g, '×') || (air ? 'Air' : cr ? 'Courier' : ''), line: String(j.vendor || '').trim().toUpperCase() };
+  }
+  const png301 = (cv) => new Promise((ok, no) => cv.toBlob((b) => (b ? b.arrayBuffer().then((x) => ok(new Uint8Array(x)), no) : no(new Error('a picture could not be drawn'))), 'image/png'));
+  async function jobsPaper301(o) {   // o: { jobs, t0, who: [role, name], hand: owner or '', cover: { name, a, b } or null }
+    const INK = '0E2032', NAVY = '1C5179', TEAL = '1A7F86', GREY = '5F727F', SOFT = '7D8E9A', HAIR = 'E1E8EC', RED = 'B42318', W = 1009, C = [88, 122, 270, 290, 239], T = tw301, X = wx301, DISP = 'Ethix Display', t0 = o.t0;
+    const [art1, art2, logo] = await Promise.all([pap301('jobs-1.png'), pap301('jobs-2.png'), costLogo()]), sz = logo ? XL.pngSize(logo) : null; await faces301();
+    const R = (t, z, c, b, f, s) => '<w:r><w:rPr>' + (f ? '<w:rFonts w:ascii="' + f + '" w:hAnsi="' + f + '" w:eastAsia="' + f + '" w:cs="' + f + '"/>' : '') + (b ? '<w:b/>' : '') + '<w:color w:val="' + (c || INK) + '"/>' + (s ? '<w:spacing w:val="' + s + '"/>' : '') + '<w:sz w:val="' + Math.round((z || 9) * 2) + '"/><w:szCs w:val="' + Math.round((z || 9) * 2) + '"/></w:rPr><w:t xml:space="preserve">' + String(t).split('\u00a0').map(X).join('\u00a0') + '</w:t></w:r>';
+    const P = (runs, line, q) => { q = q || {}; return '<w:p><w:pPr>' + (q.keep ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + T(q.before || 0) + '" w:after="' + T(q.after || 0) + '"' + (line ? ' w:line="' + T(line) + '" w:lineRule="exact"' : '') + '/>' + (q.jc ? '<w:jc w:val="' + q.jc + '"/>' : '') + '</w:pPr>' + (runs || '') + '</w:p>'; }, GAP = (px) => P('', px || 1);
+    const TC = (w, body, q) => { q = q || {}; const b = ['bl', 'bb'].filter((k) => q[k]).map((k) => '<w:' + (k === 'bl' ? 'left' : 'bottom') + ' w:val="single" w:sz="' + q[k][0] + '" w:space="0" w:color="' + q[k][1] + '"/>').join('');
+      return '<w:tc><w:tcPr><w:tcW w:w="' + T(w) + '" w:type="dxa"/>' + (q.span > 1 ? '<w:gridSpan w:val="' + q.span + '"/>' : '') + (b ? '<w:tcBorders>' + b + '</w:tcBorders>' : '') + (q.l || q.r ? '<w:tcMar><w:left w:w="' + T(q.l || 0) + '" w:type="dxa"/><w:right w:w="' + T(q.r || 0) + '" w:type="dxa"/></w:tcMar>' : '') + '<w:vAlign w:val="' + (q.v || 'top') + '"/></w:tcPr>' + body + '</w:tc>'; };
+    const TR = (cells, h, head) => '<w:tr><w:trPr><w:cantSplit/>' + (h ? '<w:trHeight w:val="' + T(h) + '" w:hRule="exact"/>' : '') + (head ? '<w:tblHeader/>' : '') + '</w:trPr>' + cells.join('') + '</w:tr>';
+    const TBL = (cols, rows) => '<w:tbl><w:tblPr><w:tblW w:w="' + cols.reduce((a, c) => a + T(c), 0) + '" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' + cols.map((c) => '<w:gridCol w:w="' + T(c) + '"/>').join('') + '</w:tblGrid>' + rows.join('') + '</w:tbl>';
+    // the small pictures of the line, drawn at four times their size; the same one is stored once
+    const IMG = new Map(), PX = 4, rgba = (h, a) => 'rgba(' + [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',') + ',' + (a === undefined ? 1 : a) + ')';
+    const canvas = (w, h) => { const cv = document.createElement('canvas'); cv.width = Math.floor(w * PX); cv.height = Math.floor(h * PX); const c = cv.getContext('2d'); c.scale(PX, PX); c.lineCap = 'round'; return c; };
+    const keep = (key, draw) => { if (!IMG.has(key)) IMG.set(key, { id: 'rId' + (20 + IMG.size), c: draw() }); return IMG.get(key).id; };
+    const line = (c, x0, x1, y, a, b, t, dash) => { if (b) { const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, rgba(a)); g.addColorStop(1, rgba(b)); c.strokeStyle = g; } else c.strokeStyle = rgba(a); c.lineWidth = t || 2; c.setLineDash(dash || []); c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); c.setLineDash([]); };
+    const dot = (c, x, y, r, h, a) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = rgba(h, a); c.fill(); }, ring = (c, x, y, r, h, t) => { t = t || 1.5; dot(c, x, y, r, 'FFFFFF'); c.beginPath(); c.arc(x, y, r - t / 2, 0, 7); c.strokeStyle = rgba(h); c.lineWidth = t; c.stroke(); }, here = (c, x, y) => { dot(c, x, y, 4.8, '2BA7A4', 0.24); dot(c, x, y, 3.7, '1F9C9A'); };
+    let pn = 100; const PIC = (rid, w, h, name) => '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="2"/></w:rPr>' + inline301(rid, pn++, w, h, name) + '</w:r></w:p>';
+    const track = (f, w) => {
+      if (!f.ports.length) return P(R(f.none, 9, SOFT), 16);
+      const s = f.stage, h = 12, y = 6, a = 4.8, b = w - 4.8, via = f.ports.length === 3, xp = a + (b - a) * f.q, q3 = s === 'way' ? Math.round(f.q * 1000) / 1000 : 0;
+      const id = keep([s, q3, via].join('|'), () => { const c = canvas(w, h);
+        if (s === 'way') { line(c, a, b, y, 'D5E0E6'); line(c, a, xp, y, NAVY, '2BA7A4'); dot(c, a, y, 3.6, NAVY); ring(c, b, y, 3.8, 'B9C8D0'); }
+        else if (s === 'arrived') { line(c, a, b, y, NAVY, '2BA7A4'); dot(c, a, y, 3.6, NAVY); here(c, b, y); } else if (s === 'done') { line(c, a, b, y, 'B4C2CA'); dot(c, a, y, 3.6, '9FB0BA'); dot(c, b, y, 3.6, '9FB0BA'); }
+        else if (s === 'sail') { line(c, a, b, y, 'D5E0E6'); ring(c, b, y, 3.8, 'B9C8D0'); here(c, a, y); } else if (s === 'hold') { line(c, a, b, y, 'F0C4BE'); ring(c, b, y, 3.8, 'E9AFA7'); dot(c, a, y, 4, RED); }
+        else { line(c, a, b, y, 'CBD7DD', null, 1.6, [0.1, 4.6]); ring(c, a, y, 3.8, 'B9C8D0'); ring(c, b, y, 3.8, 'B9C8D0'); }
+        if (via) ring(c, (a + b) / 2, y, 3, 'B9C8D0', 1.4); if (s === 'way') here(c, xp, y); return c; });
+      // a long port name gets a second line; the date stands under its own port
+      const N = 20, sp = via ? [7, 6, 7] : [10, 10], nz = [9, 7.5, 9], pp = via ? f.ports : [f.ports[0], f.ports[1]], jc = via ? ['', 'center', 'right'] : ['', 'right'], zz = via ? nz : [9, 9], ww = sp.map((n) => w / N * n), ln = Math.max(...pp.map((t, i) => (t ? linesOf301(t, zz[i] * 4 / 3, zz[i] === 9, ww[i] - 4) : 1)));
+      const top = pp.map((t, i) => TC(ww[i], P(!t ? '' : R(t, zz[i], zz[i] < 9 ? GREY : s === 'done' ? GREY : INK, zz[i] === 9), 15, { jc: jc[i] }), { span: sp[i], v: 'bottom' })), ds = via ? [f.dep, f.mid, f.arr] : [f.dep, f.arr];
+      return TBL(Array.from({ length: N }, () => w / N), [TR(top, 15 * ln), TR([TC(w, PIC(id, w, h, 'Journey'), { span: N })], 13)].concat(ds.some(Boolean) ? [TR(ds.map((t, i) => TC(ww[i], P(t ? R(t, 7.5, GREY) : '', 12, { jc: jc[i] }), { span: sp[i] })), 12)] : [])) + GAP(1);
+    };
+    const nb = (t) => t.replace(/ /g, '\u00a0'), ROOM = C[4] * 0.94;
+    const row = (f, last) => {
+      const j = f.j, bad = f.red.length > 0, arrived = f.stage === 'arrived', gone = f.stage === 'done', hl = last ? null : [4, HAIR], n = f.next;
+      const dcell = n ? P(R(n[0], 7.5, GREY), 12) + P(R(String(n[1].getDate()), 16, arrived ? SOFT : NAVY, false, DISP) + R(' ' + MON91[n[1].getMonth()], 8.5, GREY, true), 23) : P(R(gone ? f.done : f.stage === 'hold' ? 'On hold' : 'No date yet', 7.5, f.stage === 'hold' ? RED : SOFT), 16);
+      let st = f.red.map((g) => P(R(g[0], 8.5, RED, true) + (g[1] ? R(mw301(g[1], 10) < ROOM ? nb('   ' + g[1]) : '   ' + g[1], 7.5, '9A5B52') : ''), 15)).join('');
+      const long = f.docs.filter((x) => x.length > 32), short = f.docs.filter((x) => x.length <= 32);   // a line breaks only between two facts
+      if (short.length) st += P(short.map((x, i) => R((i ? '   ' : '') + nb(x), 8, '4A5C68').replace(/-/g, (h, at, all) => (all.lastIndexOf('<w:t ', at) > all.lastIndexOf('</w:t>', at) && all.lastIndexOf('>', at) > all.lastIndexOf('<w:t ', at) ? '</w:t><w:noBreakHyphen/><w:t xml:space="preserve">' : h))).join(''), 14);
+      long.concat(f.rmk ? [f.rmk] : []).forEach((x) => { st += P(R(x, 8, '4A5C68'), 14); });
+      if (f.good.length) st += P(R(f.good.join(', '), 8, TEAL, true), 14);
+      const pad = (b) => GAP(4) + b + GAP(4);
+      return TR([TC(C[0], pad(dcell), { bl: bad ? [18, RED] : null, bb: hl, l: 12 }), TC(C[1], pad(P(R(j.jobNo, 10.5, gone ? GREY : INK, true), 16) + P(R([j.type, f.size].filter(Boolean).join('  '), 7.5, GREY), 12)), { bb: hl }), TC(C[2], pad(P(R(j.customer || '–', 8.5, gone ? GREY : INK), 16) + (f.line ? P(R(f.line, 7.5, GREY), 12) : '')), { bb: hl, r: 10 }), TC(C[3], pad(track(f, C[3] - 30)), { bb: hl, r: 30 }), TC(C[4], pad(st || P('', 15)), { bb: hl })]);
+    };
+    const J = o.jobs.map((j) => jobFacts301(j, t0)), cnt = {}; J.forEach((f) => { cnt[f.stage] = (cnt[f.stage] || 0) + 1; }); const nbad = J.filter((f) => f.red.length).length, date = day301(t0), TT = o.hand ? 'HAND-OVER' : 'ACTIVE JOBS';
+    const H = 44, lw = sz ? Math.floor(H * sz[0] / sz[1]) : 0, wl = lw ? lw + 54 : 260, logoRun = lw ? '<w:r>' + inline301('rId1', 1, lw, H, 'ETHIX Shipping') + '</w:r>' : R('ETHIX SHIPPING', 16, NAVY, false, DISP);
+    const range = (a, b) => (+a === +b ? day301(a) : (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear() ? a.getDate() : dm301(a) + (a.getFullYear() === b.getFullYear() ? '' : ' ' + a.getFullYear())) + ' to ' + day301(b)), cov = o.hand && o.cover;
+    let title = P(R(TT, 21, INK, false, DISP, -6), 32, { jc: 'right' }) + P(R(date, 9, TEAL, true) + R('    ' + o.who[0] + ' ' + o.who[1], 9, GREY), 16, { jc: 'right' });
+    if (cov) title += P(R('Covered by ', 9, GREY) + R(cov.name, 9, INK, true) + R(', ' + range(cov.a, cov.b), 9, GREY), 16, { jc: 'right' });
+    const hc = [wl, W - wl - 300, 300], head = TBL(hc, [cov ? TR([TC(hc[0], GAP(6) + P(logoRun)), TC(hc[1], P('', 10)), TC(hc[2], GAP(4) + title)], 69) : TR([TC(hc[0], P(logoRun), { v: 'center' }), TC(hc[1], P('', 10), { v: 'center' }), TC(hc[2], title, { v: 'center' })], 56)]);
+    const stops = [['sail', 'To sail'], ['way', 'On the way'], ['arrived', 'Arrived'], ['done', 'Cleared, delivered'], ['open', 'No date yet'], ['hold', 'On hold']], cw = W / 7, sep = [6, 'D5E0E6'];
+    const hid = keep('head', () => { const c = canvas(W, 14), y = 7, x = Array.from({ length: 7 }, (_, i) => 7 + cw * i); line(c, x[0], x[1], y, 'B9D9DC', '2BA7A4'); line(c, x[1], x[2], y, '2BA7A4', NAVY); line(c, x[2], x[3], y, NAVY, 'AEBDC6'); line(c, x[3], x[3] + cw * 0.62, y, 'AEBDC6', 'E6EDF0');
+      ring(c, x[0], y, 4.6, '7FBFC3', 1.8); here(c, x[1], y); dot(c, x[2], y, 4.6, NAVY); dot(c, x[3], y, 4.6, '9FB0BA'); ring(c, x[4], y, 4.6, 'B9C8D0', 1.8); dot(c, x[5], y, 4.6, cnt.hold ? RED : 'DCE6EB'); return c; });
+    const big = (n, c) => P(R(String(n), 21, n ? c : 'C6D0D7', false, DISP), 29);
+    const jour = TBL(Array.from({ length: 7 }, () => cw), [TR(stops.map(([k]) => TC(cw, big(cnt[k] || 0, k === 'hold' ? RED : k === 'done' || k === 'open' ? SOFT : NAVY))).concat([TC(cw, big(nbad, RED), { l: 18, bl: sep })]), 30),
+      TR([TC(cw * 6, PIC(hid, W, 14, 'All jobs by stage'), { span: 6 }), TC(cw, P(R('of ' + J.length + (J.length === 1 ? ' job' : ' jobs'), 8.5, GREY), 14), { l: 18, bl: sep })], 16), TR(stops.map(([, l]) => TC(cw, P(R(l, 8.5, GREY), 16))).concat([TC(cw, P(R(nbad === 1 ? 'needs attention' : 'need attention', 8.5, nbad ? RED : GREY, true), 16), { l: 18, bl: sep })]), 18)]);
+    const heads = TBL(C, [TR(['Next date', 'Job', 'Customer and shipping line', 'Journey', 'Documents, invoice, remarks'].map((t, i) => TC(C[i], P(R(t, 7.5, GREY), 13), { l: i ? 0 : 12, bb: [4, 'C9D6DD'] })), 18)]);
+    let body = head + GAP(cov ? 4 : 17) + jour + GAP(4) + GAP(7) + heads;
+    const names = [...new Set(o.jobs.map((j) => j.sales || ''))].sort((a, b) => (!a) - (!b) || a.localeCompare(b)), ord = { hold: 0, arrived: 1, sail: 1, way: 1, open: 2, done: 3 };
+    names.forEach((s, i) => {
+      const L = J.filter((f) => (f.j.sales || '') === s).sort((a, b) => (!a.red.length) - (!b.red.length) || ord[a.stage] - ord[b.stage] || (a.next ? +a.next[1] : 9e15) - (b.next ? +b.next[1] : 9e15) || String(a.j.jobNo).localeCompare(String(b.j.jobNo), 'en', { numeric: true })), b = L.filter((f) => f.red.length).length;
+      const nm = P(R(s ? nice(s) : 'No sales person', 14, NAVY, false, DISP) + R('    ' + L.length + (L.length === 1 ? ' job' : ' jobs'), 8.5, GREY) + (b ? R('    ' + b + (b === 1 ? ' needs' : ' need') + ' attention', 8.5, RED, true) : ''), 22, { after: 5, keep: true });
+      body += GAP(i ? 10 : 6) + TBL(C, [TR([TC(W, nm, { span: 5, bb: [8, NAVY] })], 0, true)].concat(L.map((f, k) => row(f, k === L.length - 1))));   // the name is the head row: Word repeats it on every page
+    });
+    const hdr = (x) => XH301 + '<w:hdr ' + WNS301 + '>' + x + '</w:hdr>', bgP = (n) => P(paper301('rId1', n, 10692130, 7560310, 'Pale ETHIX mark behind the text'), 1), HH = 22;
+    const small = lw ? PIC('rId2', Math.floor(HH * sz[0] / sz[1]), HH, 'ETHIX Shipping') : P(R('ETHIX SHIPPING', 10.5, NAVY, false, DISP), 18);
+    const head2 = hdr(bgP(92) + TBL([W / 2, W / 2], [TR([TC(W / 2, small, { v: 'center' }), TC(W / 2, P(R(TT, 10.5, INK, false, DISP) + (o.hand ? R('    ' + o.hand + (cov ? ', covered by ' + cov.name : ''), 8.5, GREY) : '') + R('    ' + date, 8.5, TEAL, true), 18, { jc: 'right' }), { v: 'center' })], 25)]) + GAP(5) + heads + GAP(6));
+    const doc = XH301 + '<w:document ' + WNS301 + '><w:body>' + body + GAP(1) + '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/><w:headerReference w:type="first" r:id="rId7"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="' + T(34) + '" w:right="850" w:bottom="' + T(41) + '" w:left="850" w:header="' + T(20) + '" w:footer="' + T(17) + '" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>';
+    const rq = '<w:rPr><w:color w:val="' + GREY + '"/><w:sz w:val="15"/></w:rPr>', fld = (x) => '<w:r>' + rq + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + rq + '<w:instrText xml:space="preserve"> ' + x + ' </w:instrText></w:r><w:r>' + rq + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + rq + '<w:t>1</w:t></w:r><w:r>' + rq + '<w:fldChar w:fldCharType="end"/></w:r>';
+    const foot = XH301 + '<w:ftr ' + WNS301 + '><w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="' + T(W / 2) + '"/><w:tab w:val="right" w:pos="' + T(W) + '"/></w:tabs></w:pPr>' + R('Prepared by ', 7.5, GREY) + R(nice(state.user), 7.5, INK, true) + R(', ETHIX Shipping', 7.5, GREY) + '<w:r><w:tab/></w:r>' + R('For internal use only', 7.5, GREY) + '<w:r><w:tab/></w:r>' + R('Page ', 7.5, GREY) + fld('PAGE') + R(' of ', 7.5, GREY) + fld('NUMPAGES') + '</w:p></w:ftr>';
+    const styles = XH301 + '<w:styles ' + WNS301 + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Ethix Text" w:hAnsi="Ethix Text" w:eastAsia="Ethix Text" w:cs="Ethix Text"/><w:color w:val="' + INK + '"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' + TNORM301 + '</w:styles>';
+    const L = [...IMG.values()], pics = await Promise.all(L.map((x) => png301(x.c.canvas)));
+    return docx301({ doc, styles, foot, heads: [[head2, [['rId1', 'image', 'media/paper2.png']].concat(lw ? [['rId2', 'image', 'media/logo.png']] : [])], [hdr(bgP(91)), [['rId1', 'image', 'media/paper1.png']]]],
+      docRels: (lw ? [['rId1', 'image', 'media/logo.png']] : []).concat([['rId6', 'header', 'header1.xml'], ['rId7', 'header', 'header2.xml']], L.map((x, i) => [x.id, 'image', 'media/line' + (i + 1) + '.png'])),
+      media: [['paper1.png', art1], ['paper2.png', art2]].concat(lw ? [['logo.png', logo]] : [], pics.map((b, i) => ['line' + (i + 1) + '.png', b])), title: (o.hand ? 'Hand-over ' + o.hand : 'Active jobs') + ' ' + date });
+  }
+  async function jobsWord301() {
+    const t0 = today0(), jobs = scoped().filter((j) => j.active); if (!jobs.length) { toast('No active jobs to put in the file'); return; }
+    try { const name = 'ETHIX_Active_jobs_' + day301(t0).replace(/ /g, '-') + '.docx'; save301(await jobsPaper301({ jobs, t0, who: [isSales() ? 'Sales' : 'Customer Service', nice(state.user)], hand: '', cover: null }), name); toast('Word file ready · ' + name); } catch (e) { toast('The Word file could not be made: ' + e.message + '.', { error: true }); }
+  }
+  async function hoWord301(owner) {
+    owner = upq(owner || state.user); if (!hoOwnerOk911(owner)) return;
+    const t0 = today0(), jobs = state.jobs.filter((j) => j.active && j.cs === owner), c = hoCover911(owner); if (!jobs.length) { toast('No active jobs to put in the file'); return; }
+    try {
+      const name = 'ETHIX_Hand-over_' + nice(owner).replace(/\s+/g, '-') + '_' + day301(t0).replace(/ /g, '-') + '.docx', cover = c && c.status === 'ACCEPTED' ? { name: nice(c.cover), a: parseDate(c.start), b: parseDate(c.end) } : null;
+      save301(await jobsPaper301({ jobs, t0, who: ['Customer Service', nice(owner)], hand: nice(owner), cover }), name); toast('Word file ready · ' + name);
+    } catch (e) { toast('The Word file could not be made: ' + e.message + '.', { error: true }); }
+  }
+
+  // ---------- 3 · COST SHEET (Excel): one sheet, cells only, every figure a live formula ----------
+  function costSheet301(info, logo) {
+    const INK = '0E2032', NAVY = '1C5179', TEAL = '1A7F86', GREY = '5F727F', SOFT = '6B7D8A', HAIR = 'DFE8EC', SPINE = 'E1F1F3', SHAIR = 'CADFE3', T2 = '42535F', X = XL.X, CL = XL.col, CO = 3.685;
+    const BIG = '#,##0.00;[Red]-#,##0.00', DASH = '#,##0.00;-#,##0.00;"–"', wid = (t, pt, b) => tw925(t, pt * 4 / 3, b), num = (v) => Number(v) || 0;
+    const base = (k) => ink301(BASIS_SHORT[k] || k || ''), fxOf = (l, k) => (l[k + 'c'] === 'USD' ? Number(l[k + 'x']) || CO : null);
+    const R = info.lines.map((l) => { const inc = !num(l.sr); return { c: l.charge, v: String(l.vendor || '').trim(), b: base(l.basis), q: num(l.qty), br: num(l.br) || null, bu: num(l.br) ? fxOf(l, 'b') : null, inc, sq: inc ? null : num(sQty924(l)), sb: inc ? null : base(l.sb || l.basis), sr: inc ? null : num(l.sr), su: inc ? null : fxOf(l, 's'), vb: !!l.bv && !!num(l.br), vs: !!l.sv && !inc }; });
+    R.forEach((x) => { x.buy = x.q * num(x.br) * (x.bu || 1); x.sell = x.inc ? 0 : x.sq * x.sr * (x.su || 1); });
+    const N = R.length, diff = R.some((x) => !x.inc && (x.sq !== x.q || x.sb !== x.b)), VB = R.some((x) => x.vb), VS = R.some((x) => x.vs), VT = VB || VS;
+    const K = ['P0', 'CH', 'VE', 'BQ', 'BB', 'G0', 'BR', 'BU'].concat(VB ? ['BV'] : [], ['BA', 'P1', 'G1'], diff ? ['SQ', 'SB'] : ['P3'], ['SR', 'SU'], VS ? ['SV'] : [], ['SA', 'P2', 'G2', 'PR', 'PE']);
+    const W = { P0: 9, P1: 8, P2: 8, P3: 6, CH: 263, VE: 216, BQ: 34, BB: 94, G0: 10, BR: 98, BU: 48, BV: 36, BA: 98, G1: 14, SQ: 34, SB: 94, SR: 102, SU: 48, SV: 38, SA: 98, G2: 14, PR: 174, PE: 16 }, C = {}; K.forEach((k, i) => { C[k] = CL(i); });
+    const F = (z, b, c) => ({ z: z || 10, b: !!b, c: c || INK }), A = (h, v, o) => Object.assign({ h: h || 'left', v: v || 'center' }, o || {}), rt = A('right'), cells = {}, merges = [], ht = {};
+    const at = (k, r) => { const q = cells[r] || (cells[r] = {}); return q[k] || (q[k] = { font: F(), al: null, bd: {}, fill: null }); };
+    const P = (k, r, val, f, al, nf, to) => { const c = at(k, r); if (val && typeof val === 'object') Object.assign(c, val); else c.v = val; c.font = f || F(); c.al = al || A(); if (nf) c.nf = nf; if (to) merges.push([C[k], C[to], r]); return c; }, fx = (f, v) => ({ f, v });
+    // 1 air · 2-3 logo and title · 4 air · 5-6 facts · 7 air · 8-11 route, money · 12 air · 13 heads
+    const H = [14, 30, 29, 13, 15, 19, 15, 16, 38, 18, 18, 15, 21]; H.forEach((h, i) => { ht[i + 1] = h; });
+    const hr = 13, r0 = 14, rl = r0 + Math.max(N, 1) - 1, t = rl + 1, tv = t + 1, ti = VT ? t + 2 : t, vh = ti + 2;
+    const VN = [...new Set(R.filter((x) => x.buy).map((x) => x.v))].sort((a, b) => R.reduce((s, x) => s + (x.v === b ? x.buy : 0) - (x.v === a ? x.buy : 0), 0)), nv = VN.length, per = { 0: 3, 1: 3, 2: 3, 3: 3, 4: 4, 6: 3, 7: 4, 8: 4 }[nv] || 5, vr = Math.ceil(nv / per), ve = vh + 1 + vr * 5;
+    const rows = (s, pt, b, w) => { let n = 1, cur = ''; String(s || '').split(/\s+/).forEach((x) => { const y = cur ? cur + ' ' + x : x; if (cur && wid(y, pt, b) > w) { n++; cur = x; } else cur = y; }); return n; };
+    R.forEach((x, i) => { x.ln = Math.max(rows(x.c, 9.5, true, W.CH - 5), rows(x.v, 9.5, false, W.VE - 5)); ht[r0 + i] = x.ln > 1 ? 33 + (x.ln - 2) * 14 : N <= 14 ? 27 : N <= 20 ? 24 : 20; }); if (!N) ht[r0] = 27;
+    ht[t] = 38; if (VT) { ht[tv] = 22; ht[ti] = 28; } ht[ti + 1] = 30; ht[vh] = 26; for (let q = 0; q < vr; q++) [8, 18, 28, 17, 17].forEach((h, o) => { ht[vh + 1 + q * 5 + o] = h + (o === 0 && q ? 8 : 0); });
+    for (let r = 1; r <= ti; r++) ['PR', 'PE'].forEach((k) => { at(k, r).fill = SPINE; });
+    // the head: the facts stand on the columns of the list
+    const s0 = diff ? 'SQ' : 'SR', small = F(8.5, false, GREY), facts = [['CH', 'Customer', info.customer || '—', 'CH'], ['VE', 'Type', info.type, 'VE'], ['BQ', info.boxes || info.cargo === 'LCL' ? 'Containers' : 'Cargo', (info.boxes || info.cargo === 'LCL' ? box301(info.cargo) : nice(info.cargo)) || '—', 'G0'], ['BR', nice(info.carrierLabel).replace(' L', ' l'), info.carrier, 'BA'], [s0, 'Sales and CS', [info.sales, info.cs].filter(Boolean).join(', ') || '—', 'SA']];
+    let fl = 1; facts.forEach(([k, l, v, to]) => { const w = K.slice(K.indexOf(k), K.indexOf(to) + 1).reduce((a, x) => a + W[x], 0) - 6, wrap = wid(ink301(v), 10, true) > w; if (wrap) fl = Math.max(fl, rows(v, 10, true, w)); P(k, 5, l, small, A('left', 'bottom')); P(k, 6, ink301(v), F(10, true), A('left', wrap ? 'top' : 'center', wrap ? { w: 1 } : {}), null, wrap && to !== k ? to : null); });
+    if (fl > 1) { ht[6] = 19 + (fl - 1) * 16; facts.forEach(([k]) => { at(k, 6).al.v = 'top'; }); }
+    P('CH', 8, 'Route', F(9, false, GREY), A('left', 'bottom'), null, 'BB');
+    const [fr, to] = info.ports, one = (x, c) => '<r><rPr><b/><sz val="19"/><color rgb="FF' + c + '"/><rFont val="Arial"/><family val="2"/></rPr><t xml:space="preserve">' + X(x) + '</t></r>';
+    P('CH', 9, to ? { rich: one(ink301(fr), INK) + one('   →   ', '2C9AA0') + one(ink301(to), INK) } : ink301(fr), F(19, true), A('left', 'center', { s: 1 }), null, 'BB'); P('CH', 10, info.when, F(9, false, T2), A(), null, 'BB');
+    P('PR', 2, 'COST SHEET', F(19, true), rt); P('PR', 3, info.job, F(19, true, '2A7E9E'), A('right', 'center', { s: 1 })); P('PR', 5, info.st1, small, rt); P('PR', 6, info.st2, small, rt);
+    const B = '$' + C.BA + '$' + t, S = '$' + C.SA + '$' + t, Z = '$' + C.PR + '$' + t, BX = info.boxes || 0, n2 = (v) => { const p = Math.abs(Math.round(v * 100) / 100).toFixed(2).split('.'); return (v < -0.004 ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + p[1]; }, M2 = '"#,##0.00"';
+    const buy = R.reduce((a, x) => a + x.buy, 0), sell = R.reduce((a, x) => a + x.sell, 0), pf = sell - buy, sh = A('right', 'center', { s: 1 });
+    [['BA', 'BR', 'Buying AED', B, NAVY, buy], ['SA', s0, 'Selling AED', S, TEAL, sell]].forEach(([k, a, l, f, c, v]) => { P(a, 8, l, F(9, false, GREY), A('right', 'bottom'), null, k); P(a, 9, fx(f, v), F(24, true, c), sh, BIG, k); P(a, 10, BX ? fx('"USD "&TEXT(' + f + '/' + BX + '/' + CO + ',' + M2 + ')&" a box"', 'USD ' + n2(v / BX / CO) + ' a box') : fx('"USD "&TEXT(' + f + '/' + CO + ',' + M2 + ')', 'USD ' + n2(v / CO)), F(9, false, T2), rt, null, k); });
+    P('PR', 8, 'Profit AED', F(9, false, GREY), A('right', 'bottom')); P('PR', 9, fx(Z, pf), F(24, true), sh, '#,##0.00');
+    const pc = (a, b) => (b ? (Math.round(a / b * 1000) / 10).toFixed(1) : '0.0') + '%'; P('PR', 10, fx('TEXT(IF(' + S + '=0,0,' + Z + '/' + S + '),"0.0%")&" margin, "&TEXT(IF(' + B + '=0,0,' + Z + '/' + B + '),"0.0%")&" mark-up"', pc(pf, sell) + ' margin, ' + pc(pf, buy) + ' mark-up'), F(9, true), sh);
+    P('PR', 11, BX ? fx('"AED "&TEXT(' + Z + '/' + BX + ',' + M2 + ')&" a box"', 'AED ' + n2(pf / BX) + ' a box') : fx('"USD "&TEXT(' + Z + '/' + CO + ',' + M2 + ')', 'USD ' + n2(pf / CO)), F(9, false, T2), rt);
+    const HC = { BA: NAVY, SA: TEAL, CH: INK, PR: INK }; [['CH', 'Description'], ['VE', 'Vendor'], ['BQ', 'Qty', 1], ['BB', 'Basis'], ['BR', 'Rate', 1], ['BU', '@ USD', 1], ['BV', 'VAT', 1], ['SV', 'VAT', 1], ['BA', 'Buying AED', 1], ['SR', 'Rate', 1], ['SU', '@ USD', 1], ['SA', 'Selling AED', 1], ['PR', 'Profit AED', 1], ['SQ', 'Qty', 1], ['SB', 'Basis']].filter(([k]) => C[k]).forEach(([k, l, r]) => P(k, hr, l, F(8.5, !!HC[k], HC[k] || GREY), A(r ? 'right' : 'left', 'center', k === 'BB' || k === 'SB' ? { i: 1 } : {})));
+    const strip = ['PR', 'PE'], rule = (r, ks, c, st) => ks.forEach((k) => { at(k, r).bd = { bottom: [st || 'medium', c || NAVY] }; }), QF = (q) => (Number.isInteger(num(q)) ? '0' : '0.00'), UF = (u) => (u ? '"USD "#,##0.00' : '#,##0.00');
+    rule(hr, K.filter((k) => !strip.includes(k)));
+    R.forEach((x, i) => {
+      const r = r0 + i, c = (k) => C[k] + r, w = x.ln > 1 ? { w: 1 } : {}, amt = (q, a, u) => 'N(' + a + ')*IF(N(' + u + ')=0,1,' + u + ')', bf = c('BQ') + '*' + amt('', c('BR'), c('BU'));
+      P('CH', r, x.c, F(9.5, true), A('left', 'center', w)); P('VE', r, x.v || null, F(9.5), A('left', 'center', w)); P('BQ', r, x.q, F(9.5), rt, QF(x.q)); P('BB', r, x.b, F(9.5, false, SOFT), A('left', 'center', { i: 1 })); P('BR', r, x.br, F(9.5), sh, UF(x.bu)); P('BU', r, x.bu, F(8.5, false, SOFT), rt, '0.000?'); if (VB) P('BV', r, x.vb ? 0.05 : null, F(9, false, T2), rt, '0%');
+      P('BA', r, fx(bf, x.buy), F(10, true, NAVY), sh, DASH); if (diff) { P('SQ', r, x.sq, F(9.5), rt, QF(x.sq)); P('SB', r, x.sb, F(9.5, false, SOFT), A('left', 'center', { i: 1 })); }
+      const sf = 'N(' + (diff ? c('SQ') : c('BQ')) + ')*' + amt('', c('SR'), c('SU')); P('SR', r, x.sr, F(9.5), sh, UF(x.su)); P('SU', r, x.su, F(8.5, false, SOFT), rt, '0.000?'); if (VS) P('SV', r, x.vs ? 0.05 : null, F(9, false, T2), rt, '0%');
+      P('SA', r, x.inc ? fx('IF(N(' + c('SR') + ')=0,"incl.",' + sf + ')', 'incl.') : fx(sf, x.sell), F(10, !x.inc, x.inc ? SOFT : TEAL), sh, DASH); P('PR', r, fx('N(' + c('SA') + ')-' + c('BA'), x.sell - x.buy), F(10, true), sh, DASH);
+      rule(r, K.filter((k) => !strip.includes(k)), HAIR, 'thin'); rule(r, strip, SHAIR, 'thin');
+    });
+    const g = (k) => C[k] + r0 + ':' + C[k] + rl, ab = (k) => '$' + C[k] + '$' + r0 + ':$' + C[k] + '$' + rl, vb = R.reduce((a, x) => a + (x.vb ? x.buy : 0), 0) * 0.05, vs = R.reduce((a, x) => a + (x.vs ? x.sell : 0), 0) * 0.05;
+    P('CH', t, 'Total AED, ' + N + (N === 1 ? ' charge' : ' charges'), F(12, true)); if (VT) { P('CH', tv, 'VAT 5%', F(9.5, false, GREY)); P('CH', ti, 'Total incl. VAT', F(10, true)); }
+    [['BA', 'BV', NAVY, buy, vb], ['SA', 'SV', TEAL, sell, vs]].forEach(([k, vk, c, v, w]) => { P(k, t, fx('SUM(' + g(k) + ')', v), F(13, true, c), sh, BIG); if (!VT) return; P(k, tv, C[vk] ? fx('SUMPRODUCT(' + g(vk) + ',' + g(k) + ')', w) : 0, F(10, false, T2), sh, DASH); P(k, ti, fx(C[k] + t + '+' + C[k] + tv, v + w), F(10.5, true, c), sh, BIG); });
+    P('PR', t, fx(C.SA + t + '-' + C.BA + t, pf), F(13, true), sh, '#,##0.00');
+    // Vendor Payables: one vendor beside the other, each like the foot of its invoice
+    const ST = { 3: ['CH', 'BQ', 'G1'], 4: ['CH', 'VE', 'BR', 'SU'], 5: ['CH', 'VE', 'BB', 'BA', 'SA'] }[per], pay = []; P('CH', vh, 'Vendor Payables', F(11, true));
+    VN.forEach((q, i) => {
+      const a = ST[i % per], ix = K.indexOf(a), ib = i % per + 1 < per ? K.indexOf(ST[i % per + 1]) - 1 : K.length - 1, y = vh + 1 + Math.floor(i / per) * 5, L = R.filter((x) => x.v === q), ind = a === 'CH' ? {} : { i: 1 }, z = K[ib] === a ? null : K[ib];
+      const sel = q ? '(' + ab('VE') + '=$' + C[a] + '$' + (y + 1) + ')' : '(' + ab('VE') + '="")', usd = 'SUMPRODUCT(' + sel + '*(' + ab('BU') + '<>"")*' + ab('BQ') + '*' + ab('BR') + ')', aed = 'SUMPRODUCT(' + sel + '*(' + ab('BU') + '="")*' + ab('BQ') + '*' + ab('BR') + ')', net = 'SUMPRODUCT(' + sel + '*' + ab('BA') + ')', vt = VB ? 'SUMPRODUCT(' + sel + '*' + ab('BV') + '*' + ab('BA') + ')' : '0';
+      const u = L.reduce((s, x) => s + (x.bu ? x.q * x.br : 0), 0), d = L.reduce((s, x) => s + (x.bu ? 0 : x.buy), 0), nt = L.reduce((s, x) => s + x.buy, 0), v = L.reduce((s, x) => s + (x.vb ? x.buy * 0.05 : 0), 0), rates = [...new Set(L.filter((x) => x.bu && x.br).map((x) => x.bu))], fit = (o) => A('left', 'center', Object.assign({ s: 1 }, ind, o || {})), cwx = K.slice(ix, ib + 1).reduce((s, k) => s + W[k], 0) - (a === 'CH' ? 8 : 18), nl = rows(q, 10, true, cwx);
+      if (nl > 1) ht[y + 1] = Math.max(ht[y + 1], 6 + nl * 15);
+      P(a, y + 1, q || 'No vendor', F(10, true), nl > 1 ? A('left', 'center', Object.assign({ w: 1 }, ind)) : fit(), null, z); P(a, y + 2, fx(net + '+' + vt, nt + v), F(17, true, NAVY), A('left', 'center', ind), BIG, z); pay.push(C[a] + (y + 2));
+      P(a, y + 3, fx('IF(' + usd + '=0,"AED "&TEXT(' + aed + ',' + M2 + '),IF(' + aed + '=0,"USD "&TEXT(' + usd + ',' + M2 + '),"AED "&TEXT(' + aed + ',' + M2 + ')&"  +  USD "&TEXT(' + usd + ',' + M2 + ')))', !u ? 'AED ' + n2(d) : !d ? 'USD ' + n2(u) : 'AED ' + n2(d) + '  +  USD ' + n2(u)), F(9.5, false, T2), fit(), null, z);
+      const ch = L.length + (L.length === 1 ? ' charge' : ' charges'), rs = rates.length === 1; let say = '"' + ch + '"', sv = ch; if (VB) { say += '&IF(' + vt + '=0,"",", VAT "&TEXT(' + vt + ',' + M2 + '))'; if (v) sv += ', VAT ' + n2(v); } if (rs) { say += '&", USD at "&TEXT(SUMPRODUCT(MAX(' + sel + '*' + ab('BU') + ')),"0.000#")'; sv += ', USD at ' + (Math.round(rates[0] * 1e4) / 1e4).toFixed(4).replace(/0$/, ''); }
+      P(a, y + 4, fx(say, sv), F(9, false, GREY), fit(), null, z); const e = a === 'CH' ? 'P0' : K[ix]; for (let o = 1; o < 5; o++) at(e, y + o).bd = { left: ['medium', '2C9AA0'] };
+    });
+    P('PR', vh, pay.length ? fx(pay.join('+'), buy + vb) : 0, F(11, true, NAVY), sh, BIG); P('SA', vh, 'Total payable AED', F(9, false, GREY), rt);
+    // the notes of the costing, as before: only when there are any
+    let end = ve; if (info.notes.length) { ht[end] = 14; end += 1; P('CH', end, 'Notes', F(11, true)); ht[end] = 26; end += 1; const nw = K.slice(K.indexOf('VE'), K.indexOf('PR') + 1).reduce((a, k) => a + W[k], 0) - 12;
+      info.notes.forEach((n) => { const k = String(n.txt).split('\n').reduce((a, x) => a + rows(x, 9.5, false, nw), 0); P('CH', end, nice(n.by) + ', ' + ink301(n.when), F(9, false, GREY), A('left', 'top', { s: 1 })); P('VE', end, ink301(n.txt), F(9.5), A('left', 'top', { w: 1 }), null, 'PR'); ht[end] = 8 + k * 14; end += 1; }); }
+    ht[end] = 6;
+    // the strip: navy at the top runs softly into teal, row by row
+    const mix = (f) => [0, 2, 4].map((i) => Math.round(parseInt('14395A'.slice(i, i + 2), 16) * (1 - f) + parseInt('1A7480'.slice(i, i + 2), 16) * f).toString(16).toUpperCase().padStart(2, '0')).join(''); let tot = 0, y = 0; for (let r = 1; r <= hr; r++) tot += ht[r];
+    for (let r = 1; r <= hr; r++) { const g2 = [mix(y / tot), mix((y + ht[r]) / tot)]; y += ht[r]; strip.forEach((k) => { at(k, r).fill = g2; }); at('PR', r).font = Object.assign({}, at('PR', r).font, { c: [2, 9, 10, hr].includes(r) ? 'FFFFFF' : r === 3 ? '9FE0DA' : 'D3E6EC' }); }
+    K.forEach((k) => { at(k, t).bd = Object.assign({ top: ['medium', NAVY] }, ti === t ? { bottom: ['thin', NAVY] } : {}); if (ti !== t) at(k, ti).bd = { bottom: ['thin', NAVY] }; });
+    // the file
+    const fonts = ['<font><sz val="10"/><name val="Arial"/><family val="2"/></font>'], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], bds = ['<border><left/><right/><top/><bottom/><diagonal/></border>'], fmts = [], xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'], ix = (L, v) => { let i = L.indexOf(v); if (i < 0) i = L.push(v) - 1; return i; };
+    const sty = (c) => { const f = c.font, a = c.al, fo = ix(fonts, '<font>' + (f.b ? '<b/>' : '') + '<sz val="' + f.z + '"/><color rgb="FF' + f.c + '"/><name val="Arial"/><family val="2"/></font>'), col = (v) => '<color rgb="FF' + v + '"/>', fi = !c.fill ? 0 : ix(fills, Array.isArray(c.fill) ? '<fill><gradientFill type="linear" degree="90"><stop position="0">' + col(c.fill[0]) + '</stop><stop position="1">' + col(c.fill[1]) + '</stop></gradientFill></fill>' : '<fill><patternFill patternType="solid"><fgColor rgb="FF' + c.fill + '"/><bgColor indexed="64"/></patternFill></fill>');
+      const sd = (k) => (c.bd[k] ? '<' + k + ' style="' + c.bd[k][0] + '">' + col(c.bd[k][1]) + '</' + k + '>' : '<' + k + '/>'), bo = ix(bds, '<border>' + ['left', 'right', 'top', 'bottom'].map(sd).join('') + '<diagonal/></border>'), nf = !c.nf ? 0 : { 0: 1, '#,##0.00': 4, '0.00': 2, '0%': 9 }[c.nf] || 164 + ix(fmts, c.nf);
+      return ix(xfs, '<xf numFmtId="' + nf + '" fontId="' + fo + '" fillId="' + fi + '" borderId="' + bo + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + (a ? '<alignment horizontal="' + a.h + '" vertical="' + a.v + '"' + (a.w ? ' wrapText="1"' : '') + (a.i ? ' indent="' + a.i + '"' : '') + (a.s ? ' shrinkToFit="1"' : '') + '/>' : '<alignment vertical="center"/>') + '</xf>'); };
+    const n8 = (v) => String(Math.round(v * 1e8) / 1e8); let data = '';
+    for (let r = 1; r <= end; r++) { const q = cells[r] || {}; data += '<row r="' + r + '" ht="' + ht[r] * 0.75 + '" customHeight="1">' + K.filter((k) => q[k]).map((k) => { const c = q[k], h = '<c r="' + C[k] + r + '" s="' + sty(c) + '"';
+      if (c.f) return h + (typeof c.v === 'string' ? ' t="str"' : '') + '><f>' + X(c.f) + '</f><v>' + (typeof c.v === 'string' ? X(c.v) : n8(c.v)) + '</v></c>'; if (c.rich) return h + ' t="inlineStr"><is>' + c.rich + '</is></c>';
+      if (typeof c.v === 'number') return h + '><v>' + n8(c.v) + '</v></c>'; return c.v ? h + ' t="inlineStr"><is><t xml:space="preserve">' + X(c.v) + '</t></is></c>' : h + '/>'; }).join('') + '</row>'; }
+    const dx = [], cf = [], rl2 = (ref, f, c, b, stop) => { const d = '<dxf><font><b val="' + (b ? 1 : 0) + '"/><color rgb="FF' + c + '"/></font></dxf>'; cf.push([ref, '<cfRule type="expression" dxfId="' + ix(dx, d) + '" priority="' + (cf.length + 1) + '"' + (stop ? ' stopIfTrue="1"' : '') + '><formula>' + X(f) + '</formula></cfRule>']); }, p0 = '$' + C.PR + r0;
+    rl2(C.PR + 9, '$' + C.PR + '$9<0', 'FFC2B4', 1); rl2(C.PR + t, Z + '<0', 'C0392B', 1); rl2(g('BA'), '$' + C.BA + r0 + '=0', '9AA9B3', 0); rl2(g('PR'), p0 + '=0', '9AB4BA', 0, 1); rl2(g('PR'), 'AND(' + p0 + '<0,$' + C.SA + r0 + '="incl.")', '6B7D8A', 0, 1); rl2(g('PR'), p0 + '<0', 'C0392B', 1);
+    const cfx = [...new Set(cf.map((c) => c[0]))].map((ref) => '<conditionalFormatting sqref="' + ref + '">' + cf.filter((c) => c[0] === ref).map((c) => c[1]).join('') + '</conditionalFormatting>').join('');
+    const cwd = (k) => (W[k] > 12 ? (W[k] - 5) / 7 : W[k] / 12), sz = logo ? XL.pngSize(logo) : null, area = 'A1:' + C.PE + end, foot = (s) => '&"Arial,Regular"&8&K5F727F' + s.replace(/&(?!P|N)/g, '&&');
+    const sheet = XH301 + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="' + area + '"/><sheetViews><sheetView showGridLines="0" showRowColHeaders="0" tabSelected="1" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>' +
+      '<cols>' + K.map((k, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + cwd(k) + '" customWidth="1"/>').join('') + '<col min="' + (K.length + 1) + '" max="16384" width="13" hidden="1" customWidth="1"/></cols><sheetData>' + data + '</sheetData><mergeCells count="' + merges.length + '">' + merges.map((m) => '<mergeCell ref="' + m[0] + m[2] + ':' + m[1] + m[2] + '"/>').join('') + '</mergeCells>' + cfx +
+      '<printOptions horizontalCentered="1"/><pageMargins left="0.36" right="0.36" top="0.3" bottom="0.44" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>' + X('&L' + foot(info.gen) + '&R' + foot('Page &P of &N')) + '</oddFooter></headerFooter>' + (sz ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
+    const styles = XH301 + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (fmts.length ? '<numFmts count="' + fmts.length + '">' + fmts.map((f, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + X(f) + '"/>').join('') + '</numFmts>' : '') + '<fonts count="' + fonts.length + '">' + fonts.join('') + '</fonts><fills count="' + fills.length + '">' + fills.join('') + '</fills><borders count="' + bds.length + '">' + bds.join('') + '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="' + dx.length + '">' + dx.join('') + '</dxfs><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/></styleSheet>';
+    const CT = 'application/vnd.openxmlformats-officedocument.', files = [{ name: '[Content_Types].xml', data: XH301 + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="' + CT + 'spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + CT + 'spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' + CT + 'spreadsheetml.styles+xml"/>' + (sz ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="' + CT + 'drawing+xml"/>' : '') + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>' },
+      { name: '_rels/.rels', data: rels301([['rId1', 'officeDocument', 'xl/workbook.xml'], ['rId2', 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', 'docProps/core.xml']]) },
+      { name: 'docProps/core.xml', data: XH301 + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + X('Cost sheet ' + info.job) + '</dc:title><dc:creator>ETHIX</dc:creator><cp:lastModifiedBy>' + X(nice(info.user)) + '</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') + '</dcterms:created></cp:coreProperties>' },
+      { name: 'xl/workbook.xml', data: XH301 + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="16000" activeTab="0"/></bookViews><sheets><sheet name="Cost sheet" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">\'Cost sheet\'!$A$1:$' + C.PE + '$' + end + '</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">\'Cost sheet\'!$' + hr + ':$' + hr + '</definedName></definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', data: rels301([['rId1', 'worksheet', 'worksheets/sheet1.xml'], ['rId2', 'styles', 'styles.xml']]) }, { name: 'xl/styles.xml', data: styles }, { name: 'xl/worksheets/sheet1.xml', data: sheet }];
+    if (sz) { const cy = 48 * 9525, cx = Math.floor(48 * sz[0] / sz[1]) * 9525;
+      files.push({ name: 'xl/worksheets/_rels/sheet1.xml.rels', data: rels301([['rId1', 'drawing', '../drawings/drawing1.xml']]) }, { name: 'xl/drawings/_rels/drawing1.xml.rels', data: rels301([['rId1', 'image', '../media/image1.png']]) }, { name: 'xl/media/image1.png', data: logo },
+        { name: 'xl/drawings/drawing1.xml', data: XH301 + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>19050</xdr:rowOff></xdr:from><xdr:ext cx="' + cx + '" cy="' + cy + '"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="ETHIX logo" descr="ETHIX Shipping"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>' }); }
+    return XL.zip(files);
+  }
+  function costInfo301(j, C) {   // what the cost sheet says beside the lines
+    const D = C.data, I = costInfo(j, C), st = (t) => (t ? stampText(dxb(t)) : ''), w = (d) => day301(d), cr = j.mode === 'courier', nt = (s) => nice(s).replace(/(\d{2}:\d{2})$/, '$1');
+    const by = (n, t) => (n ? 'by ' + nice(n) + (t ? ', ' + nt(st(t)) : '') : t ? nt(st(t)) : '');
+    return Object.assign(I, { job: j.jobNo, ports: j.mode === 'misc' ? [j.against ? 'AGAINST ' + j.against : 'COSTING ONLY'] : j.pol && j.pod ? [j.pol, j.pod] : [j.pol || j.pod || '—'], when: [j.etd ? (cr ? 'Pick-up ' : 'ETD ') + w(j.etd) : '', j.eta ? (cr ? 'Delivery ' : 'ETA ') + w(j.eta) : ''].filter(Boolean).join(',  '),
+      st1: D.status === 'LOCKED' ? 'Costing done and locked' : I.unsaved ? 'Draft, changes not saved' : 'Draft', st2: D.status === 'LOCKED' ? by(D.lockedBy, D.lockedAt) : D.by || D.at ? 'saved ' + by(D.by, D.at) : 'not saved yet', gen: 'Generated ' + day301(dxb(Date.now())) + ' ' + stampText(dxb(Date.now())).slice(-5) + ' by ' + nice(state.user) + ' from ETHIX' });
+  }
+
+  // ---------- the list of 25 Dec: containers in the bell of sales ----------
+  const cont301 = (j) => (j && boxesOf(j) ? box301(j.cargo) : '');
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
   // exposed for automated tests only (no data, no token)
-  window.__ethix = { parseDate, mapHeaders, buildJob, computeHome, today0, journeyFor, nextStep, costWorkbook, voyage: () => ({ running: voyage.running, leg: voyage.leg, phase: voyage.phase }) };
+  window.__ethix = { parseDate, mapHeaders, buildJob, computeHome, today0, journeyFor, nextStep, papers301: { costSheet301, quotePdf301, jobsPaper301, dnPaper301, deliveryNote301, dnPrint301, pap301 }, voyage: () => ({ running: voyage.running, leg: voyage.leg, phase: voyage.phase }) };
 })();

@@ -4110,20 +4110,6 @@ body:has(#savePill:not([hidden])) .fail927 { bottom: calc(72px + env(safe-area-i
   body.is-dnp927 > *:not(.dnp927) { display: none !important; }
   body.is-dnp927::before, body.is-dnp927::after { display: none !important; }
   .dnp927 { display: block; font: 700 9.5pt/1.3 Arial, Helvetica, sans-serif; color: #0B1B2B; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .dnp927 header { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 5pt; margin-bottom: 14pt; border-bottom: 1.5pt solid #1C5179; }
-  .dnp927 header img { height: 1.05cm; } .dnp927 header div { text-align: right; }
-  .dnp927 h1 { margin: 0; font: 700 16pt/1.2 Arial, Helvetica, sans-serif; letter-spacing: 1.5pt; color: #0B1B2B; } .dnp927 header p { margin: 0; font-size: 8pt; letter-spacing: 0.6pt; color: #0E7C7B; }
-  .dnp927 table { width: 100%; border-collapse: collapse; table-layout: fixed; } .dnp927 th, .dnp927 td { padding: 3pt 5.5pt; border: 0.5pt solid #C5CFD9; text-align: left; vertical-align: middle; height: 20pt; box-sizing: border-box; overflow-wrap: anywhere; }
-  .dnp927 th { background: #F1F4F8; font-size: 7pt; letter-spacing: 0.6pt; color: #3E4C5E; } .dnp927 th i { display: block; font-style: normal; font-weight: 400; color: #6B7A8A; }
-  .dnp927 h2 { margin: 11pt 0 4pt; font: 700 8pt/1.2 Arial, Helvetica, sans-serif; letter-spacing: 1pt; color: #1C5179; }
-  .dnp927 .p-c thead th { border-bottom: 1pt solid #1C5179; } .dnp927 .p-c th:nth-child(1) { width: 6.9%; } .dnp927 .p-c th:nth-child(3), .dnp927 .p-c th:nth-child(4) { width: 12%; } .dnp927 .p-c th:nth-child(n+5) { width: 16%; }
-  .dnp927 .p-c th:not(:nth-child(2)), .dnp927 .p-c td:not(:nth-child(2)) { text-align: center; } .dnp927 .p-c tbody td:first-child { font-weight: 400; color: #6B7A8A; }
-  .dnp927 .p-c tfoot td, .dnp927 .p-c tfoot td:nth-child(2) { background: #F1F4F8; text-align: center; } .dnp927 .p-c tfoot td:first-child { text-align: right; letter-spacing: 0.6pt; color: #0B1B2B; }
-  .dnp927 .p-a { margin: 9pt 0 11pt; font-weight: 400; font-style: italic; font-size: 9pt; color: #3E4C5E; }
-  .dnp927 .p-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20pt; align-items: start; } .dnp927 .p-2 th { width: 38%; background: none; } .dnp927 .p-2 th.h { width: auto; background: #F1F4F8; border-bottom: 1pt solid #1C5179; font-size: 8pt; letter-spacing: 1pt; color: #1C5179; }
-  .dnp927 .p-2 .sg > * { height: 64pt; vertical-align: top; } .dnp927 .p-n { height: 21pt; border-bottom: 0.5pt solid #C5CFD9; }
-  .dnp927 footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding-top: 5pt; border-top: 0.5pt solid #C5CFD9; font-size: 7.5pt; font-weight: 400; color: #6B7A8A; }
-  .dnp927 tr, .dnp927 .p-2 { break-inside: avoid; }
 }
 
 /* ======================================================================================================== v2.9.28
@@ -4701,3 +4687,40 @@ body:has(#savePill:not([hidden])) .fail927 { bottom: calc(72px + env(safe-area-i
   .cost-banner.is-locked { align-items: flex-start; } .cost-banner.is-locked > svg { margin-top: 3px; } .cost-banner.is-locked > span:not(.inv-on-cost) { flex: 1 1 0; min-width: 0; } .cost-banner.is-locked .inv-on-cost { flex: 1 1 100%; }
 }
 .vc924.is-on:not(.is-none924) em { color: #DCE8F3; } .vc924.is-on:not(.is-none924) em i { color: #BFEDEC; }
+
+/* ======================================================================================================================================
+   v3.0.01 (Amal, 25 Dec 2026) — the five papers (print of the delivery note), selected chips like the menu, containers in the bell of
+   sales, the flag button on their Follow-ups rows, the first row of the job page */
+/* ---------- a selected chip = the selected menu item: flat navy, white, the plain number ---------- */
+.choice.is-on, .ev-on .choice.is-on, .meta-chip.is-cover-ask, .wo-c911.is-on, .vc924.is-on:not(.is-none924), .c912-chip.is-on, .nm913-tabs button.is-on, .rd915-tab.is-on, .fchip[aria-pressed="true"] { border-color: transparent; background: var(--ngs) border-box; box-shadow: 0 8px 18px -12px rgba(11, 48, 74, 0.6); }
+.ct-b .cur.is-usd { border-color: transparent; background: var(--ngs) border-box; box-shadow: none; }
+.vc924.is-on b, .fchip[aria-pressed="true"] .tab-n { min-width: 0; padding: 0 0 0 2px; background: none; color: #FFFFFF; font-size: 12px; font-weight: 700; }
+/* ---------- the bell of sales ---------- */
+.nt-n301 { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--navy); white-space: nowrap; }
+.n300 .nt-text { display: block; max-height: none; overflow: visible; -webkit-line-clamp: none; }
+/* ---------- Follow-ups of sales: the flag beside the button ---------- */
+.sr300.has-fl301 { grid-template-columns: minmax(220px, 1.5fr) minmax(110px, 0.55fr) minmax(230px, 1.45fr) 226px; }
+.sr-act300 { align-items: center; gap: 8px; }
+.sr-act300 > .rr-flag924 { width: 38px; height: 38px; margin: 0; order: -1; }
+/* ---------- the job page, first row ---------- */
+@media (min-width: 760px) { .voyage-page .crumbs .status-pill { flex: none; white-space: nowrap; } .voyage-page .crumbs .vh-rm-add { flex: none; white-space: nowrap; } .voyage-page .crumbs .fl9281:has(> .vh-rm-add) { flex: none; } .voyage-page .crumbs.is-wrap301 .vh-idrow { flex: 1 1 calc(100% - 60px); min-width: 0; flex-wrap: wrap; row-gap: 7px; } }
+@media (max-width: 759px) {
+  .sr300.has-fl301 { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); }
+  .sr-act300 > .rr-flag924 { flex: none; width: 44px; height: 44px; }
+  .sr300.has-fl301:not(.is-pend):not(.is-mine) .sr-act300 { gap: 10px; } .sr300.has-fl301:not(.is-pend):not(.is-mine) .sr-act300 > .rr-flag924 { width: 40px; height: 40px; } .sr300.has-fl301:not(.is-pend):not(.is-mine) .sr-main300 { padding-right: 84px; }
+}
+/* ---------- the delivery note on paper: the same picture and the same places as the Word file ---------- */
+@media print {
+  .dnp301 { position: relative; box-sizing: border-box; width: 794px; height: 1122px; overflow: hidden; font: 400 11.33px/14.8px 'Ethix Text', 'Segoe UI', Arial, sans-serif; color: #0E2032; letter-spacing: 0; break-inside: avoid; }
+  .dnp301 * { box-sizing: border-box; } .dnp301 > img { position: absolute; left: 0; top: 0; width: 794px; height: 1123px; }
+  .dnp301 i { display: block; font-style: normal; font-size: 10.67px; line-height: 13.67px; color: #4B5F6C; } .dnp301 b { font-weight: 700; } .dnp301 h1 { position: absolute; left: 284px; top: 49px; margin: 0; font: 400 26.67px/34px 'Ethix Display', Arial, sans-serif; letter-spacing: -0.2px; color: #0E2032; white-space: pre; } .dnp301 h1 span { margin-left: 7px; color: #2A83A0; letter-spacing: -0.73px; }
+  .dnp301 .d-f { padding-bottom: var(--sp); } .dnp301 .d-l { position: absolute; left: 56px; top: 117px; width: 172px; } .dnp301 .d-f b { display: block; font-size: 12.67px; line-height: 17px; }
+  .dnp301 s { display: block; text-decoration: none; font-size: 10.67px; line-height: 14.8px; color: #33485A; } .dnp301 .d-n i { margin-bottom: 12px; } .dnp301 u { display: block; height: 34px; border-bottom: 1px solid #BECDD6; text-decoration: none; }
+  .dnp301 .d-r { position: absolute; left: 284px; top: 117px; width: 454px; } .dnp301 .d-at { min-height: 26px; margin-bottom: 30.5px; font-size: 19.33px; line-height: 26px; font-weight: 700; } .dnp301 .d-at.is-2 { margin-bottom: 14px; line-height: 20px; }
+  .dnp301 table { width: 454px; border-collapse: collapse; table-layout: fixed; } .dnp301 th, .dnp301 td { height: auto; padding: 0; border: 0; background: none; text-align: left; vertical-align: middle; font-weight: 400; letter-spacing: 0; overflow-wrap: anywhere; }
+  .dnp301 thead th { height: 22px; vertical-align: top; font-size: 10.67px; line-height: 13.67px; color: #4B5F6C; border-bottom: 2px solid #1C5179; } .dnp301 tbody td { font-size: 11.33px; line-height: 13.33px; border-bottom: 1px solid #BECDD6; } .dnp301 tbody tr:last-child td { border-bottom: 2px solid #1C5179; } .dnp301 td.n { color: #6B7D8A; }
+  .dnp301 tfoot td, .dnp301 tfoot td:first-child, .dnp301 tfoot td:nth-child(2) { height: 31px; padding: 0; background: none; font-size: 12px; font-weight: 700; color: #0E2032; } .dnp301 tfoot td:first-child { text-align: left; } .dnp301 th.r, .dnp301 td.r, .dnp301 tfoot td.r { text-align: right; } .dnp301 th.u, .dnp301 td.u, .dnp301 tfoot td.u { padding-left: 16px; text-align: left; }
+  .dnp301 .d-p { display: grid; grid-template-columns: 219px 219px; justify-content: space-between; row-gap: 18px; } .dnp301 .d-p > div { height: 40px; border-bottom: 1.33px solid #9FB4C0; } .dnp301 .d-p b { display: block; font-size: 12.67px; line-height: 24px; } .dnp301 .d-cn { margin-top: 37px; } .dnp301 .d-cn .d-p { row-gap: 6px; } .dnp301 .d-who { margin-top: 36px; }
+  .dnp301 .d-r p { margin: 0; font-size: 12px; line-height: 16.8px; color: #1E3346; } .dnp301 .d-st { position: absolute; left: 292px; width: 200px; top: 1030px; text-align: center; } .dnp301 .d-sg { position: absolute; left: 519px; top: 1030px; }
+  .dnp301 footer { position: absolute; left: 56px; right: 56px; bottom: auto; top: 1079px; display: flex; justify-content: space-between; padding: 0; border: 0; font-size: 9.33px; line-height: 13.3px; font-weight: 400; letter-spacing: 0; color: #6B7D8A; } .dnp301 footer b { color: #0E2032; }
+}
