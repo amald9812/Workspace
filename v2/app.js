@@ -3800,7 +3800,7 @@ const EWSD = (() => {
       const m = String(getComputedStyle(el).backgroundImage || '').match(/data:image\/png;base64,([A-Za-z0-9+\/=]+)/); el.remove();
       if (m) { const bin = atob(m[1]); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); logoBytes = u; return logoBytes; }
     } catch (e) { /* try the file */ }
-    try { const r = await fetch('assets/ethix-logo-color.png', { cache: 'force-cache' }); if (r.ok) logoBytes = new Uint8Array(await r.arrayBuffer()); } catch (e) { /* no logo then */ }
+    try { logoBytes = await get301('assets/ethix-logo-color.png'); } catch (e) { /* no logo then */ }
     return logoBytes;
   }
   function costInfo(j, C) {
@@ -3825,10 +3825,7 @@ const EWSD = (() => {
     try {
       const blob = costSheet301(costInfo301(j, C), await costLogo());
       const name = 'ETHIX_Cost_sheet_' + String(j.jobNo).replace(/[^A-Za-z0-9\-]+/g, '_') + '.xlsx';
-      const url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
-      toast('Excel ready · ' + name);
+      done301(blob, name, 'Excel ready · ' + name);
     } catch (e) { toast('The Excel file could not be made: ' + e.message, { error: true }); }
   }
 
@@ -9401,8 +9398,8 @@ const EWSD = (() => {
         if (e.target.closest('[data-act="cost-save"]')) { saveCost(j); return; }
         if (e.target.closest('[data-act="cost-done"]')) { costDone(j); return; }
         if (e.target.closest('[data-act="cost-unlock"]')) { costUnlock(j); return; }
-        if (e.target.closest('[data-act="cost-quote925"]')) { quoteCost925(j); return; }   // v2.9.25
-        if (e.target.closest('[data-act="cost-xlsx"]')) { exportCost(j); return; }
+        if (e.target.closest('[data-act="cost-quote925"]')) { run301('quote', 'quotation', () => quoteCost925(j)); return; }   // v2.9.25
+        if (e.target.closest('[data-act="cost-xlsx"]')) { run301('xlsx', 'Excel file', () => exportCost(j)); return; }
         if (e.target.closest('[data-act="cost-log"]')) { C.showLog = !C.showLog; rerender(); return; }
         if (e.target.closest('[data-act="cost-add"]')) { addCostLine(j, ''); return; }
         const qc = e.target.closest('[data-quick-charge]'); if (qc) { addCostLine(j, qc.dataset.quickCharge); return; }
@@ -9541,7 +9538,7 @@ const EWSD = (() => {
           toast('All marked as seen'); return;
         }
         if (e.target.closest('[data-act="rem-late"]')) { go('#/follow-ups'); return; }
-        if (e.target.closest('[data-act="jobs-word"]')) { jobsWord301(); return; }
+        if (e.target.closest('[data-act="jobs-word"]')) { run301('jobs', 'Word file', jobsWord301); return; }
         const wo = e.target.closest('[data-wk-off]'); if (wo) { state.wkOff93 = +wo.dataset.wkOff || 0; state.wkDay92 = ''; rerender(); return; }
         const wd = e.target.closest('[data-wkday]');
         if (wd) { state.wkDay92 = wd.dataset.wkday && wd.dataset.wkday !== state.wkDay92 ? wd.dataset.wkday : ''; rerender(); return; }
@@ -9888,7 +9885,7 @@ const EWSD = (() => {
         if (e.target.closest('[data-wo-cancel911]')) { state.woAdd911 = null; refreshOverlay(); return; }
         const wf = e.target.closest('[data-wf911]'); if (wf) { state.wf911 = state.wf911 === wf.dataset.wf911 ? '' : wf.dataset.wf911; rerender(); return; }
         const fu = e.target.closest('[data-ft-use911]'); if (fu) { const i = $('[name="lineFree"]'); if (i) { i.value = fu.dataset.ftUse911; i.dispatchEvent(new Event('input', { bubbles: true })); i.focus(); } return; }
-        const hw = e.target.closest('[data-ho-word911]'); if (hw) { hoWord301(hw.dataset.hoWord911); return; }
+        const hw = e.target.closest('[data-ho-word911]'); if (hw) { run301('ho', 'Word file', () => hoWord301(hw.dataset.hoWord911)); return; }
         const nt = e.target.closest('[data-tab911]'); if (nt && nt.dataset.job) { const j = findJob(nt.dataset.job); if (j) state.voyageTab[j.jobNo] = nt.dataset.tab911; }
       }, true);
       document.addEventListener('keydown', (e) => {
@@ -10148,7 +10145,7 @@ const EWSD = (() => {
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v3.0.04';   // the problem log and the speed log say the build
+  const V922 = 'v3.0.05';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobPage: 'Open a job, one trip', ethixJobStory: 'Open a job',
@@ -11019,10 +11016,7 @@ const EWSD = (() => {
       if (!Q.rows.some((r) => !r.incl)) { toast('Add a selling rate first — the quote shows the selling side.', { error: true }); return; }
       const blob = await quotePdf301(Q);
       const name = 'ETHIX_Quotation_' + String(j.jobNo).replace(/[^A-Za-z0-9\-]+/g, '_') + '.pdf';
-      const url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
-      toast('Quotation ready · ' + name + (C.dirty ? ' · includes changes not saved yet' : ''));
+      done301(blob, name, 'Quotation ready · ' + name + (C.dirty ? ' · includes changes not saved yet' : ''));
     } catch (e) { toast('The quotation could not be made: ' + e.message + '.', { error: true }); }
   }
 
@@ -11886,7 +11880,7 @@ const EWSD = (() => {
     if (a === 'word' || a === 'print') {
       const j = findJob(o.no); if (!j) return;
       const M = dnModel927(o, j); dnKeep927();
-      if (a === 'word') { deliveryNote301(j, M); dnClose927(); } else dnPrint301(j, M);
+      if (a === 'word') { run301('dn', 'delivery note', () => deliveryNote301(j, M)); dnClose927(); } else run301('dn', 'delivery note', () => dnPrint301(j, M));
       return;
     }
     if (a === 'truck') o.i = i;
@@ -13197,19 +13191,42 @@ const EWSD = (() => {
   //   formulas)  4 ACTIVE JOBS and 5 HAND-OVER (Word, one function)
   // =================================================================================================================
   const PAP301 = new Map();
+  // v3.0.05 (Amal, 25 Dec: "not loading, no message"): a file that never answers no longer holds the paper for ever: 12 seconds, one more try past the
+  // browser's memory, then a message. The button turns while a paper is made, a second tap does nothing, and it is free again in every case.
+  async function get301(url, kind, again) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
+    try { const r = await fetch(url, { signal: c.signal, cache: again ? 'reload' : 'default' }); if (!r.ok) throw new Error('missing'); return kind === 'json' ? await r.json() : new Uint8Array(await r.arrayBuffer()); } finally { clearTimeout(t); }
+  }
   function pap301(name, kind) {   // one file of assets/papers: kept once loaded, asked for again after a failure
     if (!PAP301.has(name)) {
-      const p = fetch('assets/papers/' + name + '?v=3001').then((r) => { if (!r.ok) throw new Error('missing'); return kind === 'json' ? r.json() : r.arrayBuffer().then((b) => new Uint8Array(b)); })
+      const url = 'assets/papers/' + name + '?v=3001', p = get301(url, kind).catch(() => get301(url, kind, true))
         .catch(() => { PAP301.delete(name); throw new Error('the file ' + name + ' did not load. Check the internet and try again. If it stays, the folder assets/papers is not on the site yet'); });
       PAP301.set(name, p);
     }
     return PAP301.get(name);
   }
+  const wait301 = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);   // goes on without it after a while
+  const BUSY301 = new Set();
+  async function run301(key, what, fn) {
+    if (BUSY301.has(key)) return;
+    const mark = () => { document.body.dataset.paper301 = [...BUSY301].join(' '); }, say = 'Making the ' + what + '…'; BUSY301.add(key); mark();
+    const show = setTimeout(() => { if (!state.savingCount) { clearTimeout(state.pillT98); pill99('saving', say); } }, 200); let stop;
+    try { await Promise.race([Promise.resolve().then(fn), new Promise((_, no) => { stop = setTimeout(() => no(new Error('it took too long. Check the internet and try again')), 45000); })]); }
+    catch (e) { toast('The ' + what + ' could not be made: ' + e.message + '.', { error: true }); }
+    finally { clearTimeout(stop); clearTimeout(show); BUSY301.delete(key); mark(); const t = $('#savePillText'); if (t && t.textContent === say) pillOut99(true); }
+  }
   function save301(blob, name) {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
-    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 30000);
   }
+  function done301(blob, name, text) {   // made long after the tap: the browser may refuse the download without a word, so the message has a button
+    const late = !!navigator.userActivation && !navigator.userActivation.isActive;
+    save301(blob, name); toast(text, late ? { action: { label: 'Download', fn: () => save301(blob, name) } } : {});
+  }
+  // the files of a paper come when the pointer or the finger reaches its button: ready at the tap
+  const W3301 = ['EthixText-Regular.ttf', 'EthixText-Bold.ttf', 'EthixDisplay-Regular.ttf'], NEED301 = [['[data-act="jobs-word"], [data-ho-word911]', ['jobs-1.png', 'jobs-2.png'].concat(W3301)], ['[data-act="dnote"], [data-dn9="word"], [data-dn9="print"]', ['delivery-note.png'].concat(W3301)], ['[data-act="cost-quote925"]', ['quotation.json', 'quote-550.ttf', 'quote-600.ttf', 'quote-650.ttf', 'quote-700.ttf', 'EthixDisplay-Regular.ttf']]];
+  ['pointerover', 'focusin'].forEach((ev) => document.addEventListener(ev, (e) => { const t = e.target; if (!t.closest) return; const n = NEED301.find((x) => t.closest(x[0])); if (n) n[1].forEach((f) => pap301(f, /json$/.test(f) ? 'json' : '').catch(() => {})); }, { passive: true }));
   // what the paper fonts can write: the plain apostrophe, no arrows, letters outside Latin without their marks
   const PLAIN301 = { 'ş': 's', 'Ş': 'S', 'ğ': 'g', 'Ğ': 'G', 'İ': 'I', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ő': 'o', 'Ő': 'O', 'ű': 'u', 'Ű': 'U' };
   const ink301 = (s) => String(s === undefined || s === null ? '' : s).replace(/[′‵]/g, "'").replace(/″/g, '"').replace(/\s*→\s*/g, ' to ').replace(/[\u00A0\u2009\u202F\t]/g, ' ')
@@ -13324,9 +13341,9 @@ const EWSD = (() => {
   const measure301 = { c: null }, mw301 = (t, px, b) => { const c = measure301.c || (measure301.c = document.createElement('canvas').getContext('2d')); c.font = (b ? '700 ' : '400 ') + px + 'px "Ethix Text", "Segoe UI", Arial'; return c.measureText(ink301(t)).width; };
   const linesOf301 = (t, px, b, w) => { let n = 1, cur = ''; ink301(t).split(' ').forEach((x) => { const y = cur ? cur + ' ' + x : x; if (cur && mw301(y, px, b) > w) { n++; cur = x; } else cur = y; while (mw301(cur, px, b) > w && cur.length > 1) { n++; let k = cur.length - 1; while (k > 1 && mw301(cur.slice(0, k), px, b) > w) k--; cur = cur.slice(k); } }); return n; };
   async function faces301() {   // the paper's fonts on this page: for the print and for measuring
-    if (faces301.p) return faces301.p;
+    if (faces301.p) return faces301.p;   // the font itself is needed to measure and to print; its file is checked by pap301
     const p = Promise.all(WFONTS301.map((n) => pap301(n))).then((F) => Promise.all([['Ethix Text', '400'], ['Ethix Text', '700'], ['Ethix Display', '400']].map(([n, w], i) => new FontFace(n, F[i].slice().buffer, { weight: w }).load().then((f) => document.fonts.add(f)))));
-    faces301.p = p; p.catch(() => { faces301.p = null; }); return p;
+    faces301.p = wait301(p, 30000); p.catch(() => { faces301.p = null; }); return p;
   }
   // everything both the Word file and the print need: the fields, the heights, what gives way when it is full
   function dnPaper301(j, M) {
@@ -13377,8 +13394,7 @@ const EWSD = (() => {
       const styles = XH301 + '<w:styles ' + WNS301 + '><w:docDefaults><w:rPrDefault><w:rPr>' + rp(18) + '<w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' + TNORM301 +
         st('Gap', 'Gap', '<w:sz w:val="2"/><w:szCs w:val="2"/>', sp(20)) + st('DNtitle', 'Delivery note title', rp(40, INK, false, 'Ethix Display', -11), sp(510)) + st('DNlabel', 'Delivery note label', rp(16, GREY), sp(205)) + st('DNvalue', 'Delivery note value', rp(19, INK, true), sp(255)) + st('DNaddress', 'Delivery note address', rp(16, '33485A'), sp(222)) + st('DNplace', 'Delivery note place', rp(29, INK, true), sp(390)) + st('DNcargo', 'Delivery note cargo', rp(17), sp(200)) + st('DNtotal', 'Delivery note total', rp(18, INK, true), sp(230)) + st('DNwrite', 'Delivery note filled in', rp(19, INK, true), sp(330)) + st('DNtext', 'Delivery note text', rp(18, '1E3346'), sp(252)) + st('DNfoot', 'Delivery note foot', rp(14, '6B7D8A'), '<w:tabs><w:tab w:val="right" w:pos="10230"/></w:tabs>' + sp(200)) + '</w:styles>';
       const name = dnName301(j, M) + '.docx';
-      save301(await docx301({ doc, styles, foot, docRels: [['rId1', 'image', 'media/ethix_paper.png']], media: [['ethix_paper.png', art]], title: 'Delivery note ' + j.jobNo }), name);
-      toast('Delivery note ready · ' + name);
+      done301(await docx301({ doc, styles, foot, docRels: [['rId1', 'image', 'media/ethix_paper.png']], media: [['ethix_paper.png', art]], title: 'Delivery note ' + j.jobNo }), name, 'Delivery note ready · ' + name);
     } catch (e) { toast('The delivery note could not be made: ' + e.message + '.', { error: true }); }
   }
   async function dnPrint301(j, M) {   // the same picture and the same places as the Word page
@@ -13396,7 +13412,7 @@ const EWSD = (() => {
       document.body.appendChild(el);
       let pg = $('#dnpPage927'); if (!pg) { pg = document.createElement('style'); pg.id = 'dnpPage927'; document.head.appendChild(pg); }
       pg.textContent = '@page { size: A4 portrait; margin: 0; }';
-      const im = $('img', el); if (im.decode) await im.decode().catch(() => {});
+      const im = $('img', el); if (im.decode) await wait301(im.decode().catch(() => {}), 4000);
       const title = document.title; document.title = dnName301(j, M); document.body.classList.add('is-dnp927');
       const end = () => { document.body.classList.remove('is-dnp927'); document.title = title; pg.textContent = ''; el.remove(); URL.revokeObjectURL(src); window.removeEventListener('afterprint', end); };
       window.addEventListener('afterprint', end);
@@ -13434,7 +13450,7 @@ const EWSD = (() => {
     return { j, stage, next, dep, arr, mid, q, red, docs, rmk: hot ? '' : rmk, good: iv && iv.c === '0E7C7B' ? ['Invoice shared with customer'] : [], ports: ports.some(Boolean) ? ports : [], done: j.type === 'CND' ? 'Cleared' : 'Delivered', none: misc ? (j.against ? 'Against ' + j.against : 'Costing only') : 'Route not entered',
       size: box301(j.cargo).replace(/ × /g, '×') || (air ? 'Air' : cr ? 'Courier' : ''), line: String(j.vendor || '').trim().toUpperCase() };
   }
-  const png301 = (cv) => new Promise((ok, no) => cv.toBlob((b) => (b ? b.arrayBuffer().then((x) => ok(new Uint8Array(x)), no) : no(new Error('a picture could not be drawn'))), 'image/png'));
+  const png301 = (cv) => b64301(cv.toDataURL('image/png').split(',')[1] || '');   // at once: toBlob waits for a quiet moment of the page
   async function jobsPaper301(o) {   // o: { jobs, t0, who: [role, name], hand: owner or '', cover: { name, a, b } or null }
     const INK = '0E2032', NAVY = '1C5179', TEAL = '1A7F86', GREY = '5F727F', SOFT = '7D8E9A', HAIR = 'E1E8EC', RED = 'B42318', W = 1009, C = [88, 122, 270, 290, 239], T = tw301, X = wx301, DISP = 'Ethix Display', t0 = o.t0;
     const [art1, art2, logo] = await Promise.all([pap301('jobs-1.png'), pap301('jobs-2.png'), costLogo()]), sz = logo ? XL.pngSize(logo) : null; await faces301();
@@ -13504,21 +13520,21 @@ const EWSD = (() => {
     const rq = '<w:rPr><w:color w:val="' + GREY + '"/><w:sz w:val="15"/></w:rPr>', fld = (x) => '<w:r>' + rq + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + rq + '<w:instrText xml:space="preserve"> ' + x + ' </w:instrText></w:r><w:r>' + rq + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + rq + '<w:t>1</w:t></w:r><w:r>' + rq + '<w:fldChar w:fldCharType="end"/></w:r>';
     const foot = XH301 + '<w:ftr ' + WNS301 + '><w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="' + T(W / 2) + '"/><w:tab w:val="right" w:pos="' + T(W) + '"/></w:tabs></w:pPr>' + R('Prepared by ', 7.5, GREY) + R(nice(state.user), 7.5, INK, true) + R(', ETHIX Shipping', 7.5, GREY) + '<w:r><w:tab/></w:r>' + R('For internal use only', 7.5, GREY) + '<w:r><w:tab/></w:r>' + R('Page ', 7.5, GREY) + fld('PAGE') + R(' of ', 7.5, GREY) + fld('NUMPAGES') + '</w:p></w:ftr>';
     const styles = XH301 + '<w:styles ' + WNS301 + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Ethix Text" w:hAnsi="Ethix Text" w:eastAsia="Ethix Text" w:cs="Ethix Text"/><w:color w:val="' + INK + '"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' + TNORM301 + '</w:styles>';
-    const L = [...IMG.values()], pics = await Promise.all(L.map((x) => png301(x.c.canvas)));
+    const L = [...IMG.values()], pics = L.map((x) => png301(x.c.canvas));
     return docx301({ doc, styles, foot, heads: [[head2, [['rId1', 'image', 'media/paper2.png']].concat(lw ? [['rId2', 'image', 'media/logo.png']] : [])], [hdr(bgP(91)), [['rId1', 'image', 'media/paper1.png']]]],
       docRels: (lw ? [['rId1', 'image', 'media/logo.png']] : []).concat([['rId6', 'header', 'header1.xml'], ['rId7', 'header', 'header2.xml']], L.map((x, i) => [x.id, 'image', 'media/line' + (i + 1) + '.png'])),
       media: [['paper1.png', art1], ['paper2.png', art2]].concat(lw ? [['logo.png', logo]] : [], pics.map((b, i) => ['line' + (i + 1) + '.png', b])), title: (o.hand ? 'Hand-over ' + o.hand : 'Active jobs') + ' ' + date });
   }
   async function jobsWord301() {
     const t0 = today0(), jobs = scoped().filter((j) => j.active); if (!jobs.length) { toast('No active jobs to put in the file'); return; }
-    try { const name = 'ETHIX_Active_jobs_' + day301(t0).replace(/ /g, '-') + '.docx'; save301(await jobsPaper301({ jobs, t0, who: [isSales() ? 'Sales' : 'Customer Service', nice(state.user)], hand: '', cover: null }), name); toast('Word file ready · ' + name); } catch (e) { toast('The Word file could not be made: ' + e.message + '.', { error: true }); }
+    try { const name = 'ETHIX_Active_jobs_' + day301(t0).replace(/ /g, '-') + '.docx'; done301(await jobsPaper301({ jobs, t0, who: [isSales() ? 'Sales' : 'Customer Service', nice(state.user)], hand: '', cover: null }), name, 'Word file ready · ' + name); } catch (e) { toast('The Word file could not be made: ' + e.message + '.', { error: true }); }
   }
   async function hoWord301(owner) {
     owner = upq(owner || state.user); if (!hoOwnerOk911(owner)) return;
     const t0 = today0(), jobs = state.jobs.filter((j) => j.active && j.cs === owner), c = hoCover911(owner); if (!jobs.length) { toast('No active jobs to put in the file'); return; }
     try {
       const name = 'ETHIX_Hand-over_' + nice(owner).replace(/\s+/g, '-') + '_' + day301(t0).replace(/ /g, '-') + '.docx', cover = c && c.status === 'ACCEPTED' ? { name: nice(c.cover), a: parseDate(c.start), b: parseDate(c.end) } : null;
-      save301(await jobsPaper301({ jobs, t0, who: ['Customer Service', nice(owner)], hand: nice(owner), cover }), name); toast('Word file ready · ' + name);
+      done301(await jobsPaper301({ jobs, t0, who: ['Customer Service', nice(owner)], hand: nice(owner), cover }), name, 'Word file ready · ' + name);
     } catch (e) { toast('The Word file could not be made: ' + e.message + '.', { error: true }); }
   }
 
