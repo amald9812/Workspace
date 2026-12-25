@@ -1457,7 +1457,7 @@ const EWSD = (() => {
       '<header class="vhead v9281' + anim + '" style="--d:30ms">' +
         '<div class="vh-r2">' + custBtn910(j) + ownChip98(j) + readyChip(j) +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions">' + (j.mode === 'misc' ? '' : '<button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>') + (dnOn9282(j) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word or print)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
-          : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (isSales() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('flag923', 16) + '<span>ADD FLAG</span></button>' : canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') + '</div>' + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + strip9281(j) +
+          : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (isSales() ? '' : canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') + '</div>' + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + strip9281(j) +
       '</header>' +
       '<div class="ft-top">' + freeCard(j, t0) + '</div>' +
       '<div class="voyage-wrap' + anim + '" style="--d:60ms">' + (j.mode === 'misc' ? misCard(j, jr) : hero(j, jr, t0) + vcard(j, jr, t0)) + '</div>' +
@@ -10148,7 +10148,7 @@ const EWSD = (() => {
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v3.0.03';   // the problem log and the speed log say the build
+  const V922 = 'v3.0.04';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobPage: 'Open a job, one trip', ethixJobStory: 'Open a job',
@@ -13096,26 +13096,13 @@ const EWSD = (() => {
     const d = days(dayOf(s[0]), t0);
     return '<span class="sf300"><b>SALES FOLLOWED UP · ' + esc(String(s[1]).toUpperCase()) + ' ' + (d === 0 ? '' : d === 1 ? 'YESTERDAY ' : fmt(dayOf(s[0])).toUpperCase() + ' ') + esc(hm(s[0])) + '</b>' + (s[2] ? '<span>“' + esc(s[2]) + '”</span>' : '') + '</span>';
   }
-  function rowS300(x, t0, pend) {
-    const j = x.j, f = x.f, n = newest300(f), mine = f.sold && f.sold[1] === state.user ? f.sold : null, busy = state.followBusy.has(keyOf(j)), sale = n && n[3] === 'S';
-    const rm = n && n[2] ? n[2] : ((lr) => (lr ? lr.text : ''))(lastRemark(f));
-    const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : portsTxt300(j.pol, j.pod);
-    const fb = flagBtn924(j);   // v3.0.01
-    return '<li class="sr300' + (fb ? ' has-fl301' : '') + (pend ? ' is-pend' : '') + (mine ? ' is-mine' : '') + '"><button type="button" class="sr-main300" data-job="' + esc(j.jobNo) + '"><span class="sr-c300">' + changedDot(j) + esc(j.customer || '—') + '</span>' +
-        '<span class="sr-r300">' + esc(route || 'Route not entered') + '</span><span class="sr-n300">' + esc(j.jobNo) + ' · ' + esc(j.type) + '</span></button>' +
-      '<span class="sr-cs300"><i>CUSTOMER SERVICE</i><b>' + esc(j.cs ? nice(j.cs) : 'Not assigned') + '</b></span>' +
-      '<span class="sr-last300"><i>LAST FOLLOW-UP</i>' + (n ? '<b>' + (sale ? '<span class="st300">SALES · ' + (n[1] === state.user ? 'YOU' : esc(String(n[1]).toUpperCase())) + '</span>' : esc(nice(n[1])) + ' · ') + '<time>' + esc(when300(n[0], t0)) + '</time></b>' : '<b class="is-none">Not followed up yet</b>') + (rm ? '<span class="sr-rm300">“' + esc(rm) + '”</span>' : '') + '</span>' +
-      '<span class="sr-act300">' + fb + (pend ? '<button type="button" class="btn-brutal sr-mark300" data-mark300="' + esc(j.jobNo) + '"' + (busy ? ' disabled' : '') + '>' + icon('done300', 15) + '<span>MARK FOLLOW-UP</span></button>'
-        : mine ? '<button type="button" class="btn-ghost sr-undo300" data-undo300="' + esc(j.jobNo) + '"' + (busy ? ' disabled' : '') + '>Undo</button>'
-        : '<span class="sr-ok300">' + icon('done300', 14) + '</span>') + '</span></li>';
-  }
   function renderSales300(first) {
     const t0 = today0(), anim = first && first !== 'back99' ? ' reveal' : '', q = (state.roundQ || '').trim().toUpperCase(), all = rowsS300();
     const match = (x) => !q || (x.j.jobNo + ' ' + x.j.customer + ' ' + x.j.route + ' ' + x.j.cs).toUpperCase().includes(q);
     const pend = all.filter(isPend300).sort(dueSort8(t0)), P = new Set(pend), done = all.filter((x) => !P.has(x)).sort((a, b) => ((newest300(b.f) || [0])[0]) - ((newest300(a.f) || [0])[0]));
     const pct = all.length ? Math.round(done.length / all.length * 100) : 100, keepQ = $('#roundSearch') ? $('#roundSearch').value : state.roundQ || '';
     const section = (id, title, rows, p, none) => '<section class="round-sec sec300' + anim + '" aria-labelledby="rs-' + id + '"><div class="tile-head"><h2 class="tile-title" id="rs-' + id + '">' + title + ' <span class="tile-count">' + rows.length + '</span></h2></div>' +
-      (rows.length ? '<ul class="round-list">' + rows.map((x) => rowS300(x, t0, p)).join('') + '</ul>' : empty('check', q ? 'No job here matches “' + state.roundQ.trim() + '”.' : none)) + '</section>';
+      (rows.length ? '<ul class="round-list">' + rows.map((x) => rowS301(x, t0)).join('') + '</ul>' : empty('check', q ? 'No job here matches “' + state.roundQ.trim() + '”.' : none)) + '</section>';
     $('#view').innerHTML = '<div class="wrap round-page no-seg">' +
       '<header class="page-head' + anim + '"><div class="head-main"><div class="meta-line"><span>FOLLOW-UPS · YOUR JOBS · ' + esc(fmtLong(t0)) + '</span><span class="sync" id="sync"><span class="sync-dot"></span><span id="syncText">' + syncText() + '</span></span></div><h1 class="greeting">Follow-ups</h1></div>' +
         '<div class="head-actions"><label class="search">' + icon('search') + '<input id="roundSearch" type="search" placeholder="Job no, customer, port…" aria-label="Filter follow-ups" autocomplete="off" value="' + esc(keepQ) + '"></label>' +
@@ -13123,7 +13110,7 @@ const EWSD = (() => {
       (all.length ? '<section class="round-progress tile tile-ink' + anim + '" style="--d:40ms" aria-label="Progress"><div class="rp-num"><b>' + done.length + '</b><span>/ ' + all.length + '</span></div>' +
         '<div class="rp-main"><div class="rp-label">' + (pend.length ? 'followed up · ' + pend.length + ' pending' : 'All followed up. Nothing is pending today.') + '</div>' +
           '<div class="rp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
-          '<div class="rp-chips"><span>Your follow-up counts for today. Customer Service sees it with your name.</span></div></div></section>' +
+          '<div class="rp-chips"><span>Tap the circle once you’ve followed a job up</span><span>It counts for today. Customer Service sees it with your name.</span></div></div></section>' +
         section('pend', 'PENDING', pend.filter(match), true, 'Nothing is pending today.') + section('done', 'FOLLOWED UP', done.filter(match), false, 'No job is followed up yet.')
         : '<section class="tile">' + empty('check', 'No active jobs yet.') + '</section>') + '</div>';
     if (keepQ && state.roundFocus) { const s = $('#roundSearch'); s.focus(); s.setSelectionRange(keepQ.length, keepQ.length); }
@@ -13131,7 +13118,7 @@ const EWSD = (() => {
   const markPop300 = (no) => () => {
     const j = findJob(no); if (!j) return '';
     const f = followState(j, today0()), n = [f.today ? f.last : null, f.sold].filter(Boolean)[0];
-    if (n) return '<div class="pop-title">Followed up today</div><p class="pop-text">' + esc(nice(n[1])) + ' · ' + esc(hm(n[0])) + '</p>';
+    if (n) return '<div class="pop-title">Followed up today</div><p class="pop-text">' + esc(j.jobNo + ' · ' + (n[1] === state.user ? 'You' : nice(n[1])) + ' · ' + hm(n[0])) + '</p>' + (n[2] ? '<p class="fu-remark">“' + esc(n[2]) + '”</p>' : '') + (isSale300(n) && n[1] === state.user ? '<button type="button" class="btn-ghost pop-wide" data-undo300="' + esc(j.jobNo) + '">Undo</button>' : '');
     return '<div class="pop-title">' + esc(j.customer || j.jobNo) + '</div><p class="pop-text">' + esc(j.jobNo + (j.cs ? ' · ' + nice(j.cs) + ' (Customer Service) sees it' : '')) + '</p>' +
       '<form class="pop-form" data-mark-form300="' + esc(j.jobNo) + '"><label class="pop-label" for="mkTxt300">Remark (optional)</label><textarea id="mkTxt300" class="ta300" rows="2" maxlength="200" placeholder="Type a remark"></textarea>' +
       '<button type="submit" class="btn-brutal pop-main" data-primary>MARK FOLLOW-UP</button></form>';
@@ -13166,7 +13153,7 @@ const EWSD = (() => {
   }
   document.addEventListener('click', (e) => {
     const m = e.target.closest('[data-mark300]'); if (m) { e.preventDefault(); e.stopPropagation(); openPop(m, 'FOLLOW-UP', markPop300(m.dataset.mark300)); if (!isTouch()) setTimeout(() => { const t = $('#mkTxt300'); if (t) t.focus(); }, 30); return; }
-    const u = e.target.closest('[data-undo300]'); if (u) { e.preventDefault(); e.stopPropagation(); undo300(u.dataset.undo300); }
+    const u = e.target.closest('[data-undo300]'); if (u) { e.preventDefault(); e.stopPropagation(); closeOverlays(); undo300(u.dataset.undo300); }
   }, true);
   document.addEventListener('submit', (e) => { const f = e.target.closest('[data-mark-form300]'); if (!f) return; e.preventDefault(); e.stopPropagation(); mark300(f.dataset.markForm300, $('#mkTxt300', f).value); }, true);
 
@@ -13644,6 +13631,23 @@ const EWSD = (() => {
 
   // ---------- the list of 25 Dec: containers in the bell of sales ----------
   const cont301 = (j) => (j && boxesOf(j) ? box301(j.cargo) : '');
+  // Follow-ups of sales: the row of Customer Service, column by column. In the place of the plan: who looks after it. Not here: waiting on, the plan, the remark button.
+  function circle301(j, f) {
+    const no = esc(j.jobNo), mine = f.sold && f.sold[1] === state.user ? f.sold : null, other = f.today ? f.last : f.sold && !mine ? f.sold : null, busy = state.followBusy.has(keyOf(j)) ? ' disabled' : '';
+    if (mine) return '<button type="button" class="rr-check is-on" data-mark300="' + no + '"' + busy + ' aria-label="' + esc(j.jobNo + ' followed up at ' + hm(mine[0]) + '. Show or undo') + '" title="' + esc('Followed up ' + hm(mine[0]) + ' — show or undo') + '">' + TICK + '</button><span class="rr-time">' + hm(mine[0]) + '</span>';
+    return '<button type="button" class="rr-check' + (other ? ' is-other' : '') + '" data-mark300="' + no + '"' + busy + ' aria-label="' + esc(other ? nice(other[1]) + ' followed up ' + j.jobNo + ' at ' + hm(other[0]) : 'Mark ' + j.jobNo + ' as followed up today') + '" title="' + esc(other ? nice(other[1]) + ' followed it up at ' + hm(other[0]) : 'Mark as followed up today') + '">' + TICK + '</button>';
+  }
+  function rowS301(x, t0) {
+    const j = x.j, f = x.f, mine = f.sold && f.sold[1] === state.user, lr = lastRemark(f), n = cont301(j) || (['SFEL', 'SFIL'].includes(j.type) ? 'LCL' : ''), ck = clockRow923(j, t0), c9 = costTag927(j, t0), nx = toneChip(rrNext95(j));
+    return '<li class="rr rr301' + (f.today || f.sold ? ' is-done' : '') + (mine ? ' is-mine' : '') + (f.due ? ' is-due' : '') + (rmk95(j) ? ' has-rmk' : '') + '">' +
+      '<button type="button" class="rr-main" data-job="' + esc(j.jobNo) + '"><span class="rr-job">' + changedDot(j) + copyNo93(j.jobNo) + '<span class="badge">' + esc(j.type) + '</span>' + (n ? '<span class="rr-n301">' + esc(n) + '</span>' : '') + '</span>' +
+        '<span class="rr-cust">' + esc(j.customer || '—') + '</span>' + rrRoute99(j, t0) + rrDates922(j, t0) + '</button>' +
+      '<span class="rr-next">' + flagTag923(j) + tags928(j, t0) + (ck ? ck + c9 : (c9 && COSTCHIP927.test(nx) ? c9 : nx + c9) + cutChips(j)) + '</span>' +
+      '<span class="rr-last"><span>' + esc(lastCheckText(f, t0)) + '</span>' + (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”</span>' : '') + saleLine300(f, t0) + '</span>' +
+      '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
+      '<span class="rr-every"><span class="rr-cs301"><i>CUSTOMER SERVICE</i><b>' + esc(j.cs ? nice(j.cs) : 'Not assigned') + '</b></span></span>' +
+      '<span class="rr-act"><span class="rr-pair925">' + flagBtn924(j) + '</span><span class="rr-chk">' + circle301(j, f) + '</span></span></li>';
+  }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
