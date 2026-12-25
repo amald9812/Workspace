@@ -847,6 +847,7 @@ const EWSD = (() => {
     if (Array.isArray(boot.covers)) state.covers = boot.covers;
     const keep = (old, neu, P) => { const out = Object.assign({}, neu); Object.keys(P).forEach((K) => { if (!busy923(P, K)) return; if (old[K]) out[K] = old[K]; else delete out[K]; }); return out; };
     if (is(boot.flags)) state.flags923 = keep(state.flags923 || {}, boot.flags, state.fPend923);
+    if (is(boot.cov300)) state.cov300 = boot.cov300;   // v3.0: the covers of today (sales)
     if (is(boot.disch)) state.disch923 = keep(state.disch923 || {}, boot.disch, state.dPend923);
     if (Array.isArray(boot.holidays)) { state.hol911 = boot.holidays; holIx911 = null; offMemo911.clear(); }
     if (is(boot.briefs)) state.briefs911 = boot.briefs;
@@ -932,7 +933,7 @@ const EWSD = (() => {
     let r = m ? { name: 'job', jobNo: m[1].trim() } : mc ? { name: 'costjob', jobNo: mc[1].trim() } : h === '#/costing' ? { name: 'costing' } : h === '#/jobs' ? { name: 'jobs' } : h === '#/admin' ? { name: 'admin' } : h === '#/activity' ? { name: 'activity' } : h === '#/health' ? { name: 'health' } : h === '#/names' ? { name: 'names' } : h === '#/enquiries' ? { name: 'enquiries' } : h === '#/follow-ups' || h === '#/round' ? { name: 'round' } : h === '#/notifications' ? { name: 'notif' } : h === '#/cover' ? { name: 'cover' } : h === '#/reader' ? { name: 'reader' } : { name: 'home' };   // v2.9.15: + the Document reader
     const mh911 = h.match(/^#\/handover(?:\/(.+))?$/); if (mh911) r = { name: 'handover', jobNo: (mh911[1] || '').trim().toUpperCase() };   // v2.9.11: the leave hand-over
     if (isAdmin()) { if (!['activity', 'health', 'names'].includes(r.name)) r = { name: 'admin' }; }      // admin works with people, not jobs (v2.9.13: + System health, Customer names)
-    else if (r.name === 'admin' || r.name === 'activity' || r.name === 'health' || r.name === 'names' || (r.name === 'round' && !canEdit()) || (r.name === 'enquiries' && !canNote()) || ((r.name === 'costing' || r.name === 'costjob') && !canNote() && !isView()) || ((r.name === 'cover' || r.name === 'handover' || r.name === 'reader') && !canEdit())) r = { name: 'home' };
+    else if (r.name === 'admin' || r.name === 'activity' || r.name === 'health' || r.name === 'names' || (r.name === 'round' && !canEdit() && !isSales()) || (r.name === 'enquiries' && !canNote()) || ((r.name === 'costing' || r.name === 'costjob') && !canNote() && !isView()) || ((r.name === 'cover' || r.name === 'handover' || r.name === 'reader') && !canEdit())) r = { name: 'home' };
     const want = r.name === 'admin' ? '#/admin' : r.name === 'activity' ? '#/activity' : r.name === 'home' && /^#\/(admin|activity|health|names|round|follow-ups|enquiries|costing|reader)$/.test(h) ? '#/home' : r.name === 'round' && h === '#/round' ? '#/follow-ups' : null;
     if (want && h !== want) history.replaceState(null, '', want);
     return r;
@@ -999,7 +1000,8 @@ const EWSD = (() => {
       { id: 'jobs', label: isSales() ? 'My jobs' : 'Jobs', icon: 'jobs', href: '#/jobs', count: active },
       { id: 'notif', label: 'Notifications', icon: 'bell', act: 'notif' }
     ];
-    if (isSales()) items.push({ id: 'enquiries', label: 'My enquiries', icon: 'enq', href: '#/enquiries', count: enqOpen().length });
+    if (isSales()) items.push({ id: 'round', label: 'Follow-ups', icon: 'check', href: '#/follow-ups', count: pending300().length },   // v3.0
+      { id: 'enquiries', label: 'My enquiries', icon: 'enq', href: '#/enquiries', count: enqOpen().length });
     else if (canEdit()) items.push(
       { id: 'round', label: 'Follow-ups', icon: 'check', href: '#/follow-ups', count: roundRows(today0()).due.length + remDueCount() },
       { id: 'enquiries', label: 'Enquiries', icon: 'enq', href: '#/enquiries', count: enqNew().length },
@@ -1039,7 +1041,7 @@ const EWSD = (() => {
     const p = $('#navList [data-nav="admin"] .count'); if (p && state.admin) p.textContent = state.admin.users.length;
     const setCount = (id, n) => { const el = $('#navList [data-nav="' + id + '"] .count'); if (el) { el.textContent = n; el.hidden = !n; } };
     if (canEdit()) { setCount('round', roundRows(today0()).due.length + remDueCount()); setCount('enquiries', enqNew().length); setCount('cover', covIncoming98().length); }   // v2.9.10: + cover
-    if (isSales()) setCount('enquiries', enqOpen().length);
+    if (isSales()) { setCount('enquiries', enqOpen().length); setCount('round', pending300().length); }
     if (canNote()) setCount('costing', costRows().open);
     drawBadges();
   }
@@ -1393,9 +1395,10 @@ const EWSD = (() => {
     items.forEach((x) => { x.at = x.t ? new Date(x.t) : null; });
     return items;
   }
-  function noteBox() {
+  function noteBox(j) {
     if (!canNote()) return '';
-    return '<form class="note-box" data-act="note"><input type="text" id="noteInput" maxlength="1000" placeholder="' + (isSales() ? 'Add a note for Customer Service…' : 'Add a note for the team…') + '" aria-label="Add a note" autocomplete="off"><button type="submit" class="note-post">Post</button></form>';
+    if (isSales()) return flagBox300(j);   // v3.0: sales adds a flag
+    return '<form class="note-box" data-act="note"><input type="text" id="noteInput" maxlength="1000" placeholder="Add a note for the team…" aria-label="Add a note" autocomplete="off"><button type="submit" class="note-post">Post</button></form>';
   }
   function loadStory(no, force) {
     const k = String(no).toUpperCase();
@@ -1454,7 +1457,7 @@ const EWSD = (() => {
       '<header class="vhead v9281' + anim + '" style="--d:30ms">' +
         '<div class="vh-r2">' + custBtn910(j) + ownChip98(j) + readyChip(j) +
         (j.closed ? closedActions(j) : canEdit() && !mayEdit911(j) ? viewOnly911(j) : canEdit() ? '<div class="vh-actions">' + (j.mode === 'misc' ? '' : '<button type="button" class="btn-ghost" data-act="delay" title="Delay or prepone" aria-label="Delay or prepone">' + icon('clock', 16) + '<span class="bl-full">Delay / prepone</span><span class="bl-short">Delay</span></button>') + (dnOn9282(j) ? '<button type="button" class="btn-ghost" data-act="dnote" title="Delivery note (Word or print)" aria-label="Delivery note">' + icon('truck', 16) + '<span class="bl-full">Delivery note</span><span class="bl-short">Delivery note</span></button>' : '') + '<button type="button" class="btn-ghost" data-act="duplicate" title="Duplicate job" aria-label="Duplicate job">' + icon('copy', 16) + '<span>Duplicate</span></button><button type="button" class="btn-ghost" data-act="edit" title="Edit details" aria-label="Edit details">' + icon('edit', 16) + '<span class="bl-full">Edit details</span><span class="bl-short">Edit</span></button><button type="button" class="btn-brutal" data-act="quick">UPDATE</button></div>'
-          : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') + '</div>' + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + strip9281(j) +
+          : '<div class="vh-actions is-ro"><span class="ro-chip">' + icon('lock', 14) + '<span>UPDATED BY ' + esc(j.cs || 'CUSTOMER SERVICE') + '</span></span>' + (isSales() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('flag923', 16) + '<span>ADD FLAG</span></button>' : canNote() ? '<button type="button" class="btn-brutal btn-icon" data-act="focus-note">' + icon('note', 16) + '<span>ADD A NOTE</span></button>' : '') + '</div>') + '</div>' + (j.closed && j.closed.reason ? '<div class="vh-why">' + esc(j.closed.reason) + '</div>' : '') + strip9281(j) +
       '</header>' +
       '<div class="ft-top">' + freeCard(j, t0) + '</div>' +
       '<div class="voyage-wrap' + anim + '" style="--d:60ms">' + (j.mode === 'misc' ? misCard(j, jr) : hero(j, jr, t0) + vcard(j, jr, t0)) + '</div>' +
@@ -1728,7 +1731,7 @@ const EWSD = (() => {
       if (e.target.closest('[data-act="focus-note"]')) {
         const k = findJob(no) ? findJob(no).jobNo : no;
         if (['details', 'history'].includes(state.voyageTab[k])) { state.voyageTab[k] = 'overview'; rerender(); }
-        const inp = $('#noteInput'); if (inp) { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); inp.focus({ preventScroll: true }); }
+        const inp = $('#noteInput') || $('#flTxt300') || $('.fbox300'); if (inp) { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); inp.focus({ preventScroll: true }); }
         return;
       }
       if (!canEditJob(findJob(no)) && e.target.closest('[data-act="status"], [data-act="quick"], [data-act="edit"], [data-act="delay"]')) return;
@@ -2066,7 +2069,7 @@ const EWSD = (() => {
   };
 
   // ---------- the bell ----------
-  function notifUnread() { const n = state.notif || {}; return (n.items || []).filter((x) => x.t > (n.seen || 0)).length; }
+  function notifUnread() { if (isSales()) return fresh300().length; const n = state.notif || {}; return (n.items || []).filter((x) => x.t > (n.seen || 0)).length; }
   function drawBadges() {
     const n = notifUnread();
     $$('[data-act="notif"] .badge-dot').forEach((b) => { b.textContent = n > 9 ? '9+' : String(n); b.hidden = n === 0; });
@@ -2080,6 +2083,7 @@ const EWSD = (() => {
     if (x.kind === 'delay') return '<strong>' + esc(x.from) + '</strong> marked a delay on';
     if (x.kind === 'costing') return '<strong>' + esc(x.from) + '</strong> on the costing of';
     if (x.kind === 'transfer') return '<strong>' + esc(x.from) + '</strong> transferred';
+    if (x.kind === 'flag') return '<strong>' + esc(x.from) + '</strong> ' + (/Flag cleared/.test(x.text) ? 'cleared a flag on' : /Flag done/.test(x.text) ? 'did a flag on' : 'added a flag on');   // v3.0
     if (x.kind === 'cover') return '<strong>' + esc(x.from) + '</strong> · cover';   // v2.9.8
     return '<strong>' + esc(x.from) + '</strong> updated';
   }
@@ -2093,7 +2097,7 @@ const EWSD = (() => {
     if (isView()) return vwAcct920();   // v2.9.20
     const go2 = (href, ic, label, n) => '<button type="button" class="acct-go" data-href="' + href + '">' + icon(ic, 18) + '<span>' + label + '</span>' + (n ? '<b>' + n + '</b>' : '') + '</button>';
     const shortcuts = canEdit() ? go2('#/follow-ups', 'check', 'Follow-ups', roundRows(today0()).due.length + remDueCount()) + go2('#/enquiries', 'enq', 'Enquiries', enqNew().length) + go2('#/costing', 'costing', 'Costing', costRows().open) + go2('#/cover', 'swap', 'Cover', covIncoming98().length) + go2('#/reader', 'reader915', 'Document reader').replace(/Document reader(?=<)/, 'Document reader<span class="beta927 is-nav">BETA</span>') + arrGo914()   // v2.9.14: Arrange Home (phone) · v2.9.15: Document reader
-      : isSales() ? go2('#/enquiries', 'enq', 'My enquiries', enqOpen().length) + go2('#/costing', 'costing', 'Costing', costRows().open) + arrGo914()
+      : isSales() ? go2('#/follow-ups', 'check', 'Follow-ups', pending300().length) + go2('#/enquiries', 'enq', 'My enquiries', enqOpen().length) + go2('#/costing', 'costing', 'Costing', costRows().open) + arrGo914()
       : isAdmin() ? go2('#/health', 'health913', 'System health') + go2('#/names', 'names913', 'Customer names') : '';   // v2.9.13
     return (shortcuts ? '<div class="acct-shortcuts">' + shortcuts + '</div>' : '') + '<div class="acct"><span class="avatar">' + esc(initials(state.user)) + '</span><div><div class="acct-name" id="drawerTitle">' + esc(state.user === 'MASTER' ? 'ADMIN' : state.user) + '</div><div class="mono small">' + esc(ROLE_NAMES[state.role] || state.role) + '</div></div></div>' +
       (canEdit() ? '<section class="tile vw920-give" id="vw920Give">' + vwGiveHtml920() + '</section>' : '') +   // v2.9.20: give view access
@@ -2351,7 +2355,8 @@ const EWSD = (() => {
     return {
       due: rows.filter((x) => x.f.due).sort(dueSort8(t0)),   // v2.8: urgent first, then by office hours at the port that matters now
       done: rows.filter((x) => x.f.today).sort((a, b) => b.f.last[0] - a.f.last[0]),
-      later: rows.filter((x) => !x.f.due && !x.f.today && x.f.every !== 'PAUSED').sort((a, b) => a.f.nextIn - b.f.nextIn),
+      sold: rows.filter((x) => x.f.soldDue).sort((a, b) => b.f.sold[0] - a.f.sold[0]),   // v3.0
+      later: rows.filter((x) => !x.f.due && !x.f.soldDue && !x.f.today && x.f.every !== 'PAUSED').sort((a, b) => a.f.nextIn - b.f.nextIn),
       paused: rows.filter((x) => x.f.every === 'PAUSED' && !x.f.today),
       all: rows
     };
@@ -2368,7 +2373,7 @@ const EWSD = (() => {
     if (state.followBusy.has(K)) return;
     const prev = (state.follow.checks[K] || []).slice();
     const t0 = today0();
-    const mineAll = prev.filter((c) => !isNote910(c) && days(dayOf(c[0]), t0) === 0 && c[1] === state.user);   // v2.9.10: checks only
+    const mineAll = prev.filter((c) => !isNote910(c) && !isSale300(c) && days(dayOf(c[0]), t0) === 0 && c[1] === state.user);   // v2.9.10: checks only
     const had = mineAll[0] || null, text = String(remark || '').trim();
     if (had && !text) return;
     const blank = had && mineAll.find((c) => !c[2]);
@@ -2418,26 +2423,28 @@ const EWSD = (() => {
     let hist = state.followHist[K];
     const windowStart = addDays(t0, -(state.follow.days || 35));
     if (!hist && first < windowStart) { loadFollowHistory(j); hist = state.followHist[K]; }   // v2.9.28.4: here already
-    const all = hist ? hist.filter((c) => !isNote910(c) && dayOf(c[0]) < windowStart).concat(checksFor(j)) : checksFor(j);   // v2.8 · v2.9.10: checks only
+    const all = hist ? hist.filter((c) => !isNote910(c) && !isSale300(c) && dayOf(c[0]) < windowStart).concat(checksFor(j)) : checksFor(j);   // v2.8 · v2.9.10: checks only
+    const S = {}; (hist ? hist.filter((c) => isSale300(c) && dayOf(c[0]) < windowStart) : []).concat(rowsFor910(j).filter(isSale300)).forEach((c) => { const d = dayOf(c[0]), k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); (S[k] = S[k] || []).push(c); });   // v3.0
     const by = {};
     all.forEach((c) => { const d = dayOf(c[0]); const k = d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); (by[k] = by[k] || []).push(c); });
     const lead = (first.getDay() + 6) % 7;                         // Monday first
     const n = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     let cells = '';
     for (let i = 0; i < lead; i++) cells += '<span></span>';
-    let count = 0;
+    let count = 0, sold = 0;
     for (let d = 1; d <= n; d++) {
       const day = new Date(first.getFullYear(), first.getMonth(), d);
       const c = by[day.getFullYear() + '-' + day.getMonth() + '-' + d];
+      const s = S[day.getFullYear() + '-' + day.getMonth() + '-' + d]; if (s) sold++;
       if (c) count++;
-      const tip = fmt(day) + (c ? ' · ' + c.map((x) => x[1] + ' ' + hm(x[0]) + (x[2] ? ' — ' + x[2] : '')).join(' · ') : '');
-      cells += '<span class="cal-d' + (c ? ' is-on' : '') + (+day === +t0 ? ' is-today' : '') + (day > t0 ? ' is-future' : '') + '" title="' + esc(tip) + '">' + d + '</span>';
+      const tip = fmt(day) + (c ? ' · ' + c.map((x) => x[1] + ' ' + hm(x[0]) + (x[2] ? ' — ' + x[2] : '')).join(' · ') : '') + (s ? ' · Sales: ' + s.map((x) => x[1] + ' ' + hm(x[0]) + (x[2] ? ' — ' + x[2] : '')).join(' · ') : '');
+      cells += '<span class="cal-d' + (c ? ' is-on' : '') + (s ? ' is-sale300' : '') + (+day === +t0 ? ' is-today' : '') + (day > t0 ? ' is-future' : '') + '" title="' + esc(tip) + '">' + d + '</span>';
     }
     const MONTH = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
     return '<div class="cal"><div class="cal-head"><button type="button" class="icon-btn cal-nav" data-cal="-1" data-cal-job="' + esc(j.jobNo) + '" aria-label="Previous month">' + icon('back', 14) + '</button>' +
-      '<span class="cal-title">' + MONTH[first.getMonth()] + ' ' + first.getFullYear() + '<small>' + count + (count === 1 ? ' day checked' : ' days checked') + '</small></span>' +
+      '<span class="cal-title">' + MONTH[first.getMonth()] + ' ' + first.getFullYear() + '<small>' + count + (count === 1 ? ' day checked' : ' days checked') + (sold ? ' · ' + sold + ' by sales' : '') + '</small></span>' +
       '<button type="button" class="icon-btn cal-nav is-next" data-cal="1" data-cal-job="' + esc(j.jobNo) + '" aria-label="Next month"' + (off >= 0 ? ' disabled' : '') + '>' + icon('back', 14) + '</button></div>' +
-      '<div class="cal-grid" role="img" aria-label="Days this job was checked"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b>' + cells + '</div>' +
+      '<div class="cal-grid" role="img" aria-label="Days this job was checked"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b>' + cells + '</div>' + (sold ? '<div class="cal-key300"><span><i class="is-cs"></i>Customer Service</span><span><i class="is-sale"></i>Sales</span></div>' : '') +
       (state.followHist[K] === null ? '<div class="pop-hint">Loading older checks…</div>' : '') + '</div>';
   }
   function loadFollowHistory(j) {
@@ -2449,9 +2456,10 @@ const EWSD = (() => {
       .catch(() => { state.followHist[K] = checksFor(j); rerender(); });
   }
   function followCard(j) {
-    if (!j.active && !checksFor(j).length) return '';
+    if (!j.active && !rowsFor910(j).some((c) => !isNote910(c))) return '';
     const t0 = today0(), f = followState(j, t0);
     const status = f.today ? '<span class="fu-ok">' + icon('check', 16) + 'Checked today ' + hm(f.last[0]) + ' · ' + esc(f.last[1]) + '</span>'
+      : f.soldDue ? '<span class="fu-muted">Not pending today · ' + (f.last ? 'your last check ' + esc(lastCheckText(f, t0)) : 'no check of yours yet') + '</span>'   // v3.0
       : f.every === 'PAUSED' ? '<span class="fu-muted">Paused — not in Follow-ups</span>'
       : f.due ? '<span class="fu-due">Due today' + (f.last ? ' · last ' + esc(lastCheckText(f, t0)) : '') + '</span>'
       : '<span class="fu-muted">Next check in ' + f.nextIn + (f.nextIn === 1 ? ' day' : ' days') + ' · last ' + esc(lastCheckText(f, t0)) + '</span>';
@@ -2459,7 +2467,7 @@ const EWSD = (() => {
     const remark = rt.length ? remarkList(rt, 3) : lr ? '<p class="fu-remark">“' + esc(lr.text) + '”</p>' : '';
     return '<section class="tile side-card fu-card" aria-labelledby="fuTitle"><div class="tile-head"><h2 class="tile-title" id="fuTitle">FOLLOW-UP</h2>' +
       (canEditJob(j) ? '<button type="button" class="every-pill" data-every="' + esc(j.jobNo) + '">' + esc(f.label) + icon('chevron', 13) + '</button>' : '<span class="every-pill is-ro">' + EVERY_LABEL[f.every] + '</span>') + '</div>' +
-      '<div class="fu-status">' + status + '</div>' + remark +
+      '<div class="fu-status">' + status + '</div>' + saleLine300(f, t0) + remark +
       (canEditJob(j) && j.active ? (f.mineToday ? '<button type="button" class="btn-ghost fu-btn" data-check-menu="' + esc(j.jobNo) + '">' + icon('edit', 15) + 'Add remark or undo</button>'
         : '<button type="button" class="btn-brutal fu-btn" data-check="' + esc(j.jobNo) + '">' + icon('check', 16) + 'CHECKED TODAY</button>') : '') +
       jobReminders(j) + followCalendar(j) + '</section>';
@@ -2483,7 +2491,7 @@ const EWSD = (() => {
       '<button type="button" class="rr-main" data-job="' + esc(j.jobNo) + '"><span class="rr-job">' + changedDot(j) + copyNo93(j.jobNo) + '<span class="badge">' + esc(j.type) + '</span>' + ownTag98(j) + '</span>' +
         '<span class="rr-cust">' + esc(j.customer || '—') + '</span>' + rrRoute99(j, t0) + rrDates922(j, t0) + '</button>' +   // v2.9.9: both ports' times · v2.9.22: ETD / ETA
       '<span class="rr-next">' + flagTag923(j) + tags928(j, t0) + ((c9) => (clockRow923(j, t0) ? clockRow923(j, t0) + c9 : (c9 && COSTCHIP927.test(toneChip(rrNext95(j))) ? c9 : toneChip(rrNext95(j)) + c9) + cutChips(j)))(costTag927(j, t0)) + waitTag911(j) + '</span>' +   // v2.9.11: + waiting on
-      '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + '</span>' +
+      '<span class="rr-last" data-rmk-cell="' + esc(j.jobNo) + '"><span>' + esc(lastCheckText(f, t0)) + '</span>' + ((lr) => (lr ? '<span class="rr-remark">“' + esc(lr.text) + '”' + (lr.n > 1 ? ' <b>+' + (lr.n - 1) + '</b>' : '') + '</span>' : ''))(lastRemark(f)) + saleLine300(f, t0) + '</span>' +
       '<span class="rr-rmk">' + rowRemarks95(j) + '</span>' +
       '<span class="rr-every"><button type="button" class="every-pill" data-every="' + esc(j.jobNo) + '">' + esc(f.label) + icon('chevron', 13) + '</button></span>' +
       '<span class="rr-act">' + rrPair925(j, f) +   // v2.9.25: the note and the flag, one column
@@ -2491,6 +2499,7 @@ const EWSD = (() => {
     '</li>';
   }
   function renderRound(first) {
+    if (isSales()) { renderSales300(first); return; }   // v3.0: their own page
     const t0 = today0();
     const anim = first && first !== 'back99' ? ' reveal' : '';   // v2.9.9: coming back from a job: no regrouping, no reveal
     const q = (state.roundQ || '').trim().toUpperCase();
@@ -2516,11 +2525,12 @@ const EWSD = (() => {
         '<div class="rp-num"><b>' + R.done.length + '</b><span>/ ' + total + '</span></div>' +
         '<div class="rp-main"><div class="rp-label">' + (total && R.due.length === 0 ? 'All followed up — every job due today is checked.' : 'checked today · ' + R.due.length + ' still due') + '</div>' +
           '<div class="rp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
-          '<div class="rp-chips"><span>' + R.later.length + ' not due today</span><span>' + R.paused.length + ' paused</span><span>Tap the circle once you’ve followed a job up · set how often per job</span>' + kbdHint99() + '</div></div>' + waitBar911(R.all) +
+          '<div class="rp-chips">' + (R.sold.length ? '<span>' + R.sold.length + ' followed up by sales</span>' : '') + '<span>' + R.later.length + ' not due today</span><span>' + R.paused.length + ' paused</span><span>Tap the circle once you’ve followed a job up · set how often per job</span>' + kbdHint99() + '</div></div>' + waitBar911(R.all) +
       '</section>' +
       (state.wf911 ? '' : remSection(anim)) +
       section('due', 'DUE NOW', dueRows.filter(match), '', dueRows.filter((x) => x.f.due && match(x)).length) +
       section('done', 'CHECKED TODAY', doneRows.filter(match)) +
+      section('sold', 'SALES FOLLOWED UP TODAY', R.sold.filter(match), 'For today only. The plan counts from your last check.') +   // v3.0
       section('later', 'NOT DUE TODAY', R.later.filter(match), 'By their own pace') +
       section('paused', 'PAUSED', R.paused.filter(match)) +
       (!R.all.length ? '<section class="tile">' + empty('check', 'No active jobs in this view.') + '</section>' : '') +
@@ -2827,14 +2837,14 @@ const EWSD = (() => {
     }
     if (isSales()) {
       const R = roundRows(t0, state.jobs.filter((j) => j.active));
-      const ok = R.all.length - R.due.length;
+      const pend = pending300().length, ok = R.all.length - pend;
       const n = enqOpen().length;
-      return '<button type="button" class="meta-chip' + (R.due.length ? '' : ' is-done') + '" data-list="behind">' + icon('check', 12) + 'FOLLOW-UPS <b>' + ok + '/' + R.all.length + '</b> UP TO DATE</button>' +
+      return '<button type="button" class="meta-chip' + (pend ? '' : ' is-done') + '" data-list="behind">' + icon('check', 12) + 'FOLLOW-UPS <b>' + ok + '/' + R.all.length + '</b> UP TO DATE</button>' +
         (n ? '<button type="button" class="meta-chip is-teal" data-href="#/enquiries"><b>' + n + '</b> OPEN ' + (n === 1 ? 'ENQUIRY' : 'ENQUIRIES') + '</button>' : '');
     }
     return '';
   }
-  function behindList() { const R = roundRows(today0(), state.jobs.filter((j) => j.active)); return R.due.map((x) => x.j); }
+  function behindList() { return pending300().map((x) => x.j); }
 
   // ---------- wiring ----------
   function initPhase4() {
@@ -3234,7 +3244,7 @@ const EWSD = (() => {
         const bc = l.bc || 'AED', sc = l.sc || 'AED';
         const bx = bc === 'USD' ? fxTxt(l.bx || fx0) : '', sx = sc === 'USD' ? fxTxt(l.sx || fx0) : '';
         return { id: l.id, charge: l.charge, vendor: l.vendor || '', basis: l.basis || 'SHIP', qty: l.qty === 0 ? '0' : numTxt(l.qty) || '1', bc, br: numTxt(l.br), bx, sc, sr: numTxt(l.sr), sx,
-          bxAuto: !bx || num6(bx) === vendorFx(l.vendor), ...sDraft924(l) };   // v2.9.24: + the selling basis · qty
+          bxAuto: !bx || num6(bx) === vendorFx(l.vendor), ...sDraft924(l), ...vat300(l) };   // v2.9.24: + the selling basis · qty
       }),
       notes: keepNotes && C.draft ? C.draft.notes : []
     };
@@ -3466,7 +3476,7 @@ const EWSD = (() => {
       if (l.sc === 'USD' && String(l.sx).trim() && !fxOk(l.sx)) return { bad: l.id, f: 'sx', msg: charge + ': the selling USD rate should be between 3 and 4.5.' };
       const sq = sQtyNum924(l);   // v2.9.24
       if (isNaN(sq) || sq < 0) return { bad: l.id, f: 'sq', msg: charge + ': the selling quantity should be a number.' };
-      out.push({ id: l.id, charge, vendor, basis: l.basis, qty: q, bc: l.bc, br, bx: l.bc === 'USD' ? fxIs(l.bx) : 0, sc: l.sc, sr, sx: l.sc === 'USD' ? fxIs(l.sx) : 0, sb: l.sb || l.basis, sq });
+      out.push({ id: l.id, charge, vendor, basis: l.basis, qty: q, bc: l.bc, br, bx: l.bc === 'USD' ? fxIs(l.bx) : 0, sc: l.sc, sr, sx: l.sc === 'USD' ? fxIs(l.sx) : 0, sb: l.sb || l.basis, sq, ...(l.bv ? { bv: true } : {}), ...(l.sv && sr ? { sv: true } : {}) });   // v3.0: + VAT
     }
     return { lines: out };
   }
@@ -3889,7 +3899,7 @@ const EWSD = (() => {
     const t0 = today0(), anim = first ? ' reveal' : '';
     if (first) state.notifSeenShown = (state.notif && state.notif.seen) || 0;
     markNotifSeen();
-    const items = notifAll(), seen = state.notifSeenShown || 0;
+    const items = isSales() ? rows300(notifAll()) : notifAll(), seen = state.notifSeenShown || 0;   // v3.0: sales — one row per job and day
     const groups = [];
     items.forEach((x) => { const k = notifDay(x.t, t0), g = groups[groups.length - 1]; if (g && g.k === k) g.list.push(x); else groups.push({ k, list: [x] }); });
     const more = state.notifMore === undefined ? !!(state.notif && state.notif.more) : state.notifMore;
@@ -3897,7 +3907,7 @@ const EWSD = (() => {
     $('#view').innerHTML = '<div class="wrap notif-page no-seg">' +
       '<header class="page-head' + anim + '"><div class="head-main"><div class="meta-line"><span>NOTIFICATIONS · ' + esc(fmtLong(t0)) + '</span><span class="sync" id="sync"><span class="sync-dot"></span><span id="syncText">' + syncText() + '</span></span>' + (fresh ? '<span class="meta-chip is-ready"><b>' + fresh + '</b> NEW</span>' : '') + '</div><h1 class="greeting">Notifications</h1></div>' +
         '<div class="head-actions"><button type="button" class="btn-ghost" id="refreshBtn" data-act="refresh" aria-label="Refresh"><span class="spin">' + icon('refresh', 16) + '</span><span class="btn-label">Refresh</span></button></div></header>' +
-      (items.length ? groups.map((g, i) => '<section class="notif-sec' + anim + '" style="--d:' + Math.min(40 + i * 30, 220) + 'ms" aria-label="' + esc(g.k) + '"><div class="tile-head"><h2 class="tile-title">' + esc(g.k) + ' <span class="tile-count">' + g.list.length + '</span></h2></div><ol class="notif-list">' + g.list.map((x) => notifRow(x, seen)).join('') + '</ol></section>').join('') +
+      (items.length ? groups.map((g, i) => '<section class="notif-sec' + anim + '" style="--d:' + Math.min(40 + i * 30, 220) + 'ms" aria-label="' + esc(g.k) + '"><div class="tile-head"><h2 class="tile-title">' + esc(g.k) + ' <span class="tile-count">' + g.list.length + '</span></h2></div><ol class="notif-list">' + g.list.map((x) => (isSales() ? row300(x, seen) : notifRow(x, seen))).join('') + '</ol></section>').join('') +
           (more ? '<div class="notif-more"><button type="button" class="btn-ghost" data-act="notif-more"' + (state.notifLoading ? ' disabled' : '') + '>' + (state.notifLoading ? 'Loading older…' : 'Show older') + '</button></div>' : '<div class="jobs-end">THAT’S EVERYTHING</div>')
         : '<section class="tile">' + empty('bell', isSales() ? 'Updates, delays and enquiry replies from Customer Service show here.' : 'Notes, costing news and enquiries from sales show here.') + '</section>') +
       '</div>';
@@ -3957,7 +3967,7 @@ const EWSD = (() => {
     const sp = storySplit(j.jobNo);
     const share = isSales() ? (j.cs ? 'Shared with ' + j.cs + ' (Customer Service)' : '') : j.sales ? 'Shared with ' + j.sales + ' (sales)' : '';
     return '<section class="tile story-card wg-notes" aria-labelledby="notesTitle"><div class="tile-head"><h2 class="tile-title" id="notesTitle">NOTES</h2>' + (share ? '<span class="small">' + esc(share) + '</span>' : '') + '</div>' + onJob923(j) +
-      noteBox() + storyBlock(sp && sp.notes, limit, 'notes', canNote() ? 'No notes yet. Notes you add, and every ETD, ETA and cutoff change, show here.' : 'No notes yet.') + '</section>';
+      noteBox(j) + storyBlock(sp && sp.notes, limit, 'notes', isSales() ? 'No notes yet. Flags you add, and every ETD, ETA and cutoff change, show here.' : canNote() ? 'No notes yet. Notes you add, and every ETD, ETA and cutoff change, show here.' : 'No notes yet.') + '</section>';
   }
   function historyWidget(j, limit) {
     const sp = storySplit(j.jobNo);
@@ -5204,9 +5214,9 @@ const EWSD = (() => {
       if (['form', 'pop', 'sheet', 'admin', 'delay', 'enqform', 'close'].includes(state.overlay)) state.dirty = true;
       else { rerender(); refreshOverlay(); }
       updateNav();
-      const fresh = state.notif ? state.notif.items.filter((x) => x.t > newest && x.t > (state.notif.seen || 0)) : [];
+      const fresh = isSales() ? fresh300(newest) : state.notif ? state.notif.items.filter((x) => x.t > newest && x.t > (state.notif.seen || 0)) : [];
       state.nudged = fresh.length && notifUnread() > before && state.overlay !== 'drawer' && !(state.route && state.route.name === 'notif');
-      if (state.nudged) toast(fresh.length === 1 ? nice(fresh[0].from) + ' · ' + (fresh[0].job ? fresh[0].job + ': ' : '') + fresh[0].text : fresh.length + ' new notifications', { news: true, action: { label: 'View', fn: () => openNotifications() } });
+      if (state.nudged) toast(fresh.length === 1 && isSales() ? toast300(fresh[0]) : fresh.length === 1 ? nice(fresh[0].from) + ' · ' + (fresh[0].job ? fresh[0].job + ': ' : '') + fresh[0].text : fresh.length + ' new notifications', { news: true, action: { label: 'View', fn: () => openNotifications() } });
       if (state.route && state.route.name === 'job') loadStory(state.route.jobNo, true);
       if (manual && !state.nudged) toast('Up to date');
     } catch (e) {
@@ -5844,7 +5854,7 @@ const EWSD = (() => {
     kbMark99(true);
   }
   function kbKey99(e) {
-    if (!state.route || state.route.name !== 'round' || !usePop() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!state.route || state.route.name !== 'round' || !usePop() || !canEdit() || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (document.activeElement && document.activeElement.tagName) || '';
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
     if (state.overlay && !(state.rmk99 && state.rmk99.peek)) { return; }
@@ -5945,11 +5955,15 @@ const EWSD = (() => {
   // Checks decide checked / due / the calendar; remarks of both kinds show on the row and in the remark card.
   const isNote910 = (c) => !!c && c[3] === 'R';
   function rowsFor910(j) { return state.follow.checks[keyOf(j)] || []; }
-  function checksFor(j) { return rowsFor910(j).filter((c) => !isNote910(c)); }
+  const isSale300 = (c) => !!c && c[3] === 'S';   // v3.0: followed up by the sales person
+  function checksFor(j) { return rowsFor910(j).filter((c) => !isNote910(c) && !isSale300(c)); }
   function followState(j, t0) {
     const every = planFor(j), checks = checksFor(j), last = checks[0] || null;
     const f = followState93(j, t0, every, checks, last);   // v2.9.3
-    f.all = rowsFor910(j);
+    const all = rowsFor910(j);
+    f.all = all.filter((c) => !isSale300(c)); f.sales = all.filter(isSale300);   // v3.0
+    f.sold = f.sales.find((c) => days(dayOf(c[0]), t0) === 0) || null;           // sales followed it up today: not pending today, the plan stays
+    f.soldDue = !!f.sold && f.due; if (f.soldDue) f.due = false;
     return f;
   }
   function remarksToday(f, t0) { return (f.all || f.checks).filter((c) => c[2] && days(dayOf(c[0]), t0) === 0); }
@@ -6781,7 +6795,7 @@ const EWSD = (() => {
       const bx = bc === 'USD' ? fxTxt(l.bx || fx0) : '', sx = sc === 'USD' ? fxTxt(l.sx || fx0) : '';
       const basis = l.basis || 'SHIP', qty = l.qty === 0 ? '0' : numTxt(l.qty) || '1';
       const q924 = ['BOX', 'B20', 'B40'].includes(basis) ? costQtyFor(j, basis, qty) : qty;
-      return { id: newLineId(), charge: l.charge, vendor: l.vendor || '', basis, qty: q924, ...cpS924(j, l, basis, q924), bc, br: numTxt(l.br), bx, sc, sr: numTxt(l.sr), sx, bxAuto: !bx || num6(bx) === vendorFx(l.vendor), was912: qty };
+      return { id: newLineId(), charge: l.charge, vendor: l.vendor || '', basis, qty: q924, ...cpS924(j, l, basis, q924), bc, br: numTxt(l.br), bx, sc, sr: numTxt(l.sr), sx, bxAuto: !bx || num6(bx) === vendorFx(l.vendor), ...vat300(l), was912: qty };
     });
   }
   const cpBuild912 = (j) => () => {
@@ -9630,6 +9644,8 @@ const EWSD = (() => {
         const qc = e.target.closest('[data-quick-charge]'); if (qc) { addCostLine(j, qc.dataset.quickCharge); return; }
         const un = e.target.closest('[data-unnote]'); if (un) { C.draft.notes.splice(+un.dataset.unnote, 1); C.dirty = C.dirty || true; rerender(); return; }
         if (!costCanEdit(j, C.data)) return;
+        const vat = e.target.closest('[data-vat300]');   // v3.0: a VAT switch
+        if (vat) { const row = vat.closest('[data-line]'), l = C.draft.lines.find((x) => x.id === row.dataset.line); if (l) { l[vat.dataset.vat300] = !l[vat.dataset.vat300]; costDirty(j); } return; }
         const cur = e.target.closest('[data-cur]');
         if (cur) {
           const row = cur.closest('[data-line]'); const l = C.draft.lines.find((x) => x.id === row.dataset.line); if (!l) return;
@@ -10368,7 +10384,7 @@ const EWSD = (() => {
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v2.9.29';   // the problem log and the speed log say the build
+  const V922 = 'v3.0.00';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobPage: 'Open a job, one trip', ethixJobStory: 'Open a job',
@@ -10670,12 +10686,15 @@ const EWSD = (() => {
   I.ship923 = '<path d="M3 15h18l-2.5 4.5h-13z"/><path d="M6 15V9h5v6M13 15v-4h4v4M8 9V6"/>';
   const FLAG_MAX923 = 6;
   const CLOCK_TYPES923 = ['SFIF', 'SFIL', 'CND'];
-  Object.assign(state, { flags923: {}, disch923: {}, fPend923: {}, dPend923: {}, flAdd923: null });
+  Object.assign(state, { flDraft300: {}, cov300: {}, flags923: {}, disch923: {}, fPend923: {}, dPend923: {}, flAdd923: null });
   const busy923 = (P, K) => (P[K] || 0) > 0;
 
   // ---------- the start-up: flags and discharge dates (a change still on its way stays as it is on this screen) ----------
   const flagsOf923 = (j) => (j && state.flags923[keyOf(j)]) || [];
-  const canFlag923 = (j) => !!j && !j.closed && canEditJob(j);
+  const canFlag923 = (j) => !!j && !j.closed && (canEditJob(j) || (isSales() && j.sales === state.user));   // v3.0: + the job's sales person adds one
+  const mayFlag300 = (j, f) => !!f && canFlag923(j) && (canEditJob(j) || (f[7] === 'S' && f[2] === state.user));   // v3.0: a flag of sales: both of them · a flag of Customer Service: Customer Service
+  const whoFlag300 = (f) => (f[7] === 'S' ? 'SALES · ' + (f[2] === state.user ? 'YOU' : String(f[2]).toUpperCase()) : by923(f[2]));
+  const sTag300 = (f) => (f[7] === 'S' ? '<span class="st300">SALES · ' + esc(f[2] === state.user ? 'YOU' : String(f[2]).toUpperCase()) + '</span>' : '');
   const at923 = (t) => (t ? fmt(dxb(t)) + ' ' + hm(t) : '');   // "18 DEC 14:02" — Dubai
   const by923 = (u) => (u === state.user ? 'You' : nice(u));
   const needs923 = (e, what) => (/not available|unknown/i.test((e && e.message) || '') ? what + ' needs the v2.9.23 Code.gs update.' : (e && e.message) || 'Not saved.');
@@ -10685,15 +10704,15 @@ const EWSD = (() => {
   function flagTag923(j) {   // the Follow-ups row (stays when the row is ticked)
     const F = flagsOf923(j); if (!F.length) return '';
     const last = F[F.length - 1];
-    return '<button type="button" class="ftag923" data-fl-open923="' + esc(j.jobNo) + '" title="' + esc(F.map((f) => '⚑ ' + f[1] + ' — ' + nice(f[2]) + ' ' + at923(f[3])).join('\n')) + '" aria-label="' + esc(F.length + (F.length === 1 ? ' flag: ' : ' flags. Newest: ') + last[1]) + '">' +
-      icon('flag923', 11) + '<span>' + esc(last[1]) + '</span>' + (F.length > 1 ? '<b>+' + (F.length - 1) + '</b>' : '') + '</button>';
+    return '<button type="button" class="ftag923" data-fl-open923="' + esc(j.jobNo) + '" title="' + esc(F.map((f) => '⚑ ' + f[1] + ' — ' + (f[7] === 'S' ? 'Sales · ' : '') + nice(f[2]) + ' ' + at923(f[3])).join('\n')) + '" aria-label="' + esc(F.length + (F.length === 1 ? ' flag: ' : ' flags. Newest: ') + last[1]) + '">' +
+      icon('flag923', 11) + '<span>' + esc(last[1]) + '</span>' + (F.length > 1 ? '<b>+' + (F.length - 1) + '</b>' : '') + '</button>' + sTag300(last);
   }
   const flagPop923 = (no) => () => {
     const j = findJob(no); if (!j) return '';
     const F = flagsOf923(j), can = canFlag923(j), adding = can && F.length < FLAG_MAX923;
     return '<div class="pop-title">' + (F.length ? 'Flags' : 'Add a flag') + '</div>' +
-      (F.length ? '<ul class="fp-list923">' + F.map((f) => '<li><span class="fb-ic923">' + icon('flag923', 13) + '</span><span class="fp-t923"><b>' + esc(f[1]) + '</b><small>' + esc(by923(f[2])) + ' · ' + esc(at923(f[3])) + '</small></span>' +
-        (can && !/^T/.test(f[0]) ? '<button type="button" class="fb-clear923" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '">' + icon('check', 13) + '<span>Clear</span></button>' : '') + '</li>').join('') + '</ul>' : '') +
+      (F.length ? '<ul class="fp-list923">' + F.map((f) => '<li><span class="fb-ic923">' + icon('flag923', 13) + '</span><span class="fp-t923"><b>' + esc(f[1]) + '</b><small>' + (sTag300(f) || esc(by923(f[2])) + ' · ') + esc(at923(f[3])) + '</small></span>' +
+        (mayFlag300(j, f) && !/^T/.test(f[0]) ? '<button type="button" class="fb-clear923" data-fl-clear923="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '">' + icon('check', 13) + '<span>Clear</span></button>' : '') + '</li>').join('') + '</ul>' : '') +
       (adding ? '<form class="pop-form fp-form923" data-fl-form923="' + esc(j.jobNo) + '"><label class="pop-label" for="flTxt923">' + esc(j.jobNo) + ' · ' + esc(j.customer || '') + '</label>' +
         '<textarea id="flTxt923" rows="3" maxlength="140" placeholder="What needs doing" required></textarea>' +
         '<label class="pop-label" for="flDue926">Due date (optional)</label><input type="date" id="flDue926" class="fl-due926">' +   // v2.9.26
@@ -10704,8 +10723,8 @@ const EWSD = (() => {
     const j = findJob(no); if (!canFlag923(j)) return;
     text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!/[A-Za-z0-9]/.test(text)) { toast('Type what needs doing.', { error: true }); return; }
-    const K = keyOf(j), prev = flagsOf923(j).slice(), tmp = ['T' + Date.now(), text, state.user, Date.now(), /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due.split('-').reverse().join('-') : '', 0, ''];
-    state.flags923[K] = prev.concat([tmp]); state.fPend923[K] = (state.fPend923[K] || 0) + 1;
+    const K = keyOf(j), prev = flagsOf923(j).slice(), tmp = ['T' + Date.now(), text, state.user, Date.now(), /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due.split('-').reverse().join('-') : '', 0, ''].concat(isSales() ? ['S'] : []);
+    delete state.flDraft300[K]; state.flags923[K] = prev.concat([tmp]); state.fPend923[K] = (state.fPend923[K] || 0) + 1;
     closeOverlays(); rerender(); setSaving(1, { text: 'Flag added · ' + j.jobNo });
     try {
       const res = await api.call('ethixFlagAdd', [j.jobNo, text, /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due : '']);
@@ -10713,7 +10732,7 @@ const EWSD = (() => {
       state.flags923[K] = (res.flags || []).concat((state.flags923[K] || []).filter((f) => f !== tmp && /^T/.test(f[0])));   // + any other still on its way
       if (res.story) state.stories.set(K, { data: res.story, at: Date.now(), loading: false });   // v2.9.26.1: the note
     } catch (e) {
-      state.flags923[K] = (state.flags923[K] || []).filter((f) => f !== tmp);
+      state.flags923[K] = (state.flags923[K] || []).filter((f) => f !== tmp); if (isSales()) state.flDraft300[K] = { t: text, d: due || '' };   // the words are not lost
       if (e.kind !== 'auth') toast(needs923(e, 'A flag'), { error: true });
     } finally {
       state.fPend923[K] = Math.max(0, (state.fPend923[K] || 1) - 1);
@@ -10722,7 +10741,7 @@ const EWSD = (() => {
     }
   }
   async function flagClear923(no, id) {
-    const j = findJob(no); if (!canFlag923(j)) return;
+    const j = findJob(no); if (!mayFlag300(j, flagsOf923(j).find((f) => f[0] === id))) return;
     const K = keyOf(j), prev = flagsOf923(j).slice(), gone = prev.find((f) => f[0] === id); if (!gone) return;
     state.flags923[K] = prev.filter((f) => f !== gone); if (!state.flags923[K].length) delete state.flags923[K];
     state.fPend923[K] = (state.fPend923[K] || 0) + 1;
@@ -10745,9 +10764,9 @@ const EWSD = (() => {
   function onJob923(j) {
     const F = flagsOf923(j), w = typeof waitOf911 === 'function' ? waitOf911(j) : null, rm = String(j.remarks || '').trim();
     if (!F.length && !w && !rm) return '';
-    const row = (k, cls, ic, txt, meta) => '<div class="oj-row923 ' + cls + '"><span class="oj-k923">' + ic + k + '</span><span class="oj-v923">' + esc(txt) + (meta ? '<small>' + esc(meta) + '</small>' : '') + '</span></div>';
+    const row = (k, cls, ic, txt, meta, sale) => '<div class="oj-row923 ' + cls + (sale ? ' is-sale300' : '') + '"><span class="oj-k923">' + ic + k + '</span><span class="oj-v923">' + esc(txt) + (meta ? '<small>' + esc(meta) + '</small>' : '') + '</span></div>';
     return '<div class="oj923" aria-label="On this job now"><div class="oj-h923">ON THIS JOB NOW</div>' +
-      F.map((f) => row('FLAG', 'is-flag923', icon('flag923', 11), f[1], by923(f[2]) + ' · ' + at923(f[3]))).join('') +
+      F.map((f) => row('FLAG', 'is-flag923', icon('flag923', 11), f[1], whoFlag300(f) + ' · ' + at923(f[3]), f[7] === 'S')).join('') +
       (w ? row('WAITING ON', 'is-wait923', icon('hourglass911', 11), nice(w[0]), waitTitle911(w)) : '') +
       (rm ? row('REMARKS', 'is-rmk923', '', rm, '') : '') + '</div>';
   }
@@ -10858,12 +10877,12 @@ const EWSD = (() => {
   }, true);
   document.addEventListener('submit', (e) => {
     const f = e.target.closest('[data-fl-form923]');
-    if (f) { e.preventDefault(); e.stopPropagation(); flagAdd923(f.dataset.flForm923, (f.querySelector('textarea') || {}).value, (f.querySelector('#flDue926') || {}).value); return; }
+    if (f) { e.preventDefault(); e.stopPropagation(); flagAdd923(f.dataset.flForm923, (f.querySelector('textarea') || {}).value, (f.querySelector('.fl-due926') || {}).value); return; }
     const d = e.target.closest('[data-dis-form923]');
     if (d) { e.preventDefault(); e.stopPropagation(); dischSet923(d.dataset.disForm923, (d.querySelector('input') || {}).value); }
   }, true);
   document.addEventListener('keydown', (e) => {   // Enter adds the flag (Shift+Enter: a new line)
-    if (e.key !== 'Enter' || e.shiftKey || !e.target || e.target.id !== 'flTxt923') return;
+    if (e.key !== 'Enter' || e.shiftKey || !e.target || !['flTxt923', 'flTxt300'].includes(e.target.id)) return;
     e.preventDefault(); const f = e.target.closest('form'); if (f) f.requestSubmit();
   }, true);
 
@@ -10919,9 +10938,9 @@ const EWSD = (() => {
         '<div class="ct-c ct-what"><span class="ct-name">' + esc(l.charge) + '</span></div>' +
         '<div class="ct-c ct-vend"><span class="ct-sub">' + esc(l.vendor || '—') + '</span></div>' +
         '<div class="ct-c ct-basis"><span class="ct-sub">' + bq(l.basis, l.qty) + '</span></div>' +
-        '<div class="ct-c ct-money ct-b">' + ro('b') + '</div>' + out('b', money(b)) +
+        '<div class="ct-c ct-money ct-b">' + ro('b') + '</div>' + vatSw300(l, 'b', false) + out('b', money(b)) +
         '<div class="ct-c ct-sbasis' + (l.sLink ? ' is-link924' : '') + '"><span class="ct-sub">' + (incl ? '' : bq(l.sb, l.sq)) + '</span></div>' +
-        '<div class="ct-c ct-money ct-s">' + ro('s') + '</div>' + sOut +
+        '<div class="ct-c ct-money ct-s">' + ro('s') + '</div>' + vatSw300(l, 's', false) + sOut +
         '<span class="ct-c"></span></div>';
     }
     const id = (f) => 'cl_' + l.id + '_' + f;
@@ -10936,9 +10955,9 @@ const EWSD = (() => {
       '<div class="ct-c ct-what"><input class="ct-in ct-charge" id="' + id('charge') + '" data-f="charge" list="dlCharges" autocomplete="off" spellcheck="false" value="' + esc(l.charge) + '" placeholder="Choose or type a charge" aria-label="Charge ' + (i + 1) + '"></div>' +
       '<div class="ct-c ct-vend"><input class="ct-in ct-vendor" id="' + id('vendor') + '" data-f="vendor" list="dlVendors" autocomplete="off" spellcheck="false" value="' + esc(l.vendor) + '" placeholder="Vendor" aria-label="Vendor"></div>' +
       '<div class="ct-c ct-basis">' + basisSelect(j, l, '') + '<label class="ct-qty"><span>QTY</span><input class="ct-in r" id="' + id('qty') + '" data-f="qty" inputmode="decimal" autocomplete="off" value="' + esc(l.qty) + '" aria-label="Buying quantity"></label></div>' +
-      money3('b') + out('b', money(b)) +
+      money3('b') + vatSw300(l, 'b', true) + out('b', money(b)) +
       '<div class="ct-c ct-sbasis' + (l.sLink ? ' is-link924' : '') + '"' + (l.sLink ? ' title="Same as buying — change it to sell on another basis or quantity"' : '') + '>' + sBasisSelect924(j, l) + '<label class="ct-qty"><span>QTY</span><input class="ct-in r" id="' + id('sq') + '" data-f="sq" inputmode="decimal" autocomplete="off" value="' + esc(l.sq) + '" aria-label="Selling quantity"></label></div>' +
-      money3('s') + sOut +
+      money3('s') + vatSw300(l, 's', true) + sOut +
       '<button type="button" class="icon-btn ct-del" data-del="' + esc(l.id) + '" aria-label="Remove this line">' + icon('close', 14) + '</button></div>';
   }
 
@@ -10988,12 +11007,12 @@ const EWSD = (() => {
         '<span class="cp912-right"><span class="ct-mode-hint">All-in: a line without selling is included in the price</span>' + (edit ? '<button type="button" class="btn-ghost cp912-btn" data-act="cost-copy912" aria-label="Copy charges from another job" title="Copy charges from another job">' + icon('copy', 15) + '<span class="btn-label">Copy from job…</span></button>' : '') + '</span></div>' +
       '<div id="vfBox924">' + vChips924(C) + '</div>' +
       '<div class="ct ct924' + (edit ? '' : ' is-ro') + '" role="table">' +
-        '<div class="ct-head" role="row"><span></span><span>CHARGE</span><span>VENDOR</span><span class="ct-hb">BASIS · QTY</span><span class="ct-hb">BUYING</span><span class="r ct-hb">AED</span><span class="ct-hs">BASIS · QTY</span><span class="ct-hs2">SELLING</span><span class="r ct-hs">AED</span><span></span></div>' +
+        '<div class="ct-head" role="row"><span></span><span>CHARGE</span><span>VENDOR</span><span class="ct-hb">BASIS · QTY</span><span class="ct-hb">BUYING</span><span class="vat-h300">VAT</span><span class="r ct-hb">AED</span><span class="ct-hs">BASIS · QTY</span><span class="ct-hs2">SELLING</span><span class="vat-h300">VAT</span><span class="r ct-hs">AED</span><span></span></div>' +
         '<div id="ctBody">' + (shown.length ? shown.map((l, i) => costRow924(j, l, edit, i)).join('')
           : '<div class="ct-empty">' + icon('costing', 22) + '<span>' + (f ? 'No lines for ' + esc(who) + ' now.' : edit ? 'No charges yet. Pick one below — buying and selling sit side by side on one line.' : 'No charges in this costing.') + '</span></div>') + '</div>' +
         '<div class="ct-total" role="row"><span class="ct-tl"><span id="ctTl924">' + (f ? esc(who) + ' · AED' : 'TOTAL · AED') + '</span><span class="ct-tp">PROFIT <b id="ctP"' + (t.profit < 0 ? ' class="is-loss"' : '') + '>' + money(t.profit) + '</b><i id="ctM">' + (t.sell ? pctTxt(t.profit / t.sell) + ' margin' : '') + '</i></span></span>' +
-          '<span class="ct-c ct-bo"><span class="ct-tk">BUYING</span><span class="ct-out" id="ctB">' + money(t.buy) + '</span></span>' +
-          '<span class="ct-c ct-so"><span class="ct-tk">SELLING</span><span class="ct-out" id="ctS">' + money(t.sell) + '</span></span></div>' +
+          '<span class="ct-c ct-bo"><span class="ct-tk">BUYING</span><span class="ct-out" id="ctB">' + money(t.buy) + '</span>' + vatTot300(shown, 'b') + '</span>' +
+          '<span class="ct-c ct-so"><span class="ct-tk">SELLING</span><span class="ct-out" id="ctS">' + money(t.sell) + '</span>' + vatTot300(shown, 's') + '</span></div>' +
       '</div>' +
       (edit ? '<div class="ct-add"><button type="button" class="btn-ghost" data-act="cost-add">' + icon('plus', 16) + '<span>Add charge</span></button><div class="ct-quick" aria-label="Quick add">' +
         quick.map((q) => '<button type="button" class="choice" data-quick-charge="' + esc(q) + '">' + esc(chipName(q)) + '</button>').join('') + '</div></div>' : '') +
@@ -11015,6 +11034,7 @@ const EWSD = (() => {
       set('ctB', money(t.buy)); set('ctS', money(t.sell)); set('ctP', money(t.profit)); set('ctM', t.sell ? pctTxt(t.profit / t.sell) + ' margin' : '');
       const tp = document.getElementById('ctP'); if (tp) tp.classList.toggle('is-loss', t.profit < 0);
     }
+    vatPaint300(C);   // v3.0
     const box = document.getElementById('vfBox924');
     if (box) { const html = vChips924(C); if (box.innerHTML !== html) { const sx = box.firstChild && box.firstChild.firstChild ? box.firstChild.firstChild.scrollLeft : 0; box.innerHTML = html; const inr = box.querySelector('.vf-in924'); if (inr) inr.scrollLeft = sx; } }
   }
@@ -11729,21 +11749,21 @@ const EWSD = (() => {
     if (top.a) pill = '<span class="isl-ic">' + ICL926 + '</span><span class="isl-k">' + esc(top.a.t) + '</span><span class="isl-cd">' + esc(top.a.when) + '</span><span class="isl-s">' + esc(top.a.sub).replace(/( · .+)$/, '<i class="isl-pl">$1</i>') + '</span>';
     else if (top.x) {
       const f = top.x.f;
-      pill = '<span class="isl-ic">' + IFL926 + '</span><span class="isl-t">' + esc(f[1]) + '</span>' + (glow ? '<span class="isl-new">NEW · ' + esc(nice(f[2]).toUpperCase()) + '</span>' : top.x.d !== null ? '<span class="isl-cd">' + esc(top.x.d < 0 ? when926(top.x.d) : 'Due ' + when926(top.x.d).toLowerCase()) + '</span>' : '<span class="isl-s">' + esc(by923(f[2]).toUpperCase() + ' · ' + at923(f[3])) + '</span>');
+      pill = '<span class="isl-ic">' + IFL926 + '</span><span class="isl-t">' + esc(f[1]) + '</span>' + (glow ? '<span class="isl-new">NEW · ' + (f[7] === 'S' ? 'SALES · ' : '') + esc(nice(f[2]).toUpperCase()) + '</span>' : top.x.d !== null ? '<span class="isl-cd">' + esc(top.x.d < 0 ? when926(top.x.d) : 'Due ' + when926(top.x.d).toLowerCase()) + '</span>' : '<span class="isl-s">' + esc(whoFlag300(f).toUpperCase() + ' · ' + at923(f[3])) + '</span>');
     } else pill = '<span class="isl-ic">' + IFL926 + '</span><span class="isl-k">' + snz.length + (snz.length === 1 ? ' flag snoozed' : ' flags snoozed') + '</span>';
     pill += (more ? '<span class="isl-n">+' + more + '</span>' : '') + '<span class="isl-dot"></span>';
     // the box
     const flagRow = (x) => {
       const f = x.f, saving = /^T/.test(f[0]);
-      const meta = [by923(f[2]).toUpperCase() + ' · ' + at923(f[3])];
+      const meta = [(f[7] === 'S' ? '' : by923(f[2]).toUpperCase() + ' · ') + at923(f[3])];
       if (x.d !== null) meta.push(x.d < 0 ? 'DUE ' + when926(x.d).toUpperCase() : 'DUE ' + dD926(due926(f[4])));
       if (f[6]) meta.push(forTxt926(f[6]));
       if (x.snoozed) meta.push('SNOOZED UNTIL ' + at923(f[5]));
       const age = x.old ? Math.floor((now - f[3]) / DAYMS926) : 0;
       return '<div class="isl-r is-flag' + (x.red || x.old ? ' is-late' : '') + (x.snoozed ? ' is-snz' : '') + (saving ? ' is-saving' : '') + (glow && glow.f[0] === f[0] ? ' is-new' : '') + '" data-isl-id="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '">' +
-        '<span class="isl-rt">' + esc(f[1]) + (age ? '<span class="isl-age">' + age + ' DAYS</span>' : '') + '</span><span class="isl-rm">' + esc(meta.join(' · ')) + '</span>' +
+        '<span class="isl-rt">' + esc(f[1]) + (age ? '<span class="isl-age">' + age + ' DAYS</span>' : '') + '</span><span class="isl-rm">' + sTag300(f) + esc(meta.join(' · ')) + '</span>' +
         (saving ? '' : '<span class="isl-acts"><button type="button" class="isl-more" data-isl-more="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="More for this flag">' + IMO926 + '</button>' +
-          (can ? '<button type="button" class="isl-ok" data-isl-ok="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '" title="Done">' + IOK926 + '</button>' : '') + '</span>') + '</div>';
+          (mayFlag300(j, f) ? '<button type="button" class="isl-ok" data-isl-ok="' + esc(f[0]) + '" data-no="' + esc(j.jobNo) + '" aria-label="' + esc('Clear the flag: ' + f[1]) + '" title="Done">' + IOK926 + '</button>' : '') + '</span>') + '</div>';
     };
     const alertRow = (a) => '<div class="isl-r is-alert' + (a.red ? ' is-late' : '') + '"><span class="isl-ai">' + ICL926 + '</span><span class="isl-rt">' + esc(a.t) + '</span><span class="isl-rm">' + esc(a.sub + (a.more || '')) + '</span><span class="isl-when">' + esc(a.when) + (a.act || '') + '</span></div>';
     const head = [A.length ? A.length + (A.length === 1 ? ' ALERT' : ' ALERTS') : '', vis.length ? vis.length + (vis.length === 1 ? ' FLAG' : ' FLAGS') : '', snz.length ? snz.length + ' SNOOZED' : ''].filter(Boolean).join(' · ');
@@ -11878,12 +11898,13 @@ const EWSD = (() => {
   // ---------- flag actions: due date, snooze, hand to the cover, copy ----------
   function coversOf926(j) {   // the accepted covers of the job's owner today
     const t = covToday98();
+    if (isSales()) return (state.cov300 || {})[j.cs] || [];   // v3.0
     return Array.from(new Set((state.covers || []).filter((c) => c.owner === j.cs && covOn98(c, t)).map((c) => c.cover)));
   }
   const flagMenu926 = (no, id) => () => {
     const j = findJob(no); if (!j) return '';
     const f = flagsOf923(j).find((x) => x[0] === id); if (!f) return '<div class="pop-note">THIS FLAG WAS CLEARED</div>';
-    const can = canFlag923(j), now = Date.now(), b = (act, label, extra) => '<button type="button" class="isl-mi' + (extra || '') + '" data-isl-act="' + esc(act) + '" data-id="' + esc(id) + '" data-no="' + esc(no) + '">' + label + '</button>';
+    const can = mayFlag300(j, f), now = Date.now(), b = (act, label, extra) => '<button type="button" class="isl-mi' + (extra || '') + '" data-isl-act="' + esc(act) + '" data-id="' + esc(id) + '" data-no="' + esc(no) + '">' + label + '</button>';
     let h = '<div class="pop-title">' + esc(f[1]) + '</div><div class="isl-menu">';
     if (can) {
       h += (f[5] > now ? b('wake', 'Wake it now') : b('snooze', 'Snooze until tomorrow 09:00'));
@@ -11899,7 +11920,7 @@ const EWSD = (() => {
     return h;
   };
   async function flagEdit926(no, id, patch, done) {
-    const j = findJob(no); if (!canFlag923(j)) return;
+    const j = findJob(no); if (!mayFlag300(j, flagsOf923(j).find((x) => x[0] === id))) return;
     const K = keyOf(j), prev = flagsOf923(j).slice(), f = prev.find((x) => x[0] === id); if (!f) return;
     const nf = f.slice(); while (nf.length < 7) nf.push(nf.length === 5 ? 0 : '');
     if ('due' in patch) nf[4] = patch.due ? patch.due.split('-').reverse().join('-') : '';
@@ -11931,7 +11952,7 @@ const EWSD = (() => {
     const t0 = today0(), out = [];
     scoped().filter((j) => j.active && !j.closed && canEditJob(j)).forEach((j) => {
       alerts926(j, t0).filter((a) => a.d <= 1 || a.g928).forEach((a) => out.push({ j, t: a.t, m: a.sub, w: a.when, red: a.red, d: a.d, al: true }));
-      flagItems926(j, t0).filter((x) => !x.snoozed && !/^T/.test(x.f[0])).forEach((x) => out.push({ j, t: x.f[1], m: [by923(x.f[2]).toUpperCase(), x.old ? Math.floor((Date.now() - x.f[3]) / DAYMS926) + ' DAYS' : at923(x.f[3])].concat(x.d !== null ? ['DUE ' + (x.d < 0 ? when926(x.d) : when926(x.d)).toUpperCase()] : [], x.f[6] ? [forTxt926(x.f[6])] : []).join(' · '), red: x.red || x.old, d: x.d === null ? 99 : x.d, at: x.f[3] }));
+      flagItems926(j, t0).filter((x) => !x.snoozed && !/^T/.test(x.f[0])).forEach((x) => out.push({ j, t: x.f[1], s: sTag300(x.f), m: (x.f[7] === 'S' ? [] : [by923(x.f[2]).toUpperCase()]).concat([x.old ? Math.floor((Date.now() - x.f[3]) / DAYMS926) + ' DAYS' : at923(x.f[3])]).concat(x.d !== null ? ['DUE ' + (x.d < 0 ? when926(x.d) : when926(x.d)).toUpperCase()] : [], x.f[6] ? [forTxt926(x.f[6])] : []).join(' · '), red: x.red || x.old, d: x.d === null ? 99 : x.d, at: x.f[3] }));
     });
     return out.sort((a, b) => (b.red - a.red) || a.d - b.d || (b.at || 0) - (a.at || 0));
   }
@@ -11939,7 +11960,7 @@ const EWSD = (() => {
     const L = gItems926(); if (!L.length) return '';
     const nf = L.filter((x) => !x.al).length, na = L.length - nf, late = L.filter((x) => x.red).length;
     const parts = [nf ? nf + (nf === 1 ? ' flag' : ' flags') : '', na ? na + (na === 1 ? ' alert' : ' alerts') : ''].filter(Boolean).join(' · ');
-    const rows = L.slice(0, 12).map((x) => '<button type="button" class="gi-r' + (x.red ? ' is-late' : '') + '" data-gi-go="' + esc(x.j.jobNo) + '"><span class="gi-no">' + esc(x.j.jobNo) + '</span><span class="isl-rt">' + esc(x.t) + '</span><span class="isl-rm">' + esc((x.w ? x.w.toUpperCase() + ' · ' : '') + x.m) + '</span><span class="gi-go" aria-hidden="true">›</span></button>').join('');
+    const rows = L.slice(0, 12).map((x) => '<button type="button" class="gi-r' + (x.red ? ' is-late' : '') + '" data-gi-go="' + esc(x.j.jobNo) + '"><span class="gi-no">' + esc(x.j.jobNo) + '</span><span class="isl-rt">' + esc(x.t) + '</span><span class="isl-rm">' + (x.s || '') + esc((x.w ? x.w.toUpperCase() + ' · ' : '') + x.m) + '</span><span class="gi-go" aria-hidden="true">›</span></button>').join('');
     return '<div class="gi926' + (ISL926.gOpen ? ' is-open' : '') + '" data-gi926><button type="button" class="isl-pill" data-gi-pill aria-expanded="' + ISL926.gOpen + '" aria-label="Flags and alerts on your jobs"><span class="isl-ic">' + IFL926 + '</span><span class="gi-n">' + esc(parts) + '</span><span class="gi-c">' + L.length + '</span>' +
         (late ? '<span class="gi-late"><b>' + late + '</b><span> overdue</span></span>' : '') + '<span class="isl-dot"></span></button>' +
       '<div class="isl-box"><div class="isl-hd"><span class="isl-ic">' + IFL926 + '</span><span class="isl-hk"><b>Flags and alerts</b><span>YOUR JOBS · ' + esc(parts.toUpperCase()) + (late ? ' · ' + late + ' OVERDUE' : '') + '</span><i>' + esc(parts) + (late ? '<em>' + late + ' overdue</em>' : '') + '</i></span><button type="button" class="isl-x" data-gi-close aria-label="Close">' + IUP926 + '</button></div>' + rows +
@@ -13653,6 +13674,182 @@ const EWSD = (() => {
     state.followHist[K] = null;
     O.p.then(() => { if (state.followHist[K] !== null) return; if (O.rows) { state.followHist[K] = O.rows.map((c) => c.slice()); rerender(); } else { delete state.followHist[K]; const j = findJob(K); if (j) loadFollowHistory(j); } });
     return true;
+  }
+
+  // =================================================================================================================
+  // v3.0.00 (Amal, 25 Dec 2026 — Chambikko) — FINAL POLISHING, part 1
+  // 1 NOTIFICATIONS OF SALES — one row per job and day (the newest news on top, the older inside), the customer first; costings done = one
+  //   line a day; unlocked never rings. Badge and toast count these rows.  2 FOLLOW-UPS OF SALES — own jobs: pending, followed up, MARK
+  //   FOLLOW-UP with a remark and Undo; it covers today, the plan of Customer Service stays.  3 ADD FLAG FOR SALES — on the job page; a
+  //   flag of sales is worked with by both.  6 VAT SWITCHES — buying and selling apart, always off until someone turns them on.
+  // =================================================================================================================
+  I.ship300 = '<path d="M5 20h14l2.4-6.2L12 10.6l-9.4 3.2L5 20z"/><path d="M12 10.6V4M7.5 12.1V7h9v5.1"/>';
+  I.done300 = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
+
+  // ---------- 1 · notifications of sales ----------
+  const portsTxt300 = (a, b) => (a || b ? (a ? portName91(a) : '—') + ' → ' + (b ? portName91(b) : '—') : '');
+  function say300(x) {   // one alert → its icon, its tone and its words
+    const day = (s) => { const d = parseDate(s); return d ? fmt(d, true) : s; };
+    const t = String(x.text || '').replace(/\b(ET[AD]) now (\d{2}-\d{2}-\d{4})/g, (m, k, d) => k + ' now ' + day(d));
+    if (x.kind === 'note') return { ic: 'remark', tone: 'navy', by: nice(x.from), t };
+    if (x.kind === 'flag') return { ic: 'flag923', tone: 'amber', t };
+    if (x.kind === 'delay') return /^Preponed/.test(t) ? { ic: 'clock', tone: 'teal', t } : { ic: 'clock', tone: 'red', t: 'Delayed ' + t };
+    if (x.kind === 'job') { const m = t.match(/^Your enquiry (\S+) is booked/); return { ic: 'jobs', tone: 'teal', t: m ? 'Your enquiry ' + m[1] + ' is booked as this job' : /^New job/.test(t) ? 'New job opened' : t }; }
+    if (/^EQ-/.test(x.job)) return { ic: 'enq', tone: 'navy', t };
+    if (/^Job closed/.test(t)) return { ic: 'done300', tone: 'teal', t };
+    const s = t.replace(/ETD POL → (\S+)/, (m, d) => (parseDate(d) ? 'ETD now ' + day(d) : 'ETD removed')).replace(/ETA POD → (\S+)/, (m, d) => (parseDate(d) ? 'ETA now ' + day(d) : 'ETA removed'))
+      .replace(/Delivery date → (\S+)/, (m, d) => 'Delivery date ' + day(d)).replace(/STATUS → (\w+)/, (m, v) => 'Job ' + v.toLowerCase());
+    return { ic: /Delivery date/.test(t) ? 'truck' : /[OS]BL issued/.test(t) ? 'quote925' : /DO approved/.test(t) ? 'done300' : /ETD|ETA/.test(t) ? 'ship300' : /STATUS/.test(t) ? 'done300' : 'calendar', tone: /Delivery date|issued|approved/.test(t) ? 'teal' : 'navy', t: s };
+  }
+  function rows300(items) {   // newest first → [{ t, job, list }] · { cost: true, t, jobs }
+    const out = [], by = new Map();
+    items.forEach((x) => {
+      const cost = x.kind === 'costing'; if (cost && !/^Costing done/.test(x.text)) return;   // unlocked: never shown
+      const k = (cost ? '$' : String(x.job).toUpperCase()) + '|' + +dayOf(x.t);
+      let r = by.get(k); if (!r) { r = { t: x.t, cost, job: cost ? '' : x.job, list: [], jobs: [] }; by.set(k, r); out.push(r); }
+      if (cost) { if (!r.jobs.some((n) => n.toUpperCase() === String(x.job).toUpperCase())) r.jobs.push(x.job); } else r.list.push(x);
+    });
+    return out;
+  }
+  function fresh300(after) { const n = state.notif || {}, s = Math.max(n.seen || 0, after || 0); return rows300(n.items || []).filter((r) => r.t > s); }
+  function head300(r) {   // customer · route — from the job, a closed job's own words, or the enquiry
+    if (/^EQ-/.test(r.job)) { const e = (state.enquiries || []).find((x) => x.id === r.job); return { c: e ? e.customer : 'Enquiry ' + r.job, r: e ? portsTxt300(e.pol, e.pod) : '' }; }
+    const j = findJob(r.job), w = r.list.map((x) => x.who).find(Boolean) || [];
+    if (j) return { c: j.customer || w[0] || 'Job ' + r.job, r: j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : portsTxt300(j.pol, j.pod) };
+    return { c: w[0] || 'Job ' + r.job, r: portsTxt300(w[1], w[2]) };
+  }
+  const costSay300 = (r) => r.jobs.length + (r.jobs.length === 1 ? ' COSTING DONE' : ' COSTINGS DONE');
+  function costWho300(r) {
+    const N = [...new Set(r.jobs.map((n) => { const j = findJob(n); return j && j.customer ? j.customer : n; }))];
+    return N.slice(0, 3).join(' · ') + (N.length > 3 ? ' · and ' + (N.length - 3) + ' more' : '');
+  }
+  function row300(r, seen) {
+    const cls = 'notif n300' + (r.t > seen ? ' is-new' : ''), time = '<span class="nt-time">' + esc(hm(r.t)) + '</span>', ic = (S) => '<span class="nt-ic300 is-' + S.tone + '">' + icon(S.ic, 18) + '</span>';
+    if (r.cost) return '<li><button type="button" class="' + cls + '" data-href="#/costing">' + ic({ ic: 'costing', tone: 'teal' }) + '<span class="nt-body"><span class="nt-h300"><b>' + costSay300(r) + '</b></span><span class="nt-text">' + esc(costWho300(r)) + '</span></span>' + time + '</button></li>';
+    const H = head300(r), S = r.list.map(say300), line = (s) => (s.by ? '<b>' + esc(s.by) + '</b> ' : '') + esc(s.t);
+    return '<li><button type="button" class="' + cls + '" ' + (/^EQ-/.test(r.job) ? 'data-enq' : 'data-job') + '="' + esc(r.job) + '">' + ic(S[0]) +
+      '<span class="nt-body"><span class="nt-h300"><b>' + esc(H.c) + '</b>' + (H.r ? '<span>' + esc(H.r) + '</span>' : '') + '<i>' + esc(r.job) + '</i></span>' +
+        '<span class="nt-now300">' + line(S[0]) + '</span>' +
+        (S.length > 1 ? '<span class="nt-old300">' + S.slice(1).map((s, i) => '<span><em>' + esc(hm(r.list[i + 1].t)) + '</em><span>' + line(s) + '</span></span>').join('') + '</span>' : '') + '</span>' + time + '</button></li>';
+  }
+  const toast300 = (r) => { if (r.cost) return costSay300(r); const s = say300(r.list[0]); return nice(head300(r).c) + ' · ' + (s.by ? s.by + ': ' : '') + s.t; };
+
+  // ---------- 2 · Follow-ups of sales ----------
+  // pending = due by the plan of Customer Service and nobody followed it up today, or never followed up at all
+  function rowsS300() { const t0 = today0(); return state.jobs.filter((j) => j.active).map((j) => ({ j, f: followState(j, t0) })); }
+  const isPend300 = (x) => x.f.due || (!x.f.last && !x.f.sales.length);
+  function pending300() { return rowsS300().filter(isPend300).sort(dueSort8(today0())); }
+  const newest300 = (f) => [f.last].concat(f.sales).filter(Boolean).sort((a, b) => b[0] - a[0])[0] || null;   // whoever followed it up last
+  const when300 = (t, t0) => { const d = days(dayOf(t), t0); return (d === 0 ? 'Today ' : d === 1 ? 'Yesterday ' : fmt(dayOf(t)) + ' ') + hm(t); };
+  function saleLine300(f, t0) {   // Customer Service sees it: today's, or one newer than their own last check
+    const s = f.sales && f.sales[0]; if (!s || (!f.sold && f.last && f.last[0] > s[0])) return '';
+    const d = days(dayOf(s[0]), t0);
+    return '<span class="sf300"><b>SALES FOLLOWED UP · ' + esc(String(s[1]).toUpperCase()) + ' ' + (d === 0 ? '' : d === 1 ? 'YESTERDAY ' : fmt(dayOf(s[0])).toUpperCase() + ' ') + esc(hm(s[0])) + '</b>' + (s[2] ? '<span>“' + esc(s[2]) + '”</span>' : '') + '</span>';
+  }
+  function rowS300(x, t0, pend) {
+    const j = x.j, f = x.f, n = newest300(f), mine = f.sold && f.sold[1] === state.user ? f.sold : null, busy = state.followBusy.has(keyOf(j)), sale = n && n[3] === 'S';
+    const rm = n && n[2] ? n[2] : ((lr) => (lr ? lr.text : ''))(lastRemark(f));
+    const route = j.mode === 'misc' ? (j.against ? 'Against ' + j.against : 'Costing only') : portsTxt300(j.pol, j.pod);
+    return '<li class="sr300' + (pend ? ' is-pend' : '') + (mine ? ' is-mine' : '') + '"><button type="button" class="sr-main300" data-job="' + esc(j.jobNo) + '"><span class="sr-c300">' + changedDot(j) + esc(j.customer || '—') + '</span>' +
+        '<span class="sr-r300">' + esc(route || 'Route not entered') + '</span><span class="sr-n300">' + esc(j.jobNo) + ' · ' + esc(j.type) + '</span></button>' +
+      '<span class="sr-cs300"><i>CUSTOMER SERVICE</i><b>' + esc(j.cs ? nice(j.cs) : 'Not assigned') + '</b></span>' +
+      '<span class="sr-last300"><i>LAST FOLLOW-UP</i>' + (n ? '<b>' + (sale ? '<span class="st300">SALES · ' + (n[1] === state.user ? 'YOU' : esc(String(n[1]).toUpperCase())) + '</span>' : esc(nice(n[1])) + ' · ') + '<time>' + esc(when300(n[0], t0)) + '</time></b>' : '<b class="is-none">Not followed up yet</b>') + (rm ? '<span class="sr-rm300">“' + esc(rm) + '”</span>' : '') + '</span>' +
+      '<span class="sr-act300">' + (pend ? '<button type="button" class="btn-brutal sr-mark300" data-mark300="' + esc(j.jobNo) + '"' + (busy ? ' disabled' : '') + '>' + icon('done300', 15) + '<span>MARK FOLLOW-UP</span></button>'
+        : mine ? '<button type="button" class="btn-ghost sr-undo300" data-undo300="' + esc(j.jobNo) + '"' + (busy ? ' disabled' : '') + '>Undo</button>'
+        : '<span class="sr-ok300">' + icon('done300', 14) + '</span>') + '</span></li>';
+  }
+  function renderSales300(first) {
+    const t0 = today0(), anim = first && first !== 'back99' ? ' reveal' : '', q = (state.roundQ || '').trim().toUpperCase(), all = rowsS300();
+    const match = (x) => !q || (x.j.jobNo + ' ' + x.j.customer + ' ' + x.j.route + ' ' + x.j.cs).toUpperCase().includes(q);
+    const pend = all.filter(isPend300).sort(dueSort8(t0)), P = new Set(pend), done = all.filter((x) => !P.has(x)).sort((a, b) => ((newest300(b.f) || [0])[0]) - ((newest300(a.f) || [0])[0]));
+    const pct = all.length ? Math.round(done.length / all.length * 100) : 100, keepQ = $('#roundSearch') ? $('#roundSearch').value : state.roundQ || '';
+    const section = (id, title, rows, p, none) => '<section class="round-sec sec300' + anim + '" aria-labelledby="rs-' + id + '"><div class="tile-head"><h2 class="tile-title" id="rs-' + id + '">' + title + ' <span class="tile-count">' + rows.length + '</span></h2></div>' +
+      (rows.length ? '<ul class="round-list">' + rows.map((x) => rowS300(x, t0, p)).join('') + '</ul>' : empty('check', q ? 'No job here matches “' + state.roundQ.trim() + '”.' : none)) + '</section>';
+    $('#view').innerHTML = '<div class="wrap round-page no-seg">' +
+      '<header class="page-head' + anim + '"><div class="head-main"><div class="meta-line"><span>FOLLOW-UPS · YOUR JOBS · ' + esc(fmtLong(t0)) + '</span><span class="sync" id="sync"><span class="sync-dot"></span><span id="syncText">' + syncText() + '</span></span></div><h1 class="greeting">Follow-ups</h1></div>' +
+        '<div class="head-actions"><label class="search">' + icon('search') + '<input id="roundSearch" type="search" placeholder="Job no, customer, port…" aria-label="Filter follow-ups" autocomplete="off" value="' + esc(keepQ) + '"></label>' +
+          '<button type="button" class="btn-ghost" id="refreshBtn" data-act="refresh" aria-label="Refresh"><span class="spin">' + icon('refresh', 16) + '</span><span class="btn-label">Refresh</span></button></div></header>' +
+      (all.length ? '<section class="round-progress tile tile-ink' + anim + '" style="--d:40ms" aria-label="Progress"><div class="rp-num"><b>' + done.length + '</b><span>/ ' + all.length + '</span></div>' +
+        '<div class="rp-main"><div class="rp-label">' + (pend.length ? 'followed up · ' + pend.length + ' pending' : 'All followed up. Nothing is pending today.') + '</div>' +
+          '<div class="rp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
+          '<div class="rp-chips"><span>Your follow-up counts for today. Customer Service sees it with your name.</span></div></div></section>' +
+        section('pend', 'PENDING', pend.filter(match), true, 'Nothing is pending today.') + section('done', 'FOLLOWED UP', done.filter(match), false, 'No job is followed up yet.')
+        : '<section class="tile">' + empty('check', 'No active jobs yet.') + '</section>') + '</div>';
+    if (keepQ && state.roundFocus) { const s = $('#roundSearch'); s.focus(); s.setSelectionRange(keepQ.length, keepQ.length); }
+  }
+  const markPop300 = (no) => () => {
+    const j = findJob(no); if (!j) return '';
+    const f = followState(j, today0()), n = [f.today ? f.last : null, f.sold].filter(Boolean)[0];
+    if (n) return '<div class="pop-title">Followed up today</div><p class="pop-text">' + esc(nice(n[1])) + ' · ' + esc(hm(n[0])) + '</p>';
+    return '<div class="pop-title">' + esc(j.customer || j.jobNo) + '</div><p class="pop-text">' + esc(j.jobNo + (j.cs ? ' · ' + nice(j.cs) + ' (Customer Service) sees it' : '')) + '</p>' +
+      '<form class="pop-form" data-mark-form300="' + esc(j.jobNo) + '"><label class="pop-label" for="mkTxt300">Remark (optional)</label><textarea id="mkTxt300" class="ta300" rows="2" maxlength="200" placeholder="Type a remark"></textarea>' +
+      '<button type="submit" class="btn-brutal pop-main" data-primary>MARK FOLLOW-UP</button></form>';
+  };
+  async function mark300(no, remark) {
+    const j = findJob(no); if (!j || !isSales() || j.sales !== state.user) return;
+    const K = keyOf(j); if (state.followBusy.has(K)) return;
+    const f = followState(j, today0()); if (f.today || f.sold) { closeOverlays(); return; }
+    const text = String(remark || '').replace(/\s+/g, ' ').trim().slice(0, 200), entry = [Date.now(), state.user, text, 'S'], out = () => { state.follow.checks[K] = (state.follow.checks[K] || []).filter((c) => c !== entry); if (!state.follow.checks[K].length) delete state.follow.checks[K]; };
+    state.follow.checks[K] = [entry].concat(state.follow.checks[K] || []); state.followBusy.add(K);
+    closeOverlays(); rerender(); updateNav(); setSaving(1, true);
+    try {
+      const res = await again922(() => api.call('ethixFollowCheck', [j.jobNo, text]));
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Not saved.');
+      if (res.already) {   // somebody was faster: who and when, nothing added
+        const a = res.already; out(); state.follow.checks[K] = [a.sale ? [a.t, a.by, a.remark || '', 'S'] : [a.t, a.by, a.remark || '']].concat((state.follow.checks[K] || []).filter((c) => c[0] !== a.t));
+        toast(nice(a.by) + ' followed it up today at ' + hm(a.t)); return;
+      }
+      if (res.t) entry[0] = res.t;
+      toast('Followed up · ' + nice(j.customer || j.jobNo), { action: { label: 'Undo', fn: () => undo300(j.jobNo) } });
+    } catch (e) { out(); if (e.kind !== 'auth') toast(/not available|Access denied/i.test(e.message) ? 'Follow-ups for sales need the v3.0 Code.gs update.' : 'Not saved: ' + e.message, { error: true }); }
+    finally { state.followBusy.delete(K); setSaving(-1, true); rerender(); updateNav(); }
+  }
+  async function undo300(no) {
+    const j = findJob(no); if (!j) return;
+    const K = keyOf(j), prev = (state.follow.checks[K] || []).slice(), t0 = today0(); if (state.followBusy.has(K)) return;
+    state.follow.checks[K] = prev.filter((c) => !(isSale300(c) && c[1] === state.user && days(dayOf(c[0]), t0) === 0)); state.followBusy.add(K);
+    rerender(); updateNav(); setSaving(1, true);
+    try { const res = await api.call('ethixFollowUndo', [j.jobNo]); if (!res || !res.ok) throw new Error((res && res.error) || 'Not undone.'); toast('Follow-up undone'); }
+    catch (e) { state.follow.checks[K] = prev; if (e.kind !== 'auth') toast(e.message, { error: true }); }
+    finally { state.followBusy.delete(K); setSaving(-1, true); rerender(); updateNav(); }
+  }
+  document.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-mark300]'); if (m) { e.preventDefault(); e.stopPropagation(); openPop(m, 'FOLLOW-UP', markPop300(m.dataset.mark300)); if (!isTouch()) setTimeout(() => { const t = $('#mkTxt300'); if (t) t.focus(); }, 30); return; }
+    const u = e.target.closest('[data-undo300]'); if (u) { e.preventDefault(); e.stopPropagation(); undo300(u.dataset.undo300); }
+  }, true);
+  document.addEventListener('submit', (e) => { const f = e.target.closest('[data-mark-form300]'); if (!f) return; e.preventDefault(); e.stopPropagation(); mark300(f.dataset.markForm300, $('#mkTxt300', f).value); }, true);
+
+  // ---------- 3 · ADD FLAG on the job page of sales (the place of "Add a note") ----------
+  function flagBox300(j) {
+    if (!canFlag923(j)) return '';
+    if (flagsOf923(j).length >= FLAG_MAX923) return '<div class="fbox300 is-full" tabindex="-1">' + icon('flag923', 14) + '<span>' + FLAG_MAX923 + ' flags is the most on one job. Clear one first.</span></div>';
+    const D = state.flDraft300[keyOf(j)] || {};
+    return '<form class="fbox300" data-fl-form923="' + esc(j.jobNo) + '"><label class="fb-l300" for="flTxt300">' + icon('flag923', 13) + 'FLAG' + (j.cs ? ' FOR ' + esc(j.cs) : '') + '</label>' +
+      '<textarea id="flTxt300" rows="2" maxlength="140" placeholder="What needs doing" required>' + esc(D.t || '') + '</textarea>' +
+      '<div class="fb-r300"><label for="flDue300">Due date (optional)</label><input type="date" id="flDue300" class="fl-due926" value="' + esc(D.d || '') + '"><button type="submit" class="btn-brutal">ADD FLAG</button></div></form>';
+  }
+  document.addEventListener('input', (e) => {   // what is typed stays when the page draws itself again
+    if (!e.target || !['flTxt300', 'flDue300'].includes(e.target.id)) return;
+    const f = e.target.closest('form'); if (f) state.flDraft300[f.dataset.flForm923.toUpperCase()] = { t: $('#flTxt300', f).value, d: $('#flDue300', f).value };
+  });
+
+  // ---------- 6 · VAT switches ----------
+  const VAT300 = 0.05, vat300 = (l) => Object.assign({}, l.bv ? { bv: true } : {}, l.sv ? { sv: true } : {});
+  function vatSw300(l, k, edit) {
+    const on = !!l[k + 'v'], none = k === 's' && sellsNothing(l), who = k === 'b' ? 'buying' : 'selling';
+    if (!edit) return '<div class="ct-c v' + k + '300' + (none ? ' is-none' : '') + '">' + (on && !none ? '<span class="vat300 is-ro" data-on="true" title="VAT 5% on ' + who + '"><i></i><span>VAT<em> 5%</em></span></span>' : '') + '</div>';
+    return '<div class="ct-c v' + k + '300' + (none ? ' is-none' : '') + '"><button type="button" class="vat300" role="switch" data-vat300="' + k + 'v" data-on="' + on + '" aria-checked="' + on + '" aria-label="' + esc('VAT 5% on ' + who + (l.charge ? ': ' + l.charge : '')) + '"><i></i><span>VAT<em> 5%</em></span></button></div>';
+  }
+  const vatSum300 = (lines, k) => lines.reduce((a, l) => a + (l[k + 'v'] && !(k === 's' && sellsNothing(l)) ? lineAmt(l, k) : 0), 0) * VAT300;
+  const vatAny300 = (lines, k) => lines.some((l) => l[k + 'v'] && !(k === 's' && sellsNothing(l)));
+  const vatTot300 = (lines, k) => '<span class="vat-t300" id="ctV' + k + '"' + (vatAny300(lines, k) ? '' : ' hidden') + '>+ VAT ' + money(vatSum300(lines, k)) + '</span>';
+  function vatPaint300(C) {
+    C.draft.lines.forEach((l) => {
+      const row = document.querySelector('.ct-row[data-line="' + l.id + '"]'); if (!row) return;
+      ['b', 's'].forEach((k) => { const c = row.querySelector('.v' + k + '300'), b = c && c.querySelector('button'); if (!b) return; c.classList.toggle('is-none', k === 's' && sellsNothing(l)); b.dataset.on = String(!!l[k + 'v']); b.setAttribute('aria-checked', String(!!l[k + 'v'])); });
+    });
+    const L = C.draft.lines.filter((l) => vfShows924(C, l));
+    ['b', 's'].forEach((k) => { const e = document.getElementById('ctV' + k); if (e) { e.hidden = !vatAny300(L, k); e.textContent = '+ VAT ' + money(vatSum300(L, k)); } });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
