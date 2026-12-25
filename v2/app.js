@@ -10148,7 +10148,7 @@ const EWSD = (() => {
   // v2.9.22 (18 Dec 2026) — speed log · follow-ups that stay · More on long remarks · ETD / ETA on follow-up rows ·
   // invoice on the job sheet · closed jobs in Home search · admin: speed card + Excel report, dates repair
   // =====================================================================================================================
-  const V922 = 'v3.0.01';   // the problem log and the speed log say the build
+  const V922 = 'v3.0.03';   // the problem log and the speed log say the build
   const FOLLOW_FNS922 = ['ethixFollowCheck', 'ethixFollowNote', 'ethixFollowRemark', 'ethixFollowUndo', 'ethixFollowPlan'];
   const ACT922 = { ethixSignIn: 'Sign-in', ethixBootstrap: '3-minute reload', ethixUpdateJob: 'Save a job', ethixAddJob: 'New job', ethixFollowCheck: 'Follow-up tick',
     ethixFollowNote: 'Follow-up remark', ethixFollowRemark: 'Edit a remark', ethixCosting: 'Open costing', ethixCostingSave: 'Save costing', ethixDnSave: 'Save a delivery note', ethixTextAll: 'Notes for Search', ethixJobPage: 'Open a job, one trip', ethixJobStory: 'Open a job',
@@ -13351,7 +13351,7 @@ const EWSD = (() => {
     let step = 45; while (step > 33 && high(step) > 596) step -= 1;            // a long address: the fields move closer, the note lines stay
     const note = Math.max(1, 604 - high(step)), lines = Math.max(3, 8 - Math.max(0, Math.ceil((high(step) - 603) / 34)));
     const cols = M.vol ? [22, 0, 38, 76, 68, 78] : [22, 0, 40, 78, 74]; cols[1] = 454 - cols.reduce((a, b) => a + b, 0);
-    const rows = M.rows.length < 5 ? M.rows.concat(Array.from({ length: 5 - M.rows.length }, () => ({ d: '', q: '', u: '', w: '', v: '' }))) : M.rows;
+    const rows = M.rows;   // v3.0.03 (Amal, 25 Dec): only the lines that are filled in; nothing filled in = five empty ones to write on (dnModel927)
     const boxes = air ? [] : M.boxes, bl = boxes.length ? Math.ceil(boxes.length / 2) : 0, dl = rows.map((r) => (r.d ? linesOf301(r.d, 8.5 * 4 / 3, false, cols[1] - 6) : 1));
     // the block "cargo + containers" may push the lines below by 52 px, then the rows get lower
     let rh = 30; const rowH = (i) => Math.max(rh, dl[i] * 13.4 + (dl[i] > 1 ? 6 : 0)), over = () => rows.reduce((a, _, i) => a + rowH(i), 0) - 150 + (bl > 1 ? (bl - 1) * 46 : 0) - 84; while (rh > 17 && over() > 52) rh -= 1;
@@ -13548,8 +13548,8 @@ const EWSD = (() => {
     const F = (z, b, c) => ({ z: z || 10, b: !!b, c: c || INK }), A = (h, v, o) => Object.assign({ h: h || 'left', v: v || 'center' }, o || {}), rt = A('right'), cells = {}, merges = [], ht = {};
     const at = (k, r) => { const q = cells[r] || (cells[r] = {}); return q[k] || (q[k] = { font: F(), al: null, bd: {}, fill: null }); };
     const P = (k, r, val, f, al, nf, to) => { const c = at(k, r); if (val && typeof val === 'object') Object.assign(c, val); else c.v = val; c.font = f || F(); c.al = al || A(); if (nf) c.nf = nf; if (to) merges.push([C[k], C[to], r]); return c; }, fx = (f, v) => ({ f, v });
-    // 1 air · 2-3 logo and title · 4 air · 5-6 facts · 7 air · 8-11 route, money · 12 air · 13 heads
-    const H = [14, 30, 29, 13, 15, 19, 15, 16, 38, 18, 18, 15, 21]; H.forEach((h, i) => { ht[i + 1] = h; });
+    // 1 air · 2-3 logo and title · 4 air · 5-6 facts · 7 air · 8-12 route, money · 13 heads
+    const H = [14, 30, 29, 13, 15, 19, 15, 16, 38, 19, 18, 19, 21]; H.forEach((h, i) => { ht[i + 1] = h; });
     const hr = 13, r0 = 14, rl = r0 + Math.max(N, 1) - 1, t = rl + 1, tv = t + 1, ti = VT ? t + 2 : t, vh = ti + 2;
     const VN = [...new Set(R.filter((x) => x.buy).map((x) => x.v))].sort((a, b) => R.reduce((s, x) => s + (x.v === b ? x.buy : 0) - (x.v === a ? x.buy : 0), 0)), nv = VN.length, per = { 0: 3, 1: 3, 2: 3, 3: 3, 4: 4, 6: 3, 7: 4, 8: 4 }[nv] || 5, vr = Math.ceil(nv / per), ve = vh + 1 + vr * 5;
     const rows = (s, pt, b, w) => { let n = 1, cur = ''; String(s || '').split(/\s+/).forEach((x) => { const y = cur ? cur + ' ' + x : x; if (cur && wid(y, pt, b) > w) { n++; cur = x; } else cur = y; }); return n; };
@@ -13566,10 +13566,12 @@ const EWSD = (() => {
     P('PR', 2, 'COST SHEET', F(19, true), rt); P('PR', 3, info.job, F(19, true, '2A7E9E'), A('right', 'center', { s: 1 })); P('PR', 5, info.st1, small, rt); P('PR', 6, info.st2, small, rt);
     const B = '$' + C.BA + '$' + t, S = '$' + C.SA + '$' + t, Z = '$' + C.PR + '$' + t, BX = info.boxes || 0, n2 = (v) => { const p = Math.abs(Math.round(v * 100) / 100).toFixed(2).split('.'); return (v < -0.004 ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + p[1]; }, M2 = '"#,##0.00"';
     const buy = R.reduce((a, x) => a + x.buy, 0), sell = R.reduce((a, x) => a + x.sell, 0), pf = sell - buy, sh = A('right', 'center', { s: 1 });
-    [['BA', 'BR', 'Buying AED', B, NAVY, buy], ['SA', s0, 'Selling AED', S, TEAL, sell]].forEach(([k, a, l, f, c, v]) => { P(a, 8, l, F(9, false, GREY), A('right', 'bottom'), null, k); P(a, 9, fx(f, v), F(24, true, c), sh, BIG, k); P(a, 10, BX ? fx('"USD "&TEXT(' + f + '/' + BX + '/' + CO + ',' + M2 + ')&" a box"', 'USD ' + n2(v / BX / CO) + ' a box') : fx('"USD "&TEXT(' + f + '/' + CO + ',' + M2 + ')', 'USD ' + n2(v / CO)), F(9, false, T2), rt, null, k); });
+    [['BA', 'BR', 'Buying AED', B, NAVY, buy], ['SA', s0, 'Selling AED', S, TEAL, sell]].forEach(([k, a, l, f, c, v]) => { P(a, 8, l, F(9, false, GREY), A('right', 'bottom'), null, k); P(a, 9, fx(f, v), F(24, true, c), sh, BIG, k); P(a, 10, BX ? fx('"USD "&TEXT(' + f + '/' + BX + '/' + CO + ',' + M2 + ')&" per box"', 'USD ' + n2(v / BX / CO) + ' per box') : fx('"USD "&TEXT(' + f + '/' + CO + ',' + M2 + ')', 'USD ' + n2(v / CO)), F(9, false, T2), rt, null, k); });
     P('PR', 8, 'Profit AED', F(9, false, GREY), A('right', 'bottom')); P('PR', 9, fx(Z, pf), F(24, true), sh, '#,##0.00');
-    const pc = (a, b) => (b ? (Math.round(a / b * 1000) / 10).toFixed(1) : '0.0') + '%'; P('PR', 10, fx('TEXT(IF(' + S + '=0,0,' + Z + '/' + S + '),"0.0%")&" margin, "&TEXT(IF(' + B + '=0,0,' + Z + '/' + B + '),"0.0%")&" mark-up"', pc(pf, sell) + ' margin, ' + pc(pf, buy) + ' mark-up'), F(9, true), sh);
-    P('PR', 11, BX ? fx('"AED "&TEXT(' + Z + '/' + BX + ',' + M2 + ')&" a box"', 'AED ' + n2(pf / BX) + ' a box') : fx('"USD "&TEXT(' + Z + '/' + CO + ',' + M2 + ')', 'USD ' + n2(pf / CO)), F(9, false, T2), rt);
+    // v3.0.02 (Amal, 25 Dec): the profit in USD too, at the company rate, as in the Excel before: in all and per box
+    const pc = (a, b) => (b ? (Math.round(a / b * 1000) / 10).toFixed(1) : '0.0') + '%', usd = (f) => '"USD "&TEXT(' + f + '/' + CO + ',' + M2 + ')'; P('PR', 10, fx(usd(Z), 'USD ' + n2(pf / CO)), F(11, true), sh);
+    P('PR', 11, fx('TEXT(IF(' + S + '=0,0,' + Z + '/' + S + '),"0.0%")&" margin, "&TEXT(IF(' + B + '=0,0,' + Z + '/' + B + '),"0.0%")&" mark-up"', pc(pf, sell) + ' margin, ' + pc(pf, buy) + ' mark-up'), F(9, true), sh);
+    if (BX) P('PR', 12, fx('"AED "&TEXT(' + Z + '/' + BX + ',' + M2 + ')&", "&' + usd(Z + '/' + BX) + '&" per box"', 'AED ' + n2(pf / BX) + ', USD ' + n2(pf / BX / CO) + ' per box'), F(9, false, T2), sh);
     const HC = { BA: NAVY, SA: TEAL, CH: INK, PR: INK }; [['CH', 'Description'], ['VE', 'Vendor'], ['BQ', 'Qty', 1], ['BB', 'Basis'], ['BR', 'Rate', 1], ['BU', '@ USD', 1], ['BV', 'VAT', 1], ['SV', 'VAT', 1], ['BA', 'Buying AED', 1], ['SR', 'Rate', 1], ['SU', '@ USD', 1], ['SA', 'Selling AED', 1], ['PR', 'Profit AED', 1], ['SQ', 'Qty', 1], ['SB', 'Basis']].filter(([k]) => C[k]).forEach(([k, l, r]) => P(k, hr, l, F(8.5, !!HC[k], HC[k] || GREY), A(r ? 'right' : 'left', 'center', k === 'BB' || k === 'SB' ? { i: 1 } : {})));
     const strip = ['PR', 'PE'], rule = (r, ks, c, st) => ks.forEach((k) => { at(k, r).bd = { bottom: [st || 'medium', c || NAVY] }; }), QF = (q) => (Number.isInteger(num(q)) ? '0' : '0.00'), UF = (u) => (u ? '"USD "#,##0.00' : '#,##0.00');
     rule(hr, K.filter((k) => !strip.includes(k)));
@@ -13604,7 +13606,7 @@ const EWSD = (() => {
     ht[end] = 6;
     // the strip: navy at the top runs softly into teal, row by row
     const mix = (f) => [0, 2, 4].map((i) => Math.round(parseInt('14395A'.slice(i, i + 2), 16) * (1 - f) + parseInt('1A7480'.slice(i, i + 2), 16) * f).toString(16).toUpperCase().padStart(2, '0')).join(''); let tot = 0, y = 0; for (let r = 1; r <= hr; r++) tot += ht[r];
-    for (let r = 1; r <= hr; r++) { const g2 = [mix(y / tot), mix((y + ht[r]) / tot)]; y += ht[r]; strip.forEach((k) => { at(k, r).fill = g2; }); at('PR', r).font = Object.assign({}, at('PR', r).font, { c: [2, 9, 10, hr].includes(r) ? 'FFFFFF' : r === 3 ? '9FE0DA' : 'D3E6EC' }); }
+    for (let r = 1; r <= hr; r++) { const g2 = [mix(y / tot), mix((y + ht[r]) / tot)]; y += ht[r]; strip.forEach((k) => { at(k, r).fill = g2; }); at('PR', r).font = Object.assign({}, at('PR', r).font, { c: [2, 9, 10, 11, hr].includes(r) ? 'FFFFFF' : r === 3 ? '9FE0DA' : 'D3E6EC' }); }
     K.forEach((k) => { at(k, t).bd = Object.assign({ top: ['medium', NAVY] }, ti === t ? { bottom: ['thin', NAVY] } : {}); if (ti !== t) at(k, ti).bd = { bottom: ['thin', NAVY] }; });
     // the file
     const fonts = ['<font><sz val="10"/><name val="Arial"/><family val="2"/></font>'], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], bds = ['<border><left/><right/><top/><bottom/><diagonal/></border>'], fmts = [], xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'], ix = (L, v) => { let i = L.indexOf(v); if (i < 0) i = L.push(v) - 1; return i; };
@@ -13616,7 +13618,7 @@ const EWSD = (() => {
       if (c.f) return h + (typeof c.v === 'string' ? ' t="str"' : '') + '><f>' + X(c.f) + '</f><v>' + (typeof c.v === 'string' ? X(c.v) : n8(c.v)) + '</v></c>'; if (c.rich) return h + ' t="inlineStr"><is>' + c.rich + '</is></c>';
       if (typeof c.v === 'number') return h + '><v>' + n8(c.v) + '</v></c>'; return c.v ? h + ' t="inlineStr"><is><t xml:space="preserve">' + X(c.v) + '</t></is></c>' : h + '/>'; }).join('') + '</row>'; }
     const dx = [], cf = [], rl2 = (ref, f, c, b, stop) => { const d = '<dxf><font><b val="' + (b ? 1 : 0) + '"/><color rgb="FF' + c + '"/></font></dxf>'; cf.push([ref, '<cfRule type="expression" dxfId="' + ix(dx, d) + '" priority="' + (cf.length + 1) + '"' + (stop ? ' stopIfTrue="1"' : '') + '><formula>' + X(f) + '</formula></cfRule>']); }, p0 = '$' + C.PR + r0;
-    rl2(C.PR + 9, '$' + C.PR + '$9<0', 'FFC2B4', 1); rl2(C.PR + t, Z + '<0', 'C0392B', 1); rl2(g('BA'), '$' + C.BA + r0 + '=0', '9AA9B3', 0); rl2(g('PR'), p0 + '=0', '9AB4BA', 0, 1); rl2(g('PR'), 'AND(' + p0 + '<0,$' + C.SA + r0 + '="incl.")', '6B7D8A', 0, 1); rl2(g('PR'), p0 + '<0', 'C0392B', 1);
+    rl2(C.PR + '9:' + C.PR + '10', '$' + C.PR + '$9<0', 'FFC2B4', 1); rl2(C.PR + t, Z + '<0', 'C0392B', 1); rl2(g('BA'), '$' + C.BA + r0 + '=0', '9AA9B3', 0); rl2(g('PR'), p0 + '=0', '9AB4BA', 0, 1); rl2(g('PR'), 'AND(' + p0 + '<0,$' + C.SA + r0 + '="incl.")', '6B7D8A', 0, 1); rl2(g('PR'), p0 + '<0', 'C0392B', 1);
     const cfx = [...new Set(cf.map((c) => c[0]))].map((ref) => '<conditionalFormatting sqref="' + ref + '">' + cf.filter((c) => c[0] === ref).map((c) => c[1]).join('') + '</conditionalFormatting>').join('');
     const cwd = (k) => (W[k] > 12 ? (W[k] - 5) / 7 : W[k] / 12), sz = logo ? XL.pngSize(logo) : null, area = 'A1:' + C.PE + end, foot = (s) => '&"Arial,Regular"&8&K5F727F' + s.replace(/&(?!P|N)/g, '&&');
     const sheet = XH301 + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="' + area + '"/><sheetViews><sheetView showGridLines="0" showRowColHeaders="0" tabSelected="1" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>' +
